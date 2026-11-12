@@ -66,6 +66,49 @@ body{font-family:var(--ax-body);overflow-x:hidden}
 .ax-claims-note{margin:calc(var(--t-caption)*2.448*var(--clf)) 0 0;width:calc(var(--vw)*77.5);
   font:400 calc(var(--t-caption)*var(--clf))/normal var(--ax-body);text-align:center;color:var(--ax-white);opacity:0}
 
+/* Differentiators card (J, 4 Nov): solid navy surface that slides in over the scene; position, size, radius, shadow and the
+   slide are set by the bundle from config (group "differentiators"). Empty for now. */
+.ax-diff{position:absolute;left:0;top:0;box-sizing:border-box;background:var(--ax-midnight);visibility:hidden;pointer-events:none;will-change:transform}
+.ax-static .ax-diff{display:none}
+/* Card content (4 Nov, layout B): title Display 3 centred across the top; the text block sits in the left third of the card, inset
+   --dpad from the card's left edge and vertically centred in the space below the title; the right two-thirds stay clear for the
+   visualisations. Block: heading Body large in the display face, text Caption. Mobile: the block takes the full card width. */
+.ax-diff{color:var(--ax-white);overflow:hidden;display:flex;flex-direction:column}
+.ax-diff-title{margin:0;padding:var(--dpadT,80px) var(--dpad,80px) 0;text-align:center;
+  font:700 var(--dtitle,var(--t-d3))/normal var(--ax-display);letter-spacing:0;text-wrap:balance}
+.ax-diff-block{position:absolute;left:var(--dpad,80px);top:50%;transform:translateY(-50%);margin:0;width:calc(100% / 3 - var(--dpad,80px))}
+.ax-diff-block h3{margin:0 0 .64em;font:700 var(--t-bodyl)/normal var(--ax-display);letter-spacing:0}
+.ax-diff-block p{margin:0;font:400 var(--t-caption)/normal var(--ax-body);letter-spacing:0}
+.ax-mobile .ax-diff-block{position:static;transform:none;text-align:center;margin:var(--vgap,16px) var(--dpad,8px) 0;width:calc(100% - 2 * var(--dpad,8px))}   /* mobile: pushed to the top, below the title */
+/* Visual (4 Nov, placeholder image): desktop fills the right two-thirds below the title, with --vgap of space on every side;
+   mobile sits below the text block and fills the rest of the card. The image keeps its proportions (contain). */
+.ax-diff-vis{flex:1 1 auto;min-height:0;margin:var(--vgap,80px) var(--vgap,80px) var(--vgap,80px) calc(100% / 3 + var(--vgap,80px));display:flex;align-items:center;justify-content:center}
+.ax-mobile .ax-diff-vis{margin:var(--vgap,16px) var(--dpad,8px) 0}
+/* (5 Nov) J3 graph: drawn on the whole card, behind the text and buttons, so it is never cut before the card edge. The empty
+   .ax-diff-vis is only a guide: where the graph sits and what graph size 1 fills (the right part of the card on desktop,
+   below the text on mobile). */
+.ax-diff-graph{position:absolute;left:0;top:0;display:block;pointer-events:none;z-index:0}
+.ax-diff-title{position:relative;z-index:1}
+.ax-diff-block{z-index:1}
+.ax-mobile .ax-diff-block{position:relative;left:auto;top:auto}
+/* (5 Nov) step counter (after BlueYard Capital "Computation & Intelligence"): one outlined box, the step number large and light with
+   the total small at its top right, and a column of two arrow cells (previous above, next below). Desktop: bottom left of the
+   card, aligned with the text block; mobile: below the graph, inset by the side inset. Arrows have no action yet. */
+.ax-diff-step{position:absolute;left:var(--dpad,80px);bottom:var(--dpad,80px);z-index:1;display:inline-flex;box-sizing:border-box;height:80px;border:1px solid rgba(255,255,255,.3);color:var(--ax-white);pointer-events:auto}
+.ax-mobile .ax-diff-step{position:relative;left:auto;bottom:auto;flex:0 0 auto;align-self:flex-start;margin:var(--vgap,16px) var(--dpad,16px) var(--dpad,16px)}
+.ax-step-count{position:relative;display:flex;align-items:flex-end;padding:0 48px 8px 12px;font:300 60px/1 var(--ax-display);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.ax-step-total{position:absolute;top:16px;right:12px;font:400 14px/1 var(--ax-body);letter-spacing:0;opacity:.8}
+.ax-step-arrows{display:flex;flex-direction:column;width:38px;border-left:1px solid rgba(255,255,255,.3)}
+.ax-step-btn{flex:1 1 0;display:flex;align-items:center;justify-content:center;margin:0;padding:0;border:0;background:transparent;color:var(--ax-white);cursor:pointer;transition:background-color .2s ease-out}
+.ax-step-btn + .ax-step-btn{border-top:1px solid rgba(255,255,255,.3)}
+.ax-step-btn:hover{background:rgba(255,255,255,.06)}
+.ax-step-btn:active{background:rgba(255,255,255,.12)}
+.ax-step-btn:focus-visible{outline:2px solid var(--ax-gold);outline-offset:-2px}
+.ax-step-btn svg{display:block}
+.ax-step-btn:disabled{opacity:.4;cursor:not-allowed}
+.ax-step-btn:disabled:hover{background:transparent}
+.ax-diff-block[data-ax-step]:not(.is-active){visibility:hidden;pointer-events:none}   /* (5 Nov) one step's copy at a time; (11 Nov) hidden, not removed, so the next one can fade in */
+
 /* ---------- Text CTA "Scroll to explore" (CTA spec, 26 Oct) ----------
    Space Grotesk 700 at 40/70 of the hero statement (size set by the bundle); mouse cue; 44 px tap target */
 .ax-cta-text{left:50%;transform:translateX(-50%);display:block;padding:.25em .5em;min-height:44px;font:700 16px/normal var(--ax-display);
@@ -159,3 +202,15 @@ body{font-family:var(--ax-body);overflow-x:hidden}
   .ax-mouse::after{animation:none}
   .ax-menu,.ax-menu-list a,.ax-menu-toggle{transition:none}
 }
+
+/* (10 Nov) mobile J: every step's copy keeps its place in the layout (hidden, out of flow), so the tallest one sets where the graph
+   starts and the graph does not jump between steps */
+.ax-mobile .ax-diff-block[data-ax-step]:not(.is-active){display:block;position:absolute;visibility:hidden;pointer-events:none}
+/* (10 Nov) mobile counter: one row across the card; number and total the same size; the two arrows side by side */
+.ax-mobile .ax-diff-step{align-self:stretch;height:56px;margin:var(--vgap,16px) var(--dpad,16px) var(--dpad,16px)}
+.ax-mobile .ax-step-count{flex:1 1 auto;align-items:center;padding:0 16px;font:300 28px/1 var(--ax-display);letter-spacing:-.02em}
+.ax-mobile .ax-step-total{position:static;margin-left:.3em;font:300 28px/1 var(--ax-display);letter-spacing:-.02em;opacity:.5}
+.ax-mobile .ax-step-arrows{flex-direction:row;width:auto}
+.ax-mobile .ax-step-btn{flex:0 0 56px;width:56px}
+.ax-mobile .ax-step-btn + .ax-step-btn{border-top:0;border-left:1px solid rgba(255,255,255,.3)}
+
