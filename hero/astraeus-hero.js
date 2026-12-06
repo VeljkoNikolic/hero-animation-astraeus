@@ -1,6 +1,9 @@
 // Astraeus homepage hero: behaviour bundle.
 // Reads structure and copy from the page (data-ax attributes) and settings from config.json (data-ax-config on the root).
 // Uses the page's gsap and ScrollTrigger globals (Webflow's built-in GSAP); it never loads its own copy.
+// (4 Dec) rects in stage layout px: the stage is scaled by vpScale (window.__axVPK), so screen rects and pointer positions are divided by it
+const BR = e => { const r = e.getBoundingClientRect(), k = window.__axVPK ? window.__axVPK() : 1; if (k === 1) return r; return { left:r.left / k, top:r.top / k, right:r.right / k, bottom:r.bottom / k, width:r.width / k, height:r.height / k, x:r.x / k, y:r.y / k }; };
+const PX = v => v / (window.__axVPK ? window.__axVPK() : 1), PXV = PX; window.__axBR = BR;   // PXV: same, for scopes that shadow PX (the J graph keeps its own PX array)
 // Three.js r160 from the CDN.
 // Engine 2 (27 Oct): one engine for the prototype and Sandbox 02. Mobile can override any setting (mobile.settings) and any
 // keyframe value (mobile.keyframes). Sandbox 02 opens the page with ?ax-dev; only then the tuning interface (window.axHero)
@@ -11,6 +14,54 @@ const ax = (name, scope = document) => scope.querySelector(`[data-ax="${name}"]`
 const axAll = (name, scope = document) => [...scope.querySelectorAll(`[data-ax="${name}"]`)];
 const clamp01 = v => Math.min(1, Math.max(0, v));
 const sm = k => { k = clamp01(k); return k * k * (3 - 2 * k); };
+// (27 Nov) Foundation card (Krispin): body copy at the size of the other cards. Where it does not fit the column (laptop screens),
+// the column widens in 20 px steps until it fits, up to kFoundColMax of the card; the diagram fits into what is left
+let foundKey = '', kShotKey = '';
+// (4 Dec, Sara call item 4) right edge of the copy's text itself (its box can be up to kFoundColMax of the card, wider than the lines)
+function foundTextR(ac){ let mx = 0; ac.querySelectorAll('h3,h4,p,li').forEach(n => { const rg = document.createRange(); rg.selectNodeContents(n); const q = rg.getBoundingClientRect(); if (q.width) mx = Math.max(mx, q.right); });
+  return mx ? mx / (window.__axVPK ? window.__axVPK() : 1) : BR(ac).right; }
+function foundFitCopy(ac, frame, colMax){ if (!ac || !frame) return; const key = innerWidth + 'x' + innerHeight; if (key === foundKey) return; foundKey = key;
+  ac.style.width = ''; const fw = BR(frame).width, max = fw * colMax; let w = BR(ac).width;
+  while (ac.scrollHeight > ac.clientHeight + 1 && w < max){ w = Math.min(max, w + 20); ac.style.width = w + 'px'; } }
+// (27 Nov) diagram labels (Krispin): 12 to 14 px on screen. One factor for all the diagram's text, so the hierarchy holds: the smallest
+// label renders at kFoundLabelPx (13); never larger than drawn. Two-line labels close up around their middle; the logo beside the
+// environment title scales with it
+let foundF = -1;
+function foundText(sh, k, labelPx){ const svg = sh.querySelector('.axps-024-svg'); if (!svg || !k) return; const f = Math.min(1, labelPx / (21.8 * k)); if (Math.abs(f - foundF) < 0.005) return; foundF = f;
+  const tx = [...svg.querySelectorAll(':scope > text')];
+  tx.forEach(e => { if (!e.dataset.fs){ e.dataset.fs = e.getAttribute('font-size'); e.dataset.y = e.getAttribute('y'); e.dataset.x = e.getAttribute('x'); } e.setAttribute('font-size', (e.dataset.fs * f).toFixed(2)); e.setAttribute('y', e.dataset.y); e.setAttribute('x', e.dataset.x); });
+  for (let i = 0; i + 1 < tx.length; i++){ const a = tx[i], b = tx[i + 1]; if (a.dataset.x !== b.dataset.x || a.dataset.fs !== b.dataset.fs) continue;   /* a two-line label: same x, same size */ const ya = +a.dataset.y, yb = +b.dataset.y, g = yb - ya; if (g <= 0 || g > 1.6 * a.dataset.fs) continue;
+    const m = (ya + yb) / 2; a.setAttribute('y', (m - g * f / 2).toFixed(1)); b.setAttribute('y', (m + g * f / 2).toFixed(1)); i++; }
+  const lg = svg.querySelector(':scope > svg'), tl = tx.find(e => /Managed Data Environment/.test(e.textContent));
+  if (lg && tl){ if (!lg.dataset.w){ lg.dataset.w = lg.getAttribute('width'); lg.dataset.h = lg.getAttribute('height'); lg.dataset.y = lg.getAttribute('y'); }
+    const lx = +lg.getAttribute('x'), w = lg.dataset.w * f, h = lg.dataset.h * f, cy = +lg.dataset.y + lg.dataset.h / 2;
+    lg.setAttribute('width', w.toFixed(1)); lg.setAttribute('height', h.toFixed(1)); lg.setAttribute('y', (cy - h / 2).toFixed(1));
+    tl.setAttribute('x', (lx + w + (+tl.dataset.x - lx - lg.dataset.w) * f).toFixed(1)); }
+  // (27 Nov) environment box spacing (Krispin): the structure row is one line; every block keeps the same heading-to-content gap (the
+  // Semantics one as drawn at this size); the space left between the title and the last row is shared equally before each block
+  { const rects = [...svg.querySelectorAll(':scope > rect')]; rects.forEach(r => { if (!r.dataset.y) r.dataset.y = r.getAttribute('y'); });
+    const T0 = e => +e.dataset.y, find = re => tx.find(e => re.test(e.textContent)), ttl = find(/Managed Data Environment/), hA = find(/^Put the structure/), hB = find(/^Semantics/), hC = find(/^Building Blocks/);
+    const rowA = tx.filter(e => e.hasAttribute('data-ax-row')), noteB = tx.filter(e => e !== hB && T0(e) === T0(hB)), noteC = tx.filter(e => e !== hC && T0(e) === T0(hC));
+    { const wm = Math.max(...rowA.map(e => e.getBBox().width)); if (wm > 250) rowA.forEach(e => e.setAttribute('font-size', (+e.getAttribute('font-size') * 250 / wm).toFixed(2))); }   // never into the next column; all four together, so they stay one size
+    // (27 Nov, Krispin) the row spans the dividers and content blocks (150.5 to 1172.65) with equal space between the four labels
+    { const L0 = 150.5, R0 = 1172.65, ws = rowA.map(e => e.getBBox().width), gap = (R0 - L0 - ws.reduce((a, b) => a + b, 0)) / Math.max(1, rowA.length - 1); let x = L0;
+      rowA.forEach((e, i) => { e.setAttribute('x', x.toFixed(2)); const dx = e.getBBox().x - x; if (Math.abs(dx) > 0.01) e.setAttribute('x', (x - dx).toFixed(2)); x += ws[i] + gap; }); }
+    const bxB = rects.filter(r => T0(r) > T0(hB) && T0(r) < T0(hC)), bxC = rects.filter(r => T0(r) > T0(hC) && T0(r) < 790), txB = tx.filter(e => T0(e) > T0(hB) && T0(e) < T0(hC) && !noteB.includes(e)), txC = tx.filter(e => T0(e) > T0(hC) && T0(e) < 790 && !noteC.includes(e));
+    if (ttl && hA && hB && hC && rowA.length && bxB.length && bxC.length){ const hh = hB.getBBox().height, g = Math.max(4, T0(bxB[0]) - (T0(hB) + hh / 2)), rowH = Math.max(...rowA.map(e => e.getBBox().height));
+      const tb = ttl.getBBox(), top = tb.y + tb.height, bot = Math.max(...bxC.map(r => T0(r) + +r.getAttribute('height'))), c0 = Math.min(...bxC.map(T0));
+      const HA = hh + g + rowH, HB = hh + g + +bxB[0].getAttribute('height'), HC = hh + g + (bot - c0), S = (bot - top - HA - HB - HC) / 3;
+      const put = (y0, head, notes, boxes, btx) => { head.setAttribute('y', (y0 + hh / 2).toFixed(1)); notes.forEach(e => e.setAttribute('y', (y0 + hh / 2).toFixed(1)));
+        const ct = y0 + hh + g; if (boxes){ const d = ct - Math.min(...boxes.map(T0)); boxes.forEach(r => r.setAttribute('y', (T0(r) + d).toFixed(1))); btx.forEach(e => e.setAttribute('y', (T0(e) + d).toFixed(1))); } return ct; };
+      const yA = top + S, ctA = put(yA, hA, [], null, null); rowA.forEach(e => e.setAttribute('y', (ctA + rowH / 2).toFixed(1)));
+      const yB = yA + HA + S; put(yB, hB, noteB, bxB, txB); const yC = yB + HB + S; put(yC, hC, noteC, bxC, txC); } }
+  // (27 Nov) dividers (Krispin): each exactly midway between the two content blocks it separates, measured from the text and boxes as
+  // drawn at this size; the width of the content blocks (not touching the container)
+  const bb = e => e.getBBox(), byTxt = re => tx.find(e => re.test(e.textContent)), d1 = svg.querySelector('[data-ax-div="1"]'), d2 = svg.querySelector('[data-ax-div="2"]');
+  const sem = byTxt(/^Semantics/), bld = byTxt(/^Building Blocks/), row = tx.filter(e => e.hasAttribute('data-ax-row'));
+  const semBoxes = [...svg.querySelectorAll(':scope > rect')].filter(r => sem && bld && +r.dataset.y > +sem.dataset.y && +r.dataset.y < +bld.dataset.y);
+  if (d1 && d2 && sem && bld && row.length && semBoxes.length){ const rowB = Math.max(...row.map(e => { const b = bb(e); return b.y + b.height; })), semT = bb(sem).y,
+      boxB = Math.max(...semBoxes.map(r => +r.getAttribute('y') + +r.getAttribute('height'))), bldT = bb(bld).y;
+    d1.setAttribute('d', `M150.5 ${((rowB + semT) / 2).toFixed(1)} H1172.65`); d2.setAttribute('d', `M150.5 ${((boxB + bldT) / 2).toFixed(1)} H1172.65`); } }
 const smoother = k => k * k * k * (k * (k * 6 - 15) + 10);
 const ease = (rate, dt) => 1 - Math.pow(1 - rate, dt * 60);
 
@@ -24,7 +75,7 @@ async function boot(){
   const root = ax('root'); if (!root) return;
   const url = root.getAttribute('data-ax-config') || 'config.json';
   let host = null; if (DEV){ try { host = window.parent !== window && window.parent.axSandbox && window.parent.axSandbox.config ? window.parent.axSandbox : null; } catch (e) {} }
-  const load = host ? Promise.resolve(JSON.parse(JSON.stringify(host.config))) : fetch(url).then(r => { if (!r.ok) throw new Error('config ' + r.status); return r.json(); });
+  const load = host ? Promise.resolve(JSON.parse(JSON.stringify(host.config))) : fetch(url, { cache:'no-store' }).then(r => { if (!r.ok) throw new Error('config ' + r.status); return r.json(); });
   const [cfg] = await Promise.all([load, waitForGsap()]);
   window.gsap.registerPlugin(window.ScrollTrigger);
   start(root, cfg);
@@ -37,19 +88,22 @@ function start(root, cfg){
 const GROUPS = ['scroll', 'story', 'keyframeF', 'type', 'screen', 'sphere', 'pillar', 'insightsWave', 'wordmark', 'particle', 'depthOfField', 'camera', 'colours', 'cursor', 'performance', 'whatWeDo', 'problem', 'solution', 'differentiators', 'products'];
 const baseSettings = () => { const o = {}; for (const g of GROUPS) Object.assign(o, cfg[g]); return o; };
 const C = baseSettings();
-const KFD = cfg.keyframes, KF = ['A', 'B', 'C', 'D', 'E'];
+// (26 Nov) Trust & Security (M) and Insights (N) live in their own panel groups; the engine takes only its own keys from them
+for (const [g, ks] of [['trustSecurity', ['mOn', 'mPx', 'mGlideS', 'mBackK', 'mCurve', 'mPull', 'mGlidePow', 'mMorphPow', 'mMorphOut', 'mUpK', 'mUpW']], ['insights', ['nOn', 'nPx', 'nGlideS', 'nBackK']], ['contact', ['oOn', 'oPx', 'oGlideS', 'oBackK', 'zQuiet', 'zQueueMs', 'zFlipMs', 'zFlipA', 'pGlideS', 'pBackK']]]) for (const k of ks) if (cfg[g] && k in cfg[g]) C[k] = cfg[g][k];
+const KFD = cfg.keyframes, KF = ['A', 'E'];   // (20 Nov) A to E is one continuous transition: B, C and D are gone
 const ANIM = Object.keys(KFD.A);
 const CAM_KEYS = new Set(['camOrbit', 'camRoll', 'dist', 'camY', 'camLook', 'aimX']);
 const P = { ...C, ...KFD.A };   // values of the current frame
 
 // ---------- Elements ----------
 const el = {
-  canvas: ax('canvas', root), fallback: ax('fallback', root), statement: ax('hero-statement', root), cta: ax('cta-scroll', root), question: ax('question', root), wwd: ax('what-we-do', root), problem: ax('problem', root), solution: ax('solution', root), diff: ax('diff-card', root),
+  canvas: ax('canvas', root), fallback: ax('fallback', root), statement: ax('hero-statement', root), sub: ax('hero-sub', root), cta: ax('cta-scroll', root), scue: ax('scroll-cue', root), question: ax('question', root), wwd: ax('what-we-do', root), problem: ax('problem', root), solution: ax('solution', root), diff: ax('diff-card', root),
   copy: ax('copy', root), title: ax('copy-title', root), blocks: axAll('copy-block', root),
   claims: ax('claims', root), claim: axAll('claim', root), note: ax('claims-note', root),
-  logo: ax('logo'), toggle: ax('menu-toggle'), menu: ax('menu'), close: ax('menu-close')
+  logo: ax('logo'), toggle: ax('menu-toggle'), menu: ax('menu'), close: ax('menu-close'), nav: ax('nav')
 };
 el.row = el.claim[0] ? el.claim[0].parentElement : null;
+el.pj = ax('pj', root); el.pjI = axAll('pj-i', root); el.pjLines = ax('pj-lines', root);   // (20 Nov) E2 to E4 projectors
 el.fig = el.claim.map(c => ax('claim-figure', c)); el.line = el.claim.map(c => ax('claim-line', c));
 
 // Stage layer: every hero child sits in one layer that is laid out at the stage size and scaled down as one image
@@ -59,7 +113,10 @@ while (root.firstChild) stage.appendChild(root.firstChild);
 root.appendChild(stage);
 
 // ---------- Scroll sequence ----------
-const kfPos = () => { const d = Math.min(Math.max(C.kfPosD, 0.06), 0.98), c = Math.min(C.kfPosC, d - 0.02), b = Math.min(C.kfPosB, c - 0.02); return [0, b, c, d, 1]; };
+// (23 Nov) A to E is one motion through passing stops B, C and D (the original swirl sequence, values from the 20 Nov
+// snapshot): the wave stands up and swirls (B, C), the swirl tightens (D), the swirl forms the sphere (E). No holds, no text
+const aePass = () => (C.aePassOn ?? 1) && KFD.B && KFD.C && KFD.D;
+const kfPos = () => aePass() ? [0, C.aePosB ?? 0.198, C.aePosC ?? 0.42, C.aePosD ?? 0.6, 1] : [0, 1];
 // Monotone cubic through the keyframe stops: smooth speed across each stop, no overshoot between them
 function mono(xs, ys, x){
   const n = xs.length; if (x <= xs[0]) return ys[0]; if (x >= xs[n - 1]) return ys[n - 1];
@@ -78,47 +135,107 @@ let mobile = null, typeK = 1, KFA = KFD, KV = null;
 function setProfile(m){
   mobile = m; KFA = {}; const mo = MOB();
   Object.assign(C, baseSettings(), (m && mo.settings) || {});
-  for (const id of [...KF, 'F', ...['G', 'H', 'I', 'J', 'K'].filter(k => KFD[k])]) KFA[id] = { ...KFD[id], ...((m && mo.keyframes && mo.keyframes[id]) || {}) };
-  KV = Object.fromEntries(ANIM.map(k => [k, KF.map(id => KFA[id][k])]));
+  for (const id of [...KF, 'F', ...['G', 'H', 'I', 'J', 'K', 'L'].filter(k => KFD[k])]) KFA[id] = { ...KFD[id], ...((m && mo.keyframes && mo.keyframes[id]) || {}) };
+  const KS = aePass() ? ['A', 'B', 'C', 'D', 'E'] : KF;
+  for (const id of KS) if (!KFA[id]) KFA[id] = { ...KFD[id], ...((m && mo.keyframes && mo.keyframes[id]) || {}) };
+  KV = Object.fromEntries(ANIM.map(k => [k, KS.map(id => KFA[id][k])]));
   root.classList.toggle('ax-mobile', m);
 }
-function seqValues(x, out){ const xs = kfPos(); for (const k of ANIM) out[k] = mono(xs, KV[k], x); }
-// Holds: at A, B, C and D the scene holds still for a stretch of scroll before the next transition starts
-const kfHolds = () => [C.holdA, C.holdKf, C.holdKf, C.holdKf].map(v => Math.max(0, +v || 0) / Math.max(1, C.scrollLen));
+function seqValues(x, out){ const xs = kfPos(); for (const k of ANIM) out[k] = mono(xs, KV[k], x);
+  // (23 Nov) one motion: every value runs from A to E on its own window of the transition, one smootherstep each (zero speed
+  // and zero acceleration at both ends of its window, no stop, no reversal in between). The windows overlap, so no two
+  // values start or stop together: the wave stands, twists and turns into the swirl while the sphere is already forming
+  if (C.aeSmooth ?? 0){ const W = C.aeWin || {}, dw = C.aeWinDefault || [0, 1], s5 = q => q * q * q * (q * (q * 6 - 15) + 10);
+    const tw = C.aeTime;   // (23 Nov) time share: [u, t] = at u of the play the transition is at t (more time for the last part)
+    if (Array.isArray(tw)) x = mono([0, tw[0], 1], [0, tw[1], 1], clamp01(x));
+    for (const k of ANIM){ const a = KFA.A[k], e = KFA.E[k]; if (typeof a !== 'number' || typeof e !== 'number') continue;
+      const w = W[k] || dw, q = clamp01((x - w[0]) / Math.max(1e-3, w[1] - w[0])); out[k] = a + (e - a) * s5(q); } } }
+// Hold: at A the scene holds still for a stretch of scroll before the transition starts
+const kfHolds = () => [C.holdA].map(v => Math.max(0, +v || 0) / Math.max(1, C.scrollLen));
 const holdH = () => kfHolds().reduce((a, b) => a + b, 0);
 function warp(u){ const xs = kfPos(), h = kfHolds(); let off = 0;
-  for (let i = 0; i < 4; i++){ const st = xs[i] + off; if (u < st) return u - off; if (u < st + h[i]) return xs[i]; off += h[i]; }
+  for (let i = 0; i < h.length; i++){ const st = xs[i] + off; if (u < st) return u - off; if (u < st + h[i]) return xs[i]; off += h[i]; }
   return u - off; }
-function unwarp(x){ const xs = kfPos(), h = kfHolds(); let off = 0; for (let i = 0; i < 4; i++) if (x > xs[i] + 1e-9) off += h[i]; return x + off; }
+function unwarp(x){ const xs = kfPos(), h = kfHolds(); let off = 0; for (let i = 0; i < h.length; i++) if (x > xs[i] + 1e-9) off += h[i]; return x + off; }
 const clLen = () => C.clFadePx + C.clHoldPx;
 // claims steps: the three claims, then (noteLast, 29 Oct) the claims note as a fourth step of its own
-const clSteps = () => 3 + (el.note && C.noteLast ? 1 : 0);
+const clSteps = () => (C.claimsOn ?? 1) ? 3 + (el.note && C.noteLast ? 1 : 0) : 0;   // (20 Nov) claimsOn 0: the claims are cut, E4 goes straight on to G
 const gLen = () => (KFD.G ? Math.max(0, C.gPx || 0) : 0);   // what we do (G): claims fade out, camera pulls back to the centred sphere
 const hLen = () => (KFD.H && gLen() ? Math.max(0, C.hPx || 0) : 0);   // the problem (H): the sphere comes apart, the colour drains, the text comes in
-// (2 Nov) the expansion can run slower than the collapse (iGBuildSlow, 1.2 = 20% more scroll for the
+// Growth version (2 Nov): the expansion can run slower than the collapse (iGBuildSlow, 1.2 = 20% more scroll for the
 // expansion). The stretch grows by that much; the collapse keeps its own scroll. iGrowQs: where the expansion starts (share
 // of the original stretch), from the continuous curve.
 function iGrowQs(){ const a0 = C.iCollapseFrom ?? 0.06, ov = Math.min(0.9, Math.max(0, C.iOverlap ?? 0.2)), y = (1 - ov) / 2, pw = Math.max(1, C.iEase ?? 2);
   const iB0 = Math.min(0.95, C.iBurstAt ?? 0.4), iB1 = Math.max(iB0 + 0.05, C.iBuildEnd ?? 0.8);
   const x = y < 0.5 ? 0.5 * Math.pow(2 * y, 1 / pw) : 1 - 0.5 * Math.pow(2 * (1 - y), 1 / pw); return a0 + (iB1 - a0) * x; }
-const iSlow = () => (C.iContinuous ?? 1) ? Math.max(0.2, C.iGBuildSlow ?? 1) : 1;
+const iSlow = () => ((C.iMode ?? 0) >= 0.5 && (C.iContinuous ?? 1)) ? Math.max(0.2, C.iGBuildSlow ?? 1) : 1;
 const iPxEff = () => { const L = Math.max(0, C.iPx || 0), sl = iSlow(); if (sl === 1) return L; const qs = iGrowQs(); return L * (qs + (1 - qs) * sl); };
 const iWarp = p => { const sl = iSlow(); if (sl === 1) return p; const qs = iGrowQs(), pL = p * (qs + (1 - qs) * sl); return pL <= qs ? pL : Math.min(1, qs + (pL - qs) / sl); };
-const iLen = () => (KFD.I && hLen() ? iPxEff() : 0);   // the solution (I): the strands collapse into the centre and come back out as the new shape
+// (1 Dec) QA item 15 (Sara): the knot held about 620 px, then the ring burst out in about 500 px. iBal retimes the I scroll
+// along one smooth monotone curve (PCHIP) through (scroll share, animation share): the knot (0.37 to 0.54 of the animation) now
+// takes 0.06 of the scroll (about 220 px at 1440 x 900), the sprout (0.54 to 0.68) takes 0.25 (about 900 px). Collapse, settle,
+// text and the reading hold keep their place; iBalOn 0 turns it off
+// (3 Dec, Krispin's log 13:07) the earlier curve slowed to about 0.3 in the middle of the sprout, then sped up to 1.6: a pause at
+// half the sprout. Now the sprout and the growth to its end (animation 0.54 to 0.80) run at one steady pace (collinear knots), on into
+// the settle; the growth takes 0.79 s in the I glide (was 0.77 s, uneven). The solution text starts 0.2 s before the growth ends
+// (solution.iTextAt 0.74)
+// (3 Dec, Sara call item 2) the growth started inside the steep knot segment and then slowed (strand speed 1.32, 1.00, 1.50: the step).
+// Now the growth runs at one pace from its start (iGrowQs, 0.391) to 0.80, over 0.375 to 0.92 of the scroll: about 0.91 s in the I glide (was 0.77 s)
+// (4 Dec, Krispin's log: a pause as the knot forms) the 0.37 to 0.375 jump is gone: one smooth curve, even pace from 0.37 to 0.8
+const iBalF = (() => { const X = [0, 0.2, 0.37, 0.645, 0.92, 1], Y = [0, 0.2, 0.37, 0.585, 0.8, 1], n = X.length, d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d[i] = (Y[i + 1] - Y[i]) / (X[i + 1] - X[i]);
+  m[0] = d[0]; m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++){ const h0 = X[i] - X[i - 1], h1 = X[i + 1] - X[i], w1 = 2 * h1 + h0, w2 = h1 + 2 * h0; m[i] = d[i - 1] * d[i] <= 0 ? 0 : (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]); }
+  return p => { p = clamp01(p); let i = 0; while (i < n - 2 && p > X[i + 1]) i++; const h = X[i + 1] - X[i], t = (p - X[i]) / h, t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * Y[i] + (t3 - 2 * t2 + t) * h * m[i] + (-2 * t3 + 3 * t2) * Y[i + 1] + (t3 - t2) * h * m[i + 1]; }; })();
+const iBal = p => (C.iBalOn ?? 1) ? iBalF(p) : p;
+const iHold = () => Math.max(0, C.iHoldPx ?? 0);   // (27 Nov) Krispin: reading hold after the solution text is fully in; the J card waits for it
+const iLen = () => (KFD.I && hLen() ? iPxEff() + iHold() : 0);   // the solution (I): the strands collapse into the centre and come back out as the new shape
 // (4 Nov) J, differentiators: after I, the card slides in from the right over jPx (scrubbed); the ring loosens and turns behind it
 const jLen = () => (KFD.J && iLen() ? Math.max(0, C.jPx || 0) : 0);
 // (6 Nov) K, products & capabilities: after J, the card rolls out and the K object builds over kPx (scrubbed)
 const kLen = () => (KFD.K && jLen() ? Math.max(0, C.kPx || 0) : 0);
 // (6 Nov) K scroll steps after the build: the overview, then the six capabilities one at a time (kStepPx of scroll each)
 // (9 Nov) kStepOut: a zoom-out step to the whole building after each floor (overview, floor 1, overview, floor 2, … floor 6, overview)
-const kIL = () => ((C.kStepOut ?? 1) ? 1 : 0), kN = () => (kIL() ? 12 : 6), kSel = s => (kIL() ? (s % 2 ? (s + 1) / 2 : 0) : s);
+// (19 Nov) mobile, direction A (Krispin): arrival shows the title over a smaller building (no triggers); the first scroll is an extra
+// step (kMA) that clears the title and brings the building up with its triggers; the capability steps follow. Desktop unchanged
+const kMA = () => (mobile && (C.kMobA ?? 1) && !((C.kStepOut ?? 1)) ? 1 : 0);
+const kIL = () => ((C.kStepOut ?? 1) ? 1 : 0), kN = () => (kIL() ? 12 : 6) + kMA(), kSel = s => (kIL() ? (s % 2 ? (s + 1) / 2 : 0) : kMA() ? Math.max(0, s - 1) : s);
 const kStepsLen = () => (kLen() ? kN() * Math.max(50, C.kStepPx ?? 600) : 0);
-const seqMax = () => 1 + holdH() + (Math.max(0, C.copyPx) + Math.max(0, C.fPx) + clSteps() * clLen() + gLen() + hLen() + iLen() + jLen() + kLen() + kStepsLen()) / Math.max(1, C.scrollLen);
+const lLen = () => (kStepsLen() && KFD.L && (C.lOn ?? 1) && (C.kLook ?? 0) === 2 ? Math.max(0, C.lPx ?? 1800) : 0);   // (17 Nov) who we serve (L): after K's last step the camera rises to the top floor and moves into the room
+// (24 Nov) trust and security (M): after who we serve, mPx of scroll; drawn by tsec.js (window.__axMHook)
+const mLen = () => (lLen() && (C.mOn ?? 1) ? Math.max(0, C.mPx ?? 2000) : 0);
+// (26 Nov) insights (N): after trust and security, nPx of scroll; drawn by ins.js (window.__axNHook)
+const nLen = () => (mLen() && (C.nOn ?? 1) ? Math.max(0, C.nPx ?? 1200) : 0);
+// (26 Nov) contact us (O): after insights, oPx of scroll; drawn by ocean.js (window.__axOHook)
+const oLen = () => (nLen() && (C.oOn ?? 1) ? Math.max(0, C.oPx ?? 1000) : 0);
+const seqMax = () => 1 + holdH() + (Math.max(0, C.copyPx) + Math.max(0, C.fPx) + clSteps() * clLen() + gLen() + hLen() + iLen() + jLen() + kLen() + kStepsLen() + lLen() + mLen() + nLen() + oLen()) / Math.max(1, C.scrollLen);
 const seq = { cur:0, target:0 };
 const sx = () => warp(seq.cur);
 
 // Minimum stage height: below minH the stage is laid out as on a minH tall screen and scaled down as one image
-const vpScale = () => (innerHeight < C.minH ? innerHeight / Math.max(1, C.minH) : 1);
+// (4 Dec, Sara: text too small on large monitors) Large screens: the stage is laid out at screen / k and scaled up by k, so text,
+// header, UI and scenes grow together, like a browser zoom. k = min(width / 1440, height / 900), from 1 to bigCap (1.6); desktop only
+const bigK = () => ((C.bigOn ?? 1) && innerWidth > 767 && innerHeight >= (C.minH || 0)) ? Math.min(C.bigCap ?? 1.6, Math.max(1, Math.min(innerWidth / 1440, innerHeight / 900))) : 1;
+const vpScale = () => (innerHeight < C.minH ? innerHeight / Math.max(1, C.minH) : bigK());
+// (4 Dec) rects in stage layout px: the stage is scaled by vpScale, so screen rects are divided by it (pointer positions likewise, PX)
+window.__axVPK = vpScale;
+// (4 Dec, Krispin) K cards: no line ends with a single word on it. The last two words of each paragraph and bullet are joined by a
+// non-breaking space, so a short last line always carries at least two words (works in every browser; text-wrap: pretty adds to it where supported)
+document.querySelectorAll('.ax-k-card p, .ax-k-card li').forEach(n => { const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let t, last = null;
+  while ((t = w.nextNode())) if (t.nodeValue.trim()) last = t; if (!last) return; const v = last.nodeValue.replace(/\s+$/, ''), i = v.lastIndexOf(' ');
+  if (i > 0 && (C.kNoWidow ?? 1)) last.nodeValue = v.slice(0, i) + '\u00a0' + v.slice(i + 1) + last.nodeValue.slice(v.length); });
+// (4 Dec) hyphenated words (follow-up, client-record) never split at the hyphen: each is wrapped in a no-wrap span
+document.querySelectorAll('.ax-k-card p, .ax-k-card li').forEach(n => { if (!(C.kNoWidow ?? 1)) return; const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT), ts = []; let t;
+  while ((t = w.nextNode())) if (/[\w’']-[\w’']/.test(t.nodeValue)) ts.push(t);
+  ts.forEach(t => { const f = document.createDocumentFragment(); t.nodeValue.split(/([\w’']+(?:-[\w’']+)+)/).forEach((part, k) => { if (!part) return;
+    if (k % 2){ const sp = document.createElement('span'); sp.style.whiteSpace = 'nowrap'; sp.textContent = part; f.appendChild(sp); } else f.appendChild(document.createTextNode(part)); }); t.replaceWith(f); }); });
+// (4 Dec, Krispin: lock the content width) desktop: header and section text sit in a centred band bandW layout px wide (1600 = 16:9 at
+// the 900 tuning height); the scenes stay full width. GX(W): the side gutter for a stage W wide (band inset + wmHdrX of the band)
+const GX = W => { const B = (!mobile && (C.bandOn ?? 1)) ? Math.min(W, C.bandW ?? 1600) : W; return (W - B) / 2 + (C.wmHdrX ?? 0.035) * B; };
+// (4 Dec, Sara call 17:00) only the J and K cards keep the band; the header, logo and section text go back to the full-width gutter
+// (wmHdrX of the stage, as before the band). GXP = the page gutter; bandPage 1 puts the page back in the band
+const GXP = W => (C.bandPage ?? 0) ? GX(W) : (C.wmHdrX ?? 0.035) * W;
 const VW = () => innerWidth / vpScale(), VH = () => innerHeight / vpScale();
 // Scroll distances are set at the reference height vhRef and scale with the screen height, clamped
 const vk = () => Math.min(C.vhMax, Math.max(C.vhMin, innerHeight / Math.max(100, C.vhRef)));
@@ -132,7 +249,7 @@ const WM_PATHS = logoSvg ? [...logoSvg.querySelectorAll('path')].map(p => p.getA
 
 // ---------- Fits (once per screen size, settings, font load and menu state) ----------
 const menu = { open:false, lastFocus:null };
-let fitKey = '', fontsReady = 0, heroMsgSize = C.heroMsgSize, wmHeroW = C.heroLogoW, heroFontPx = 0;
+let fitKey = '', fontsReady = 0, heroMsgSize = C.heroMsgSize, wmHeroW = C.heroLogoW, heroFontPx = 0, heroFig = 0;
 // Type scale (28 Oct): every text uses one named level. Desktop size tX is set at 1440 and follows the stage width up to typeCapW
 // (never below the mobile size); mobile size tXM is set at 390 and holds below it (minimum), following the width up to 430. Written as --t-<level> on the root.
 const LEVELS = ['D1', 'D2', 'D3', 'Statement', 'Heading', 'BodyL', 'Body', 'Caption'];
@@ -142,13 +259,16 @@ const typeHK = () => Math.min(1, VH() / Math.max(100, mobile ? (C.typeRefHM || 8
 function levelPx(n){ const W = VW(), d = C['t' + n], m = C['t' + n + 'M'], hk = typeHK();
   // (3 Nov) mobile minimum for running text (Body, Caption): typeMinM px, the floor for the smallest supported phone (360 x 780)
   if (mobile){ const v = m * Math.min(Math.min(Math.max(W, 390), 430) / 390, hk); return (n === 'Body' || n === 'Caption') ? Math.max(Math.min(m, C.typeMinM ?? 14), v) : v; }
+  const bk = bigK(); if (bk > 1) return d * Math.max(1, Math.min(innerWidth, C.typeCapW || 1600) / 1440 / bk);   // (4 Dec) total = max(k, the width growth up to typeCapW): continuous at k = 1
   return Math.max(m * hk, d * Math.min(Math.min(W, C.typeCapW || 1600) / 1440, hk)); }
 // (3 Nov) safe area: text keeps this far from the bottom edge, plus the phone's home bar inset where the browser reports one
 let safeInset = 0;
 { const pr = document.createElement('div'); pr.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);pointer-events:none;visibility:hidden';
   document.body.appendChild(pr); const rd = () => { safeInset = pr.offsetHeight || 0; }; rd(); addEventListener('resize', rd); }
 const safeB = () => (C.safeBottomPx ?? 32) + safeInset;
-function setTypeVars(){ const r = document.documentElement.style; for (const n of LEVELS) r.setProperty('--t-' + n.toLowerCase(), levelPx(n).toFixed(2) + 'px');
+const lMb = () => (C.labBigOn ?? 1) ? 1 / bigK() : 1;   // (5 Dec, Krispin 14:50) the L triggers' ring (and the line and label clearance tied to it) shrink with the labels on large screens
+function setTypeVars(){ const r = document.documentElement.style; r.setProperty('--labbig', (C.labBigOn ?? 1) ? (1 / bigK()).toFixed(4) : '1');   // (4 Dec, Krispin 15:26, B) K and L labels keep their 1440 x 900 size on large screens: the stage scale k is divided out
+  for (const n of LEVELS) r.setProperty('--t-' + n.toLowerCase(), levelPx(n).toFixed(2) + 'px');
   r.setProperty('--wws', String(C.wwdScale ?? 1)); }   // (3 Nov) What we do statement size, a multiple of the Statement level
 // hero anchors (share of the stage height): the logo centre and the statement centre. heroCentre = 1 centres the whole hero
 // group (logo, statement, CTA) on the screen; otherwise the logo centre sits at wmHeroY as set
@@ -179,7 +299,7 @@ const ctaDocked = () => !!el.cta && C.ctaBottom > 0;
 const heroMsgYv = H => (C.heroMsgY ?? 0.5) * H;
 function heroGroupHeight(){ return el.statement.offsetHeight + (el.cta && !ctaDocked() ? ctaGap() + el.cta.offsetHeight : 0); }
 let heroCtaPx = 0;
-function setHeroFont(px, ctaPx){ el.statement.style.fontSize = px + 'px'; if (el.cta) el.cta.style.fontSize = (ctaPx || 0.5714 * px) + 'px'; }
+function setHeroFont(px, ctaPx){ el.statement.style.fontSize = px + 'px'; el.statement.style.lineHeight = heroFig ? Math.round(px * 1.276) + 'px' : '';   /* (3 Dec) Figma auto line height: size x 1.276, whole px */ if (el.cta) el.cta.style.fontSize = el.sub ? '' : (ctaPx || 0.5714 * px) + 'px'; }   /* (20 Nov) with the subheader, the hero button keeps its CSS size */
 function stepFits(){
   if (isStatic){ const nav = el.menu && el.menu.querySelector('nav'); if (nav && menu.open) fitOnce(nav, '--mf', 1, innerHeight - (C.heroHdrPx + 0.04 * innerHeight) - 32); return; }
   const key = [VW(), VH(), typeK, fontsReady, menu.open].join('|');
@@ -223,10 +343,25 @@ function stepFits(){
       const sw = el.statement.offsetWidth, sh = el.statement.offsetHeight, fpx = levelPx(lvl);
       const lw = (C.heroLogoRatio ?? 0.28) * sw, lh = lw * (WM_H / WM_W), gp = (C.heroGapEm ?? 0.4) * fpx;
       const top0 = 24, room = Math.min(heroMsgYv(H) - top0, H - heroMsgYv(H) - (ctaDocked() ? el.cta.offsetHeight + C.ctaBottom + 16 : 24));
-      const need = Math.max(sh / 2 + gp + lh, sh / 2), kw = (!ctaDocked() && C.heroStmtPx) ? C.heroStmtPx * W / (C.heroFrameW || 2560) / fpx : 1, k = Math.max(0.15, Math.min(kw, room / Math.max(1, need), (W - 32) / Math.max(1, sw)));
+      const need = Math.max(sh / 2 + gp + lh, sh / 2), kw = (!ctaDocked() && !mobile && C.heroStmtPx) ? C.heroStmtPx * W / (C.heroFrameW || 2560) / fpx : 1, k = Math.max(0.15, Math.min(kw, room / Math.max(1, need), (W - 32) / Math.max(1, sw)));
       heroMY = C.heroMsgY; heroFontPx = fpx * k; heroCtaPx = ctaBase * Math.min(1, k * 1.0);
       wmHeroW = lw * k / W; heroY = (heroMY * H - sh * k / 2 - gp * k - lh * k / 2) / H;
       setHeroFont(heroFontPx, heroCtaPx);
+      /* (3 Dec, final copy, Sara's Figma 1440 x 900) desktop: logo 211.7 px wide, 50 below it the statement at 74 px (two lines), 20 below
+         the subheader box (35), 50 below the button (52); the group (435.4) centred on the screen. Scales with min(W/1440, H/900) */
+      if (!mobile && !ctaDocked() && (C.heroFig ?? 1)){
+        const s9 = Math.min(W / 1440, H / 900); heroFig = s9; heroFontPx = 74 * s9; setHeroFont(heroFontPx, heroCtaPx);
+        const sh9 = el.statement.offsetHeight, lw9 = 211.7 * s9, lh9 = lw9 * (WM_H / WM_W), T9 = (H - (lh9 + 50 * s9 + sh9 + 20 * s9 + 35 * s9 + 50 * s9 + 52 * s9)) / 2;
+        heroFig = s9; wmHeroW = lw9 / W; heroY = (T9 + lh9 / 2) / H; heroMY = (T9 + lh9 + 50 * s9 + sh9 / 2) / H; } else heroFig = 0;
+      /* (30 Nov, Krispin) mobile as desktop: logo, statement, subheader and button as one group, centred between the top margin and
+         "Scroll to explore" (24 px clear of each); the statement shrinks only when the group does not fit */
+      if (mobile && !ctaDocked() && el.sub && el.cta){
+        const fix = () => (C.heroSubGap ?? 20) + el.sub.offsetHeight + (C.heroBtnGapM ?? 40) + el.cta.offsetHeight;
+        const cueTop = el.scue ? H - el.scue.offsetHeight - (C.scueBottom ?? 32) : H - 24, A = cueTop - 24 - 24;
+        const k2 = Math.max(0.15, Math.min(k, (A - fix()) / Math.max(1, sh + gp + lh)));
+        if (k2 < k){ heroFontPx = fpx * k2; heroCtaPx = ctaBase * Math.min(1, k2); setHeroFont(heroFontPx, heroCtaPx); }
+        const kk = Math.min(k, k2), G = (lh + gp) * kk + el.statement.offsetHeight + fix(), T = 24 + Math.max(0, (A - G) / 2);
+        heroMY = (T + (lh + gp) * kk + el.statement.offsetHeight / 2) / H; wmHeroW = lw * kk / W; heroY = (T + lh * kk / 2) / H; }
     }
   }
   sphereAtE = C.copyOnSphere ? sphereScreenY() : null;
@@ -243,10 +378,13 @@ const logoRect = { x:0, y:0, w:0, h:0 };
 
 // ---------- Header and menu ----------
 function placeHeader(){
-  const k = isStatic ? 1 : vpScale(), W = isStatic ? innerWidth : VW(), H = isStatic ? innerHeight : VH(), cy = (C.wmHdrY + C.wmHdrH / 2) * H * k, side = C.wmHdrX * W * k;
+  const k = isStatic ? 1 : vpScale(), W = isStatic ? innerWidth : VW(), H = isStatic ? innerHeight : VH(), cy = (C.wmHdrY + C.wmHdrH / 2) * H * k, side = (isStatic ? C.wmHdrX * W : GXP(W)) * k;
   for (const b of [el.toggle, el.close]){ if (!b) continue; b.style.top = (cy - 22) + 'px'; b.style.right = (side - 10) + 'px'; }
   const docked = wmSm.m === null ? 0 : clamp01((wmSm.m - 0.6) / 0.4);
   if (el.toggle){ el.toggle.style.opacity = docked; el.toggle.style.visibility = docked > 0.01 ? 'visible' : 'hidden'; }
+  /* (5 Dec, Krispin; Sara's Figma nav) the nav bar: with the docked logo (after the hero), right edge on the page gutter, centred on the
+     logo; Figma sizes at 1440 x 900 times the stage scale, and smaller on narrower windows so it never reaches the logo */
+  if (el.nav && !mobile){ const ns = el.nav.style, nk0 = Math.min(1, innerWidth / 1440), nb = navBase(), lgW = C.wmHdrH * H * k * WM_W / WM_H, nav0 = Math.max(0, innerWidth - 2 * side - lgW - 40 * k), nk = nb > 0 ? Math.min(nk0, nav0 / nb) : nk0; /* room: the page width less both gutters, the docked logo and 40 px */ ns.setProperty('--nk', nk.toFixed(4)); ns.top = (logoRect.h > 0 && docked > 0 ? logoRect.y + logoRect.h / 2 : cy) + 'px';   /* (5 Dec, Krispin 16:11) Figma sizes as drawn (22 px links), not grown with the stage on large screens (as the K and L labels); centred on the docked logo itself (Figma: logo, links and pill share one centre line) */ ns.right = side + 'px'; ns.opacity = docked; ns.visibility = docked > 0.01 ? 'visible' : 'hidden'; if (docked <= 0.01) navClose(); }
   if (el.logo){ const s = el.logo.style; s.left = logoRect.x + 'px'; s.top = logoRect.y + 'px'; s.width = logoRect.w + 'px'; s.height = logoRect.h + 'px'; }
   if (el.menu){ const lg = el.menu.querySelector('.ax-menu-logo'), nav = el.menu.querySelector('nav'), lh = C.wmHdrH * H * k;
     if (lg){ lg.style.left = side + 'px'; lg.style.top = (C.wmHdrY * H * k) + 'px'; lg.style.height = lh + 'px'; lg.style.width = (lh * WM_W / WM_H) + 'px'; }
@@ -262,6 +400,22 @@ function setMenu(open){
     setTimeout(() => { if (!menu.open) el.menu.hidden = true; }, 260);
     (menu.lastFocus && menu.lastFocus.focus ? menu.lastFocus : el.toggle).focus(); }
 }
+// (5 Dec, Krispin) nav bar and footer links: sections jump with axHero.goTo, K capabilities with axHero.goK; pages that do not exist yet
+// are # placeholders that do nothing (data-ax-ph). Dropdowns open on hover and on click, close on mouse-out, a click outside or Escape
+let navW1 = 0; function navBase(){ if (!navW1 && el.nav){ const ns = el.nav.style, o = ns.getPropertyValue('--nk'), v = ns.visibility; ns.setProperty('--nk', '1'); navW1 = el.nav.scrollWidth; ns.setProperty('--nk', o || '1'); if (document.fonts && document.fonts.status !== 'loaded') { const w = navW1; navW1 = 0; return w; } } return navW1; }   // the bar's width at Figma size (once the fonts are in)
+function navClose(except){ if (!el.nav) return; el.nav.querySelectorAll('.ax-nav-dd.is-open').forEach(d => { if (d === except) return; d.classList.remove('is-open'); const b = d.querySelector('.ax-nav-b'); if (b) b.setAttribute('aria-expanded', 'false'); }); }
+function navOpen(d){ navClose(d); d.classList.add('is-open'); const b = d.querySelector('.ax-nav-b'); if (b) b.setAttribute('aria-expanded', 'true'); }
+if (el.nav){
+  el.nav.querySelectorAll('.ax-nav-dd').forEach(d => { let t = 0; const b = d.querySelector('.ax-nav-b');
+    d.addEventListener('mouseenter', () => { clearTimeout(t); navOpen(d); }); d.addEventListener('mouseleave', () => { t = setTimeout(() => { d.classList.remove('is-open'); b.setAttribute('aria-expanded', 'false'); }, 150); });
+    b.addEventListener('click', e => { e.preventDefault(); if (d.classList.contains('is-open')) navClose(); else navOpen(d); }); });
+  addEventListener('click', e => { if (!el.nav.contains(e.target)) navClose(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && el.nav.querySelector('.ax-nav-dd.is-open')){ const o = el.nav.querySelector('.ax-nav-dd.is-open .ax-nav-b'); navClose(); if (o) o.focus(); } });
+}
+document.querySelectorAll('[data-ax="nav"] a, [data-ax="footer"] .ax-f-col a, [data-ax="footer"] .ax-f-cta').forEach(a => a.addEventListener('click', e => {
+  e.preventDefault(); navClose(); if (!window.axHero) return;
+  const g = a.getAttribute('data-ax-go'), kc = a.getAttribute('data-ax-gok');
+  if (g) window.axHero.goTo(g); else if (kc && window.axHero.goK) window.axHero.goK(+kc); }));
 if (el.toggle) el.toggle.addEventListener('click', () => setMenu(true));
 if (el.close) el.close.addEventListener('click', () => setMenu(false));
 if (el.menu){
@@ -269,7 +423,7 @@ if (el.menu){
   el.menu.querySelectorAll('a').forEach(a => a.addEventListener('click', e => {
     const href = a.getAttribute('href') || '';
     if (href.charAt(0) !== '#') return;   // real page links navigate normally
-    e.preventDefault(); setMenu(false); if (a.getAttribute('aria-current') === 'page') scrollTo({ top:0, behavior:'smooth' });
+    e.preventDefault(); setMenu(false); if (a.getAttribute('aria-current') === 'page'){ if (window.axHero && window.axHero.goTo) window.axHero.goTo('A'); else scrollTo({ top:0, behavior:'smooth' }); }
   }));
 }
 addEventListener('keydown', e => {
@@ -279,7 +433,7 @@ addEventListener('keydown', e => {
     const i = f.indexOf(document.activeElement); e.preventDefault();
     f[e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i + 1) % f.length].focus(); }
 });
-if (el.logo) el.logo.addEventListener('click', e => { if ((el.logo.getAttribute('href') || '').charAt(0) === '#'){ e.preventDefault(); scrollTo({ top:0, behavior:'smooth' }); } });
+if (el.logo) el.logo.addEventListener('click', e => { if ((el.logo.getAttribute('href') || '').charAt(0) === '#'){ e.preventDefault(); if (window.axHero && window.axHero.goTo) window.axHero.goTo('A'); else scrollTo({ top:0, behavior:'smooth' }); } });   // (3 Dec) far jumps use the mark reveal
 
 // ---------- Fallbacks ----------
 // Static layout for no WebGL, reduced motion, or a device too slow for the scene: the hero becomes a normal page section
@@ -299,10 +453,11 @@ function staticLayout(){
 }
 function goStatic(reason){
   if (isStatic) return; isStatic = true;
+  try { window.__axLoaded && window.__axLoaded(); } catch (e) {}
   if (st){ st.kill(true); st = null; }
   if (renderer){ try { renderer.dispose(); } catch (e) {} }
   root.classList.add('ax-static'); document.documentElement.classList.add('ax-static-page');
-  for (const e of [stage, el.statement, el.cta, el.question, el.copy, el.title, ...el.blocks, el.claims, ...el.claim, ...el.fig, ...el.line, el.note, el.wwd, el.problem, el.solution]) if (e) e.removeAttribute('style');
+  for (const e of [stage, el.statement, el.sub, el.cta, el.scue, el.question, el.copy, el.title, ...el.blocks, el.claims, ...el.claim, ...el.fig, ...el.line, el.note, el.wwd, el.problem, el.solution]) if (e) e.removeAttribute('style');
   el.fig.forEach((f, i) => { if (f) f.textContent = figText[i]; });
   if (el.fallback && el.fallback.children.length) el.fallback.hidden = false;   // optional still image, shown only in the static layout
   staticLayout(); addEventListener('resize', staticLayout);
@@ -311,6 +466,46 @@ function goStatic(reason){
   if (window.ScrollTrigger) window.ScrollTrigger.refresh();
 }
 const reducedMQ = matchMedia('(prefers-reduced-motion: reduce)');
+/* (3 Dec, Krispin) navigation jumps of more than one section: Lusion-style mark reveal.
+   Cover: navy panel fades in with the A mark centred (revealCover s). Jump: instant, under the cover, scene settled.
+   Reveal: the mark becomes a window and grows until the target fills the screen (revealOpen s, 0.805: 3 Dec, Krispin, A visible 15% longer). Reduced motion: plain cross-fade. */
+let revealBusy = false;
+window.__axReveal = (j, o) => markReveal(j, o);   // dev hook (tests)
+function markReveal(jump, o = {}){
+  if (revealBusy) return; revealBusy = true;
+  const NS = 'http://www.w3.org/2000/svg', W = innerWidth, H = innerHeight, rm = reducedMQ.matches;
+  const tCover = (o.cover ?? C.revealCover ?? 0.35) * 1000, tOpen = (o.open ?? C.revealOpen ?? 0.805) * 1000;
+  const src = [...document.querySelectorAll('.ax-logo svg path')].slice(0, 2).map(p => p.getAttribute('d'));
+  const ov = document.createElement('div'); ov.className = 'ax-reveal'; ov.setAttribute('aria-hidden', 'true');
+  ov.innerHTML = `<svg xmlns="${NS}" width="${W}" height="${H}"><rect class="c" width="${W}" height="${H}" fill="${C.revealColor || '#001334'}"/><g class="m" fill="#fff">${rm ? '' : src.map(d => `<path d="${d}"/>`).join('')}</g></svg>`;
+  document.body.appendChild(ov);
+  const cov = ov.querySelector('.c'), mk = ov.querySelector('.m');
+  /* (3 Dec, Krispin) solid A: the mark stays opaque and grows; the navy cover fades out behind it, so the page appears by a fade,
+     never through the letter (section motion inside the letter read as a jump). The A is gone by a third of the screen height. */
+  const OX = 147, OY = 115, s0 = (W < 768 ? (C.revealMarkM ?? 48) : (C.revealMark ?? 64)) / 231, sEnd = Math.hypot(W, H) * 1.3 / 70, hGone = H * (C.revealMarkGone ?? 0.33);
+  const tf = sc => `translate(${W / 2} ${H / 2}) scale(${sc}) translate(${-OX} ${-OY})`;
+  mk.setAttribute('transform', tf(s0));
+  const block = e => e.preventDefault(), keys = e => { if ([' ', 'PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) e.preventDefault(); };
+  addEventListener('wheel', block, { passive:false }); addEventListener('touchmove', block, { passive:false }); addEventListener('keydown', keys);
+  const tween = (ms, f) => new Promise(res => { const t0 = performance.now(); const tick = now => { const k = Math.min(1, Math.max(0, (now - t0) / ms)); f(k); k < 1 ? requestAnimationFrame(tick) : res(); }; requestAnimationFrame(tick); });
+  const end = () => { removeEventListener('wheel', block); removeEventListener('touchmove', block); removeEventListener('keydown', keys); ov.remove(); revealBusy = false; };
+  (async () => {
+    try {
+      await tween(rm ? 200 : tCover, k => { ov.style.opacity = String(1 - Math.pow(1 - k, 3)); });
+      await jump();
+      // (3 Dec) hold the cover until the new section draws steadily (the first frame into N set up its morph for 1.17 s)
+      await new Promise(res => { let n = 0, last = performance.now(); const t0 = last; const f = now => { n = now - last < 34 ? n + 1 : 0; last = now; (n >= 3 || now - t0 > 2500) ? res() : requestAnimationFrame(f); }; requestAnimationFrame(f); });
+      if (rm){ await tween(300, k => { ov.style.opacity = String(1 - k); }); return; }
+      await tween(tOpen, k => {
+        const sc = s0 * Math.pow(sEnd / s0, Math.pow(k, 2.2)), hm = 231 * sc;
+        mk.setAttribute('transform', tf(sc));
+        const g = Math.min(1, Math.max(0, (hm - 231 * s0) / Math.max(1, hGone - 231 * s0)));
+        mk.style.opacity = String(1 - g * g * (3 - 2 * g));
+        cov.style.opacity = String(1 - k * k * (3 - 2 * k));
+      });
+    } finally { end(); }
+  })();
+}
 if (reducedMQ.matches){ goStatic('reduced motion'); return; }
 try { renderer = new THREE.WebGLRenderer({ canvas:el.canvas, antialias:false, powerPreference:'high-performance' }); }
 catch (e){ goStatic('no WebGL'); return; }
@@ -324,6 +519,7 @@ let prCap = lowSpec ? 1 : 2, countK = lowSpec ? C.countStep : 1;
 const perf = { step: lowSpec ? 2 : 0, warm:0, t0:0, frames:0, done:false, low:0, since:0 };
 document.addEventListener('visibilitychange', () => { perf.t0 = 0; perf.warm = 0; perf.low = 0; });
 
+let strandN = 1, pjSlots = 0;
 // ---------- Renderer ----------
 renderer.setPixelRatio(Math.min(devicePixelRatio, prCap));
 renderer.toneMapping = THREE.NoToneMapping;
@@ -336,15 +532,27 @@ scene.add(camera);
 const rt = new THREE.WebGLRenderTarget(1, 1, { type:THREE.HalfFloatType });
 const outScene = new THREE.Scene(), outCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 const outMat = new THREE.ShaderMaterial({
-  uniforms:{ tDiffuse:{ value:rt.texture } }, depthTest:false, depthWrite:false,
+  uniforms:{ tDiffuse:{ value:rt.texture }, uCap:{ value:(C.goldCap ?? 1) ? 1 : 0 } }, depthTest:false, depthWrite:false,
   vertexShader:`varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
-  fragmentShader:`uniform sampler2D tDiffuse; varying vec2 vUv;
+  fragmentShader:`uniform sampler2D tDiffuse; uniform float uCap; varying vec2 vUv;
     vec3 toSRGB(vec3 c){ return mix(pow(c, vec3(0.41666)) * 1.055 - vec3(0.055), c * 12.92, vec3(lessThanEqual(c, vec3(0.0031308)))); }
-    void main(){ vec4 t = texture2D(tDiffuse, vUv); gl_FragColor = vec4(toSRGB(t.rgb), t.a); }`
+    // (4 Dec, Krispin 11:22) gold standard E: where overlapping particles add past full brightness the light is scaled back as a
+    // whole (hue kept), so dense areas stay gold instead of clipping to yellow and white. Below full brightness nothing changes
+    void main(){ vec4 t = texture2D(tDiffuse, vUv); vec3 c = t.rgb; float m = max(c.r, max(c.g, c.b)); if (uCap > 0.5 && m > 1.0) c /= m; gl_FragColor = vec4(toSRGB(c), t.a); }`
 });
 outScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), outMat));
+// (20 Nov) E2 to E4 projector strands: drawn in screen space (px) into the same target after the scene, so they share its output pass
+const pjScene = new THREE.Scene(), pjCam = new THREE.OrthographicCamera(0, 1, 0, -1, -1, 1);
+let loadSent = false;   // (1 Dec) loader: the first rendered frame releases the page loader two frames later
 function render(){
-  renderer.setRenderTarget(rt); renderer.render(scene, camera);
+  if (!loadSent){ loadSent = true; requestAnimationFrame(() => requestAnimationFrame(() => { try { window.__axLoaded && window.__axLoaded(); } catch (e) {} })); }
+  /* (5 Dec, Krispin 20:44) while lm.js draws the room, only the room's own particles are off here (uLRoomOff); the other particles keep
+     drawing at their M fade (uLNon), so nothing switches on at the hand-over. Once they have faded out the room layer is skipped as before */
+  const lmH = !!(window.__axLMHide && pts0()), U0 = kMat.uniforms, lmSkip = lmH && U0.uLNon.value < 0.001, lmV = lmSkip ? pts0().visible : false;
+  if (lmSkip) pts0().visible = false; U0.uLRoomOff.value = lmH ? 1 : 0;
+  renderer.setRenderTarget(rt); renderer.render(scene, camera); if (lmSkip) pts0().visible = lmV; U0.uLRoomOff.value = 0;
+  if (pjScene.children.length && pjScene.children[0].visible){ const ac = renderer.autoClear; renderer.autoClear = false; renderer.render(pjScene, pjCam); renderer.autoClear = ac; }
+  outMat.uniforms.uCap.value = (C.goldCap ?? 1) ? 1 : 0;
   renderer.setRenderTarget(null); renderer.render(outScene, outCam);
 }
 
@@ -355,14 +563,15 @@ const U = {
   uPulseAmt:{value:0}, uPulseSpeed:{value:1}, uCoreCol:{value:new THREE.Color(C.colCore)},
   uFocus:{value:8.6}, uFocusRange:{value:1.2}, uBokeh:{value:3}, uBlurNear:{value:1}, uBlurFar:{value:1}, uBlurDim:{value:1.25},
   uMaskX:{value:0}, uMaskY:{value:0}, uMaskR:{value:0.55}, uMaskFeather:{value:0.7}, uMaskAspect:{value:1.6}, uMaskAngle:{value:0}, uAspect:{value:1.6},
-  uCur:{value:new THREE.Vector2(9, 9)}, uCurOn:{value:0}, uCurAmt:{value:0.6}, uCurR:{value:0.25}, uTanHalf:{value:Math.tan(17.5 * Math.PI / 180)}, uCurVar:{value:0.6},
+  uCur:{value:new THREE.Vector2(9, 9)}, uCurOn:{value:0}, uCurAmt:{value:0.6}, uCurR:{value:0.25}, uTanHalf:{value:Math.tan(17.5 * Math.PI / 180)}, uCurVar:{value:0.6}, uCurMode:{value:0}, tFlow:{value:null},
   uCamRight:{value:new THREE.Vector3(1, 0, 0)}, uCamUp:{value:new THREE.Vector3(0, 1, 0)},
   uInsAmp:{value:0.35}, uInsFreq:{value:0.12}, uInsRoll:{value:1}, uInsPhase:{value:0}, uInsVar:{value:0}, uInsInd:{value:0}, uInsTurb:{value:0}, uInsTurbS:{value:0.45}, uInsCalm:{value:0.85},
   uStand:{value:0}, uPivX:{value:-8}, uPivY:{value:0}, uPillarLen:{value:16}, uGather:{value:0}, uWaist:{value:0.6}, uWaistAt:{value:0.6}, uTwist:{value:0}, uTurn:{value:0}, uDustFade:{value:0}, uHold:{value:0},
+  uPjOn:{value:0}, uPjN:{value:1}, uPjSharp:{value:1}, uPjPx:{value:0.7}, uPjB:{value:1}, uPjCap:{value:0.97}, uPjNarrow:{value:0.8}, uPjFlow:{value:1}, uPjW:{value:0.02}, uPjRootW:{value:6}, uPjFrW:{value:0.3}, uPjRad:{value:[0, 0, 0]}, uPjUse:{value:[1, 1, 1]}, uPjV:{value:0}, uPjT:{value:0}, uPjWob:{value:1}, uPjDir:{value:Array.from({ length:3 }, () => new THREE.Vector3(-1, 0, 0))}, uPjOut:{value:Array.from({ length:3 }, () => new THREE.Vector3(-1, 0, 0))}, uPjBul:{value:[0, 0, 0]}, uPjP:{value:Array.from({ length:21 }, () => new THREE.Vector3())}, uPjD:{value:Array.from({ length:3 }, () => new THREE.Vector3(1, 1, -10))},
   uSph:{value:0}, uSphR:{value:2}, uSphC:{value:new THREE.Vector3()}, uSphAx:{value:new THREE.Vector3(0, 1, 0)}, uSphWind:{value:2.5}, uSphPrec:{value:0.5}, uSphShell:{value:0.04},
   uSphHalo:{value:1}, uSphSwirl:{value:1}, uSphStagger:{value:0.6}, uSphBright:{value:1}, uSphSpin:{value:0}, uChains:{value:11}, uSphTight:{value:0}, uSphRim:{value:0},
   uSphDustKeep:{value:1}, uSphDustSize:{value:1}, uSphSharp:{value:0}, uSphSize:{value:1}, uSphHaloFade:{value:0}, uSphHaloSoft:{value:0}, uSphKick:{value:0},
-  uSolT:{value:0}, uJSharp:{value:0}, uJDis:{value:0}, uJCloudR:{value:1.6}, uJCloudKeep:{value:0.25}, uJCloudDrift:{value:0.02}, uJCloudB:{value:0.7}, uSolC:{value:0}, uSolB:{value:0}, uSolOrder:{value:0.5}, uSolGrowDir:{value:1}, uSolCoreLen:{value:0.1}, uSolCorePx:{value:0.8}, uSolCoreB:{value:0.6}, uSolSuckR:{value:2.5}, uSolSuckK:{value:0.4}, uSolCurl:{value:0.7}, uSolWob:{value:0.03}, uSolStreak:{value:0.8}, uSolCoreR:{value:0.32}, uSolCoreWind:{value:1.5}, uSolCoreSoft:{value:0.12}, uSolLight:{value:0.15}, uSolLightR:{value:0.2}, uSolLightB:{value:1.2}, uSolSpiral:{value:1.6}, uSolReel:{value:0.15}, uSolKTurn:{value:2.5}, uSolCoreKeep:{value:1}, uSolLeftIn:{value:1}, uSolKOrb:{value:0.6}, uSolKTilt:{value:0.35}, uSolKEcc:{value:0}, uSolKArc:{value:1}, uSolKTex:{value:0}, uSolKLoose:{value:0}, uSolHeartGrow:{value:0}, uSolResuck:{value:0}, uSolResuckLead:{value:0.3}, uSolJoin:{value:0}, uSolUnify:{value:0}, uSolFlowT:{value:0}, uSolKnotR:{value:0.3}, uSolKnotW:{value:0.008}, uSolLumpy:{value:1}, uSolKnotRot:{value:4}, uSolKnotLoose:{value:0.6}, uSolKnotKick:{value:2}, uSolSurge:{value:1.8}, uSolWhip:{value:0.12}, uSolSettle:{value:0.35}, uSolSweep:{value:1.2}, uSolLeftKeep:{value:0.7}, uSolCloudSize:{value:0.85}, uSolLeftPull:{value:0.7}, uSolCloud:{value:0.8}, uSolOrbit:{value:0.6}, uSolOrbT:{value:0}, uSolLeftB:{value:0.6}, uSolKnotWind:{value:3}, uSolKnotTwist:{value:1}, uSolKnotSpin:{value:0.15}, uSolDrawLag:{value:0.25}, uSolTip:{value:1.5}, uSolRound:{value:0.5}, uSolPointR:{value:0.035}, uSolPointPx:{value:1}, uSolTimeVar:{value:1}, uSolMask:{value:0}, uSolMaskC:{value:new THREE.Vector2(0.4, 0.3)}, uSolMaskR:{value:0.5}, uSolMaskF:{value:0.8}, uSolMaskA:{value:1}, uSolMaskAng:{value:0}, uSolFlowVar:{value:0.3}, uSolLoose:{value:0.3}, uSolLooseR:{value:0.03}, uSolLooseB:{value:0.6}, uSolWander:{value:0.5}, uSolBokeh:{value:0}, uSolDofFar:{value:0.6}, uSolDof:{value:0}, uSolFocusZ:{value:10}, uSolRange:{value:1.75}, uSolPer:{value:2}, uSolTube:{value:1.1}, uSolFlat:{value:1}, uSolTwist:{value:0.5}, uSolYaw:{value:0.49}, uSolPitch:{value:0.1}, uSolSpin:{value:0}, uSolSize:{value:1.15}, uSolThick:{value:0.03}, uSolFillB:{value:0.35}, uSolSwirl:{value:3}, uSolFlash:{value:2}, uSolStag:{value:0.6}, uSolDust:{value:0.6},
+  uSolT:{value:0}, uJSharp:{value:0}, uJDis:{value:0}, uJCloudR:{value:1.6}, uJCloudKeep:{value:0.25}, uJCloudDrift:{value:0.02}, uJCloudB:{value:0.7}, uSolC:{value:0}, uSolB:{value:0}, uSolGRand:{value:0}, uSolGSet:{value:0}, uSolGSetP:{value:4}, uSolGSt:{value:Array.from({length:64}, () => new THREE.Vector2(0, 1))}, uSolMode:{value:0}, uSolOrder:{value:0.5}, uSolGrowDir:{value:1}, uSolCoreLen:{value:0.1}, uSolCorePx:{value:0.8}, uSolCoreB:{value:0.6}, uSolSuckR:{value:2.5}, uSolSuckK:{value:0.4}, uSolCurl:{value:0.7}, uSolWob:{value:0.03}, uSolStreak:{value:0.8}, uSolCoreR:{value:0.32}, uSolCoreWind:{value:1.5}, uSolCoreSoft:{value:0.12}, uSolLight:{value:0.15}, uSolLightR:{value:0.2}, uSolLightB:{value:1.2}, uSolSpiral:{value:1.6}, uSolReel:{value:0.15}, uSolKTurn:{value:2.5}, uSolCoreKeep:{value:1}, uSolLeftIn:{value:1}, uSolKOrb:{value:0.6}, uSolKTilt:{value:0.35}, uSolKEcc:{value:0}, uSolKArc:{value:1}, uSolKTex:{value:0}, uSolKLoose:{value:0}, uSolHeartGrow:{value:0}, uSolResuck:{value:0}, uSolResuckLead:{value:0.3}, uSolJoin:{value:0}, uSolUnify:{value:0}, uSolFlowT:{value:0}, uSolKnotR:{value:0.3}, uSolKnotW:{value:0.008}, uSolLumpy:{value:1}, uSolKnotRot:{value:4}, uSolKnotLoose:{value:0.6}, uSolKnotKick:{value:2}, uSolSurge:{value:1.8}, uSolWhip:{value:0.12}, uSolSettle:{value:0.35}, uSolSweep:{value:1.2}, uSolLeftKeep:{value:0.7}, uSolCloudSize:{value:0.85}, uSolLeftPull:{value:0.7}, uSolCloud:{value:0.8}, uSolOrbit:{value:0.6}, uSolOrbT:{value:0}, uSolLeftB:{value:0.6}, uSolKnotWind:{value:3}, uSolKnotTwist:{value:1}, uSolKnotSpin:{value:0.15}, uSolDrawLag:{value:0.25}, uSolTip:{value:1.5}, uSolRound:{value:0.5}, uSolPointR:{value:0.035}, uSolPointPx:{value:1}, uSolTimeVar:{value:1}, uSolMask:{value:0}, uSolMaskC:{value:new THREE.Vector2(0.4, 0.3)}, uSolMaskR:{value:0.5}, uSolMaskF:{value:0.8}, uSolMaskA:{value:1}, uSolMaskAng:{value:0}, uSolFlowVar:{value:0.3}, uSolLoose:{value:0.3}, uSolLooseR:{value:0.03}, uSolLooseB:{value:0.6}, uSolWander:{value:0.5}, uSolBokeh:{value:0}, uSolDofFar:{value:0.6}, uSolDof:{value:0}, uSolFocusZ:{value:10}, uSolRange:{value:1.75}, uSolPer:{value:2}, uSolTube:{value:1.1}, uSolFlat:{value:1}, uSolTwist:{value:0.5}, uSolYaw:{value:0.49}, uSolPitch:{value:0.1}, uSolSpin:{value:0}, uSolSize:{value:1.15}, uSolThick:{value:0.03}, uSolFillB:{value:0.35}, uSolSwirl:{value:3}, uSolFlash:{value:2}, uSolStag:{value:0.6}, uSolDust:{value:0.6},
   uBrk:{value:0}, uBrkT:{value:0}, uTxtDim:{value:0}, uTxtDimR:{value:0.9}, uBrkDust:{value:0.75}, uBrkStyle:{value:0}, uBrkSeg:{value:8}, uBrkDrift:{value:0.6}, uBrkAlign:{value:0}, uBrkFall:{value:0.5}, uBrkWarp:{value:0.35}, uBrkLobe:{value:0.25}, uBrkScatter:{value:1}, uBrkKeep:{value:0.5}, uBrkGap:{value:0.35},
   uSphOrg:{value:new THREE.Vector3(0.08, 0.4, 0.25)}, uSphMass:{value:0.6}, uGeoNode:{value:2}, uGeoGap:{value:0.035},
   uGeoM:{value:Array.from({ length:16 }, () => new THREE.Matrix3())}, uGeoK:{value:new Array(16).fill(0)},
@@ -389,13 +598,40 @@ const DOF_GLSL = `
 const PARTICLE_VS = `
   attribute float aSize; attribute float aPhase; attribute float aFreq; attribute float aFlash; attribute float aSeed;
   attribute vec3 aMeshUV; attribute vec3 aJit; attribute vec4 aSph;
+  // (20 Nov, v2) E2 to E4 projectors grown from the sphere. 1) Sprout: around each projector's fixed point on the sphere's outline
+  // (uPjDir: direction from the centre, in the screen plane) the surface particles are drawn outward into a narrowing spike
+  // (height uPjBul, cap uPjCap, taper uPjNarrow); the spike's tip is where the connector starts. 2) Line and frame: strand particles
+  // with a slot (aPj >= 0, evenly spaced, set at build) leave the spike's tip and run out along the path (tip, frame right middle,
+  // then round the frame by the top or the bottom) to their own place, as the build front passes. uPjP: per projector 7 points
+  // (tip, right middle, top right, top left, left middle, bottom right, bottom left); uPjD: connector length, half frame, front
+  attribute float aPj;
+  uniform float uPjOn, uPjN, uPjSharp, uPjPx, uPjB, uPjCap, uPjNarrow, uPjFlow, uPjW, uPjRootW, uPjFrW; uniform vec3 uPjP[21]; uniform vec3 uPjD[3]; uniform vec3 uPjDir[3]; uniform vec3 uPjOut[3]; uniform float uPjBul[3]; uniform float uPjUse[3]; uniform float uPjV, uPjT, uPjWob;
+  uniform float uPjRad[3];
+  // half frame with rounded corners (radius uPjRad, concentric with the snippet's corners): from the right middle up (br 0) or
+  // down (br 1), round the corner, along the edge, round the next corner, to the left middle
+  vec3 pjAt(int i, float br, float d){
+    vec3 A = uPjP[i * 7], E = uPjP[i * 7 + 1]; float Lc = uPjD[i].x;
+    if (d <= Lc) return mix(A, E, clamp(d / max(Lc, 1e-5), 0.0, 1.0));
+    d -= Lc;
+    vec3 C1 = br < 0.5 ? uPjP[i * 7 + 2] : uPjP[i * 7 + 5], C2 = br < 0.5 ? uPjP[i * 7 + 3] : uPjP[i * 7 + 6], LM = uPjP[i * 7 + 4];
+    float rad = uPjRad[i]; vec3 rx = normalize(C1 - C2), uy = normalize(C1 - E);
+    float l1 = max(0.0, length(C1 - E) - rad), l2 = max(0.0, length(C1 - C2) - 2.0 * rad), l3 = max(0.0, length(C2 - LM) - rad), la = 1.5708 * rad;
+    if (d <= l1) return E + uy * d; d -= l1;
+    vec3 c1 = C1 - rx * rad - uy * rad;
+    if (d <= la){ float a = d / max(rad, 1e-5); return c1 + rx * rad * cos(a) + uy * rad * sin(a); } d -= la;
+    if (d <= l2) return C1 + uy * 0.0 - rx * (rad + d); d -= l2;
+    vec3 c2 = C2 + rx * rad - uy * rad;
+    if (d <= la){ float a = 1.5708 + d / max(rad, 1e-5); return c2 + rx * rad * cos(a) + uy * rad * sin(a); } d -= la;
+    return C2 - uy * (rad + min(d, l3));
+  }
   uniform float uSph, uSphR, uSphWind, uSphPrec, uSphShell, uSphHalo, uSphSwirl, uSphStagger, uSphBright, uSphSpin, uChains, uSphTight, uSphRim;
   uniform float uSphDustKeep, uSphDustSize, uSphSharp, uSphSize, uSphHaloFade, uSphHaloSoft, uSphKick, uSphMass, uGeoNode, uGeoGap;
   uniform float uTxtDim, uTxtDimR, uBrkDust, uBrkStyle;
   uniform vec2 uSolMaskC; uniform float uSolMask, uSolMaskR, uSolMaskF, uSolMaskA, uSolMaskAng;
   uniform float uSolTimeVar, uSolPointR, uSolPointPx, uSolRound, uSolKnotR, uSolKnotW, uSolLumpy, uSolKnotRot, uSolKnotLoose, uSolKnotKick, uSolSurge, uSolWhip, uSolSettle, uSolSweep, uSolLeftKeep, uSolCloudSize, uSolLeftPull, uSolCloud, uSolOrbit, uSolOrbT, uSolLeftB, uSolKnotWind, uSolKnotTwist, uSolKnotSpin, uSolDrawLag, uSolTip;
   uniform float uSolSuckR, uSolSuckK, uSolCurl, uSolWob, uSolStreak, uSolCoreR, uSolCoreWind, uSolCoreSoft, uSolLight, uSolLightR, uSolLightB, uSolSpiral, uSolReel, uSolKTurn, uSolCoreKeep, uSolLeftIn, uSolKOrb, uSolKTilt, uSolKEcc, uSolKArc, uSolKTex, uSolKLoose, uSolHeartGrow, uSolResuck, uSolResuckLead, uSolJoin, uSolUnify;
-  uniform float uSolOrder, uSolGrowDir, uSolCoreLen, uSolCorePx, uSolCoreB;
+  uniform float uSolMode, uSolOrder, uSolGrowDir, uSolCoreLen, uSolCorePx, uSolCoreB;
+  uniform vec2 uSolGSt[64]; uniform float uSolGRand, uSolGSet, uSolGSetP;
   uniform float uSolC, uSolB, uSolFlowT, uSolFlowVar, uSolLoose, uSolLooseR, uSolLooseB, uSolWander, uSolBokeh, uSolDofFar, uSolDof, uSolFocusZ, uSolRange, uSolPer, uSolTube, uSolFlat, uSolTwist, uSolYaw, uSolPitch, uSolSpin, uSolSize, uSolThick, uSolFillB, uSolSwirl, uSolFlash, uSolStag, uSolDust;
   uniform float uBrkAlign;
   uniform float uBrk, uBrkT, uBrkSeg, uBrkDrift, uBrkFall, uBrkWarp, uBrkLobe, uBrkScatter, uBrkKeep, uBrkGap;
@@ -409,7 +645,7 @@ const PARTICLE_VS = `
   uniform float uAGlow, uANearPx;
   uniform float uSolT, uJSharp, uJDis, uJCloudR, uJCloudKeep, uJCloudDrift, uJCloudB;
   uniform float uTime, uPR, uSize, uMinPx, uDepthFade, uNear, uFar, uPulseAmt, uPulseSpeed;
-  uniform vec2 uCur; uniform float uCurOn, uCurAmt, uCurR, uTanHalf, uCurVar; uniform vec3 uCamRight, uCamUp;
+  uniform vec2 uCur; uniform float uCurOn, uCurAmt, uCurR, uTanHalf, uCurVar, uCurMode; uniform sampler2D tFlow; uniform vec3 uCamRight, uCamUp;
   vec3 rotAx(vec3 v, vec3 k, float a){ float c = cos(a), s = sin(a); return v * c + cross(k, v) * s + k * dot(k, v) * (1.0 - c); }
   ${DOF_GLSL}
   varying float vB; varying float vCoreScale; varying float vBlur;
@@ -440,6 +676,7 @@ const PARTICLE_VS = `
     vec2 r = vec2(p.x - uPivX, p.y - uPivY);
     p.x = uPivX + cs * r.x - ss * r.y; p.y = uPivY + ss * r.x + cs * r.y;
     // Sphere (keyframe E): each particle travels from the swirl to its place on the sphere ('loops' pattern)
+    float pjK = 0.0, pjThin = 1.0;
     float solPx = 1.0, kS = 0.0, kL = 0.0, sphB = 1.0, sphPx = 1.0, sphFillK = 0.0, sphSoft = 0.0, geoNode = 0.0;
     if (uSph > 0.001){
       float g1 = sqrt(-2.0 * log(max(aSph.z, 1e-4))) * cos(6.2832 * aSph.w), g2 = sqrt(-2.0 * log(max(aSph.z, 1e-4))) * sin(6.2832 * aSph.w);
@@ -585,18 +822,22 @@ const PARTICLE_VS = `
         float wc = 1.0 - abs(1.0 - 2.0 * tl), fadeF = 1.0;
         if (lineS){ float uF = fract(wc + uSolFlowT * (0.7 + 0.6 * hS.z) * (1.0 + uSolFlowVar * (fract(aSeed * 83.1) - 0.5) * 2.0)); fadeF = smoothstep(0.0, 0.04 * (1.0 - 0.85 * uSolJoin), uF) * smoothstep(1.0, mix(0.82, 0.97, uSolJoin), uF);   // (2 Nov) uSolJoin: strands run closer to the centre and to the far side, so they meet
           tl = tl < 0.5 ? uF * 0.5 : 1.0 - uF * 0.5; wc = uF; }
-        // ---- the solution (2 Nov) ----
+        // ---- Growth version (2 Nov, iMode 1) ----
         // Each loop is pushed out of the centre point from one end (uSolGrowDir: 1 starts towards the viewer), travels round and
         // closes back into the centre. The string is continuous at every moment: its particles lie on the part of the loop grown so
         // far (from uSolCoreLen of the loop, the core, to the whole loop). Loops start one after another (uSolOrder: 0 random,
         // 1 in turn round the ring), each easing out of the core and settling.
         float fLg = 0.0, tlG0 = 0.0, emitK = 0.0, sEg = -1.0, brkVis0 = brkVis;
-        if (lineS){
+        if (uSolMode > 0.5 && lineS){
           float hLg = fract(sin(li * 17.31 + 2.7) * 43758.5453), hL2g = fract(sin(li * 41.7 + 0.9) * 24634.63);
           float st0g = mix(hLg, min(1.0, 0.85 * (li + 0.5) / nL + 0.15 * hL2g), uSolOrder);
           float spanG = uSolStag / (1.0 + uSolStag), durG = (1.0 - st0g * spanG) * (0.75 + 0.25 * hL2g);
+          // (3 Dec) organic sprouting: per-loop start and speed from JS (iGRand), starts spread with a random offset so none coincide
+          if (uSolGRand > 0.5){ vec2 gq = uSolGSt[int(clamp(li, 0.0, 63.0))]; st0g = gq.x; durG = (1.0 - st0g * spanG) * gq.y; }
           fLg = clamp((uSolB - st0g * spanG) / max(0.05, durG), 0.0, 1.0);
-          fLg = fLg * fLg * (3.0 - 2.0 * fLg);
+          // (4 Dec, Krispin) each sprout slows down before it falls into place: gentle start, long deceleration (1 - (1 - x^a)^p,
+          // a 1.8, p uSolGSetP 4: the last 10% of the path takes the last ~37% of the sprout's time), mixed in by uSolGSet (0 = smoothstep)
+          { float eS = fLg * fLg * (3.0 - 2.0 * fLg), eL = 1.0 - pow(1.0 - pow(fLg, 1.8), uSolGSetP); fLg = mix(eS, eL, uSolGSet); }
           float gl = mix(uSolCoreLen, 1.0, fLg);
           tlG0 = uSolGrowDir > 0.0 ? tl : 1.0 - tl;
           // (2 Nov) extruded, not popped: each string leaves the knot one particle after another, the first out leading the tip.
@@ -637,9 +878,9 @@ const PARTICLE_VS = `
         // The broken pieces of H keep their cut (same pieces as the come-apart) and each travels as one piece, leading end first,
         // so the collapse reads as strings being drawn in, not as dust. Pieces fall faster as they near the centre and spin up as
         // they close in (angular momentum), then wind into a knot of strings at the centre.
-        // (2 Nov) one turning direction (uSolUnify): the inflow, knot, heart and loose particles all turn
+        // (2 Nov) one turning direction (uSolUnify): in the Growth version the inflow, knot, heart and loose particles all turn
         // round the ring's own axis, the same way the ring turns, so the event reads as one whirlpool from collapse to ring
-        vec3 axG = (uSolUnify > 0.5) ? ringAx : normalize(vec3(0.3, 1.0, 0.2));
+        vec3 axG = (uSolMode > 0.5 && uSolUnify > 0.5) ? ringAx : normalize(vec3(0.3, 1.0, 0.2));
         int stS = int(uBrkStyle + 0.5);
         float nSegS = max(1.0, floor(uBrkSeg * (stS == 2 ? 2.0 : 1.0) * (0.6 + 0.8 * fract(sin(sidS * 7.13 + 0.3) * 4375.85))));
         float sgS = floor(tS * nSegS), sfS = fract(tS * nSegS);
@@ -662,13 +903,13 @@ const PARTICLE_VS = `
           K *= 1.0 + uSolKnotLoose * smoothstep(0.0, 0.8, uSolB);
           K = rotAx(K, normalize(vec3(0.3, 1.0, 0.2)), uSolT * uSolKnotSpin + 0.25 * sin(uSolT * 0.37) + uSolKnotKick * smoothstep(0.0, 0.9, uSolB)); }
         float kE = kc * kc * (3.0 - 2.0 * kc);
-        vec3 rb = rotAx(b, (uSolUnify > 0.5) ? ringAx : vec3(0.0, 1.0, 0.0), uSolSwirl * kE * kE);
+        vec3 rb = rotAx(b, (uSolMode > 0.5 && uSolUnify > 0.5) ? ringAx : vec3(0.0, 1.0, 0.0), uSolSwirl * kE * kE);
         float rIn = mix(length(rb), length(K), kE * kE * (3.0 - 2.0 * kE));
         vec3 bc = normalize(mix(normalize(rb + vec3(1e-4)), normalize(K + vec3(1e-4)), smoothstep(0.15, 1.0, kE)) + vec3(1e-4, 2e-4, 3e-4)) * rIn;
         // (30 Oct) the knot turns as a whole: it starts turning as the strings are drawn in and keeps turning as it shoots them
         // out, tied to the scroll so it never stops mid-event (uSolKnotRot, radians over the whole event)
         if (lineS) bc = rotAx(bc, ringAx, thK);
-        // (2 Nov) suction, as into a point sink. Each particle's distance to its place in the core shrinks by the sink law
+        // Growth (2 Nov): suction, as into a point sink. Each particle's distance to its place in the core shrinks by the sink law
         // (distance cubed falls at a steady rate): particles near the centre go first and fast, far ones barely move, then
         // accelerate in. So every floating string stretches towards the centre, its near end drawn in ahead of its far end, and
         // the far strings are still drifting when the near ones are gone (uSolSuckR: reach, in sphere radii; uSolSuckK: how hard
@@ -677,7 +918,7 @@ const PARTICLE_VS = `
         // Leftover particles follow the same law towards their place in the cloud, so the whole field visibly flows inwards.
         // Strings brighten while in flight (uSolStreak), so their motion reads as light being drawn in.
         float gS = 1.0, uS = 0.0, aaS = 1.0;
-        {
+        if (uSolMode > 0.5){
           float r0 = length(rb), aa = clamp(pow(r0 / max(0.1, uSphR * uSolSuckR), 3.0), 0.03, 1.0);
           // reeled in (2 Nov): along each piece the particles leave one after another from its leading end (uSolReel), so the
           // piece slides in along its own length as a stream
@@ -685,11 +926,11 @@ const PARTICLE_VS = `
           float u = clamp((uSolC - 0.15 * uSolTimeVar * mix(fract(aSeed * 7.77), hP.x, pieceK) - uSolReel * lead) / (1.0 - 0.15 * uSolTimeVar - uSolReel), 0.0, 1.0);
           gS = pow(max(0.0, 1.0 - u / aa), uSolSuckK); kE = 1.0 - gS; uS = u; aaS = aa;
         }
-        // core (2 Nov): a small round glow. Each string coils inside it on its own tilted circle at its own depth, so
+        // Growth core (2 Nov, A): a small round glow. Each string coils inside it on its own tilted circle at its own depth, so
         // the ball has no direction (uSolCoreR: size in sphere radii; uSolCoreWind: turns per string). It turns slowly. When a
         // loop starts, its string leaves the ball and is pushed out of the front along its loop path.
         vec3 Kg = vec3(0.0); float wG = 0.0, rcF = 0.0, lightK = 0.0, arcV = 1.0;
-        if (lineS){
+        if (uSolMode > 0.5 && lineS){
           float zz = 1.0 - 2.0 * (sidS + 0.5) / uChains, rq = sqrt(max(0.0, 1.0 - zz * zz)), pq = 2.39996 * sidS;
           vec3 ax0 = vec3(rq * cos(pq), zz, rq * sin(pq));
           // irregular coils: each string's circle tilts as it winds and its radius breathes, so the ball has no outline pattern
@@ -716,7 +957,7 @@ const PARTICLE_VS = `
           Kg = rotAx(Kg, axG, uSolKTurn * smoothstep(0.0, 1.0, uSolC) + uSolT * 0.12 + 0.2 * sin(uSolT * 0.29));
           wG = emitK;
         }
-        if (lineS){
+        if (uSolMode > 0.5 && lineS){
           // drain (2 Nov): every strand flows into the one centre along a spiral round the knot's axis. The angle grows with the log
           // of the distance closed (r0 / r), the shape drains, hurricanes and galaxies make: wide and slow far out, tight and fast
           // close in (uSolSpiral: turns per e-fold, 0 = straight in). The last stretch settles the particle onto its coil.
@@ -776,7 +1017,7 @@ const PARTICLE_VS = `
         if (!lineS){
           vec3 rnd3 = fract(sin(vec3(aSeed * 13.1, aSeed * 7.7, aSeed * 29.3)) * 43758.5453);
           float pullK = uSolLeftPull * (0.35 + 0.65 * rnd3.x);
-          float rI0 = 1.1 * uSolLeftIn;   // (2 Nov) the cloud reaches into the knot, densest at the centre (uSolLeftIn)
+          float rI0 = uSolMode > 0.5 ? 1.1 * uSolLeftIn : 1.1;   // Growth (2 Nov): the cloud reaches into the knot, densest at the centre (uSolLeftIn)
           float rO = rK * (rI0 + uSolCloud * (-log(max(1e-3, rnd3.y))) * (aSph.x < 0.0 ? 1.6 : 1.0));   // dense near the knot, thinning out
           vec3 dirB = normalize(rb + vec3(1e-4));
           // uneven, lobed cloud: the radius varies with direction (no round silhouette); the cloud shears into curved wisps
@@ -822,8 +1063,8 @@ const PARTICLE_VS = `
         float visS = lineS ? fadeF * mix(1.0, uSolLooseB, looseK) : (aSph.x < 0.0 ? uSolDust : uSolFillB);
         float leftB = lineS ? 1.0 : mix(1.0, uSolLeftB * step(fract(aSeed * 71.9), uSolLeftKeep), kE * (1.0 - dS));   // a share of the leftovers fades out while the knot holds (density)
         brkVis = mix(brkVis, 1.0, kE) * mix(1.0, visS, dS) * mix(1.0, uSolFlash, lineS ? inKnot : 0.0) * leftB * (1.0 + uSolTip * tipK);
-        // the string sits on its grown part of the loop; the core glows (uSolCoreB, uSolCorePx) and the leading tip brightens
-        if (lineS){
+        // Growth: the string sits on its grown part of the loop; the core glows (uSolCoreB, uSolCorePx) and the leading tip brightens
+        if (uSolMode > 0.5 && lineS){
           b = bc;
           float coreK = kE * (1.0 - wG), tipG = step(0.001, fLg) * (1.0 - fLg) * smoothstep(0.8, 1.0, tlG0);
           solPx = mix(1.0, uSolCorePx, coreK);
@@ -878,9 +1119,51 @@ const PARTICLE_VS = `
       kL = kS * (1.0 - uFLook * step(0.0, aSph.x) * (1.0 - sphFillK));
       sphB = mix(1.0, sphB, kL) * (1.0 + geoNode * kS); sphPx = mix(1.0, sphPx * uSphSize, kL);
     }
+    if (uPjOn > 0.5 && uSph > 0.5){
+      // sprout: particles near each anchor direction are pulled out along it and drawn in towards its axis
+      // (20 Nov) a particle belongs to the nearest sprout only, so two sprouts never pull at the same particles
+      int own = -1; { vec3 q0 = p - uSphC; float ql0 = max(length(q0), 1e-4), best = uPjCap;
+        for (int i = 0; i < 3; i++){ if (uPjBul[i] <= 0.0) continue; float c0 = dot(q0 / ql0, uPjDir[i]); if (c0 > best){ best = c0; own = i; } } }
+      for (int i = 0; i < 3; i++){ float hb = uPjBul[i]; if (hb <= 0.0 || i != own) continue;
+        vec3 q = p - uSphC; float ql = length(q); if (ql < 1e-4) continue;
+        float ca = dot(q / ql, uPjDir[i]); if (ca <= uPjCap) continue;
+        float w = smoothstep(uPjCap, 1.0, ca); w = w * w;
+        // drawn out along the connector's own direction (uPjOut), so the lifted surface is the start of the line, not a bump;
+        // the cap narrows onto the line through the anchor point
+        vec3 o = uPjOut[i], rel = p - (uSphC + uPjDir[i] * length(q)), lat = rel - o * dot(rel, o);
+        p += o * hb * w - lat * sqrt(w) * uPjNarrow * min(1.0, hb * 8.0);
+        // the bulb's core keeps going: its particles run on along the connector (dense at the root, thinning out), so the
+        // connector is the bulb stretched out, made of the same particles
+        if (w > 0.35 && uPjD[i].z > 0.0){ float t = fract(fract(aSeed * 13.71 + aSph.w) + uPjT * uPjV / max(uPjD[i].x, 1e-4));   // flows out towards the frame
+          float dd = t * min(uPjD[i].x * uPjFlow, uPjD[i].z), tn = clamp(dd / max(uPjD[i].x, 1e-4), 0.0, 1.0);
+          vec3 j3 = (uCamRight * (fract(aSeed * 31.7) - 0.5) + uCamUp * (fract(aSeed * 57.3) - 0.5)) * uPjW * (1.0 + uPjRootW * pow(1.0 - tn, 2.0));
+          p = mix(p, pjAt(i, 0.0, dd) + j3, smoothstep(0.35, 0.8, w)); } }
+      // line and frame particles: out of the tip, along the path, each to its slot as the front passes
+      if (aPj >= 0.0){
+        int pi = int(mod(aPj, 3.0)); float r = floor(aPj / 3.0), hN = max(1.0, floor(uPjN / 2.0)), br = mod(r, 2.0);
+        vec3 D = uPjD[pi]; float use = max(1.0, uPjUse[pi]), r2 = floor(r / 2.0), Lt = D.x + D.y;
+        // fixed place along the half frame (never reassigned when the frame resizes, so nothing jumps); the flow moves it on from the
+        // connector; each particle also drifts along and across the line at its own pace, so the outline lives like the sphere
+        float sp = 0.5 + fract(aSeed * 7.77), ph = aSeed * 41.0;
+        float dT = D.x + fract((r2 + 0.25 + 0.5 * br) / hN + uPjT * uPjV / max(D.y, 1e-4) + uPjWob * 0.004 * sin(uPjT * 0.9 * sp + ph)) * D.y;
+        pjThin = 1.0 - smoothstep(use / hN, use / hN + 0.08, fract(aSeed * 5.13 + aSph.z));   // density for this frame's length: extra particles fade out
+        float lead = 0.06 * Lt, k = clamp((D.z - dT) / lead + 1.0, 0.0, 1.0);
+        if (k > 0.0 && pjThin > 0.001){ p = pjAt(pi, br, dT * smoothstep(0.0, 1.0, k)) + (uCamRight * (fract(aSeed * 31.7) - 0.5 + uPjWob * 0.35 * sin(uPjT * 1.1 * sp + ph * 1.7)) + uCamUp * (fract(aSeed * 57.3) - 0.5 + uPjWob * 0.35 * sin(uPjT * 0.8 * sp + ph * 2.3))) * uPjW * uPjFrW * smoothstep(0.0, 1.0, k); pjK = k; }
+      }
+    }
     vec4 cwp = modelMatrix * vec4(p, 1.0);
     // cursor: particles move aside around the pointer
-    if (uCurOn > 0.001){
+    if (uCurOn > 0.001 && uCurMode > 0.5){
+      // (2 Dec, QA 5, Krispin chose the trail) the pointer's recent movement, kept in a small screen image that fades (FLOW),
+      // carries each particle by what is stored where it sits. Nothing moves while the pointer rests
+      vec4 cp = projectionMatrix * viewMatrix * cwp;
+      vec2 suv = cp.xy / cp.w * 0.5 + 0.5;
+      if (suv.x > 0.0 && suv.x < 1.0 && suv.y > 0.0 && suv.y < 1.0){
+        vec2 f = texture2D(tFlow, suv).xy;
+        float own = mix(1.0, 0.15 + 1.7 * fract(aSeed * 13.7), uCurVar);
+        cwp.xyz += (uCamRight * f.x + uCamUp * f.y) * uCurOn * own * cp.w * uTanHalf;
+      }
+    } else if (uCurOn > 0.001){
       vec4 cp = projectionMatrix * viewMatrix * cwp;
       vec2 dd = (cp.xy / cp.w - uCur) * vec2(uAspect, 1.0);
       float own = mix(1.0, 0.15 + 1.7 * fract(aSeed * 13.7), uCurVar);
@@ -898,6 +1181,7 @@ const PARTICLE_VS = `
     float minPx = uMinPx * uPR * 3.0 * uHk;
     vCoreScale = clamp(px / minPx, 1.0, 4.0);
     float blur = max(blurAll(-mv.z, gl_Position) * (1.0 - uSphSharp * kL), sphSoft * kL);
+    if (aPj >= 0.0 && pjK > 0.0){ px *= uPjPx; blur *= 0.3; }   // frame strands: finer
     // solution (I): its own depth of field once the shape builds; the near side blurs more (uSolDof, focus uSolFocusZ, range uSolRange)
     if (uSolDof > 0.001){ float zd = -mv.z - uSolFocusZ;
       blur = max(blur, uSolDof * kL * clamp((abs(zd) - uSolRange * 0.5) / (uSolRange * 0.5 + 0.3), 0.0, 1.0) * (zd < 0.0 ? 1.0 : uSolDofFar)); }
@@ -921,6 +1205,7 @@ const PARTICLE_VS = `
     br *= 1.0 / (1.0 + uAGlow * blur * blur * 3.0);   // hero (A, 30 Oct): out-of-focus particles dim, so overlapping bokeh reads as depth, not a glow
     br *= 1.0 - uDustFade * (1.0 - clamp(onS, 0.0, 1.0));
     br *= mix(1.0, uSphBright, kL) * sphB;
+    br *= mix(1.0, uPjB * smoothstep(0.0, 0.25, pjK) * pjThin, step(0.001, pjK));   // projector strands keep the sphere's own look; they fade in as they leave the tip
     br *= mix(1.0, smoothstep(0.2, 0.9, -mv.z), uFLook);
     // behind the problem text (H): particles dim towards the screen centre, so the gold text stands out (uTxtDim, radius uTxtDimR)
     if (uTxtDim > 0.001){ vec2 nd = gl_Position.xy / max(gl_Position.w, 1e-4) * vec2(uAspect, 1.0);
@@ -1045,6 +1330,10 @@ function build(){
     size[i] = Math.pow(tier, C.sizeVar) * (0.8 + rnd() * 0.4) * 0.11;
     phase[i] = rnd() * 6.283; freq[i] = 0.35 + rnd() * 1.1; flash[i] = rnd() < C.flashShare ? 1 : 0; seed[i] = rnd();
   }
+  strandN = 0; for (let i = 0; i < N; i++) if (sph[i * 4] >= 0) strandN++;
+  // (20 Nov) projector slots: every m-th strand particle gets an even slot (slot % 3: projector; slot / 3: place along its path)
+  const pjSlot = new Float32Array(N).fill(-1), pjWant = Math.round(C.pjCount ?? 12000), pjM = Math.max(1, Math.floor(strandN / Math.max(1, pjWant)));
+  { let c = 0, si = 0; for (let i = 0; i < N; i++){ if (sph[i * 4] < 0) continue; if (si % pjM === 0 && c < pjWant) pjSlot[i] = c++; si++; } pjSlots = c; }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('aMeshUV', new THREE.BufferAttribute(uv, 3));
@@ -1055,6 +1344,7 @@ function build(){
   geo.setAttribute('aFreq', new THREE.BufferAttribute(freq, 1));
   geo.setAttribute('aFlash', new THREE.BufferAttribute(flash, 1));
   geo.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+  geo.setAttribute('aPj', new THREE.BufferAttribute(pjSlot, 1));
   if (points){ points.geometry.dispose(); scene.remove(points); }
   points = new THREE.Points(geo, mat); points.frustumCulled = false; points.renderOrder = 1; scene.add(points);
 }
@@ -1084,7 +1374,7 @@ const diffGraph = (() => {
   const S = asp => ({ g: Math.max(1, Math.min(5, Math.round(C.jgGroups ?? 5))), n: Math.max(1, Math.round(C.jgDots ?? 550)), hubs: Math.max(1, Math.round(C.jgHubs ?? 25)),
     multi: C.jgMulti ?? 1.3, cross: C.jgCross ?? 0.3, fans: Math.max(0, Math.round(C.jgFans ?? 3)), fanN: Math.max(0, Math.round(C.jgFanN ?? 16)),
     sat: Math.max(0, Math.round(C.jgSat ?? 2)), shape: Math.round((C.jgShape ?? 1) * asp * 20) / 20,   // (5 Nov) the graph takes the visual area's proportions (jgShape adjusts), so it fills the width too
-    src: Math.max(0, Math.round(C.jgSrc ?? 7)), seed: Math.round(C.jgSeed ?? 7), space: C.jgSpace ?? 0.06, own: C.jgOwnPull ?? 3 });
+    src: Math.max(0, Math.round(C.jgSrc ?? 7)), seed: Math.round(C.jgSeed ?? 7), space: C.jgSpace ?? 0.06, own: C.jgOwnPull ?? 3, lay: Math.max(0, Math.round(C.jgLayoutDots ?? 0)) });
   function build(s){
     const r = rng(s.seed * 9301 + 49297), N = [], E = [], seen = new Set();
     const link = (a, b, col, own) => { const k2 = a < b ? a + ',' + b : b + ',' + a; if (a === b || seen.has(k2)) return; seen.add(k2); E.push([a, b, col, own ? 1 : 0]); };
@@ -1100,7 +1390,10 @@ const diffGraph = (() => {
     // hubs link to a couple of other hubs, so the large ones sit inside the mass
     for (const i of H) for (let k = 0; k < 2; k++) link(i, pick(H), null);
     // dots: own hub by weight; extra links mostly within the group, a share (jgCross) across groups
-    for (let i = 0; i < s.n; i++){
+    // (4 Dec, Sara call) the layout is built with jgLayoutDots dots (550: the arrangement of the hubs and rings before 3 Dec); only
+    // jgDots of them are kept after the layout (see the end of build), so the composition is the earlier one with fewer dots
+    const nL = s.lay > s.n ? s.lay : s.n;
+    for (let i = 0; i < nL; i++){
       const own = pick(H), g = N[own].g, id = N.length;
       N.push({ g, hub: 0, x: N[own].x + (r() - 0.5) * 0.8, y: N[own].y + (r() - 0.5) * 0.8 }); link(own, id, own, 1);
       const extra = Math.floor(s.multi + r() * 0.999 - 0.5 + r());
@@ -1147,19 +1440,28 @@ const diffGraph = (() => {
     const SRC = [];
     for (let q = 0; q < s.src; q++){ const a = -1.2 + 6.2832 * q / Math.max(1, s.src) + (r() - 0.5) * 0.25; let far = 0;
       for (const n of N){ const px = (n.x - cx) * Math.cos(a) + (n.y - cy) * Math.sin(a); far = Math.max(far, px); } SRC.push({ a, far }); }
-    const big = H.slice().sort((a, b) => N[b].deg - N[a].deg).slice(0, 8);
+    let big = H.slice().sort((a, b) => N[b].deg - N[a].deg).slice(0, 8);
+    // thinning: drop (nL - jgDots) plain dots, chosen by a fixed hash, with their lines. Hubs, fans and satellites stay; every node
+    // keeps the degree it had in the full layout, so ring sizes and the labelled rings are those of the full layout
+    if (nL > s.n){ const plain = []; N.forEach((n, i) => { if (!n.hub && !n.fan) plain.push(i); });
+      const hs = i => { let x = (i * 2654435761 + s.seed * 97) >>> 0; x ^= x >>> 15; x = Math.imul(x, 2246822519) >>> 0; x ^= x >>> 13; return x; };
+      const drop = new Set(plain.sort((a, b) => hs(a) - hs(b)).slice(0, nL - s.n)), map = new Map(), N2 = [];
+      N.forEach((n, i) => { if (!drop.has(i)){ map.set(i, N2.length); N2.push(n); } });
+      const E2 = []; for (const e of E){ if (drop.has(e[0]) || drop.has(e[1])) continue; E2.push([map.get(e[0]), map.get(e[1]), e[2] == null ? e[2] : map.get(e[2]), e[3]]); }
+      big = big.map(i => map.get(i));
+      return { N: N2, E: E2, SRC, cx, cy, big }; }
     return { N, E, SRC, cx, cy, big };
   }
   function draw(){
     // the canvas covers the whole card; the guide (diff-area) sets where the graph sits and what size 1 fills
-    const card = cv.parentElement, guide = ax('diff-area', card) || card, cb = card.getBoundingClientRect(), gb = guide.getBoundingClientRect();
+    const card = cv.parentElement, guide = ax('diff-area', card) || card, cb = BR(card), gb = BR(guide);
     const gw0 = gb.width, gh0 = gb.height, gx0 = gb.left - cb.left, gy0 = gb.top - cb.top, CW = card.clientWidth, CH = card.clientHeight; if (gw0 < 2 || gh0 < 2 || CW < 2) return;
     // (10 Nov) one composition at every size: the graph is laid out once in the 1440 reference frame (the 1440 × 900 graph area,
     // jgRefW × jgRefH, as approved in diagram.png) and drawn scaled like an image (see KS below). Breakpoints never change the layout.
-    const ttl = card.querySelector('.ax-diff-title'), tb = ttl ? ttl.getBoundingClientRect().bottom - cb.top : gy0;
+    const ttl = card.querySelector('.ax-diff-title'), tb = ttl ? BR(ttl).bottom - cb.top : gy0;
     const w = C.jgRefW ?? 733, h = C.jgRefH ?? 464; let ox = 0, oy = 0;
     const s = S(w / h); let dpr = Math.min(3, window.devicePixelRatio || 1); const lk = JSON.stringify(s);
-    const k2 = [lk, w, h, gw0 | 0, gh0 | 0, gx0 | 0, gy0 | 0, tb | 0, C.jgTopGapM, C.jgMobRot, C.jgMobStretch, C.jgRotMin, C.jgMobStretchMax, C.jgHubGap, C.jgRingGap, C.jgSrcClear, C.jgDenseRef, C.jgDenseMin, C.jbLandXM, C.jbLandZ0M, C.jbLandFadeM, C.jbLandX, C.jbLandZ0, C.jbLandZ1, C.jbLandFade, C.jgTopGap, C.jgBotM, C.jgMaxK, CW, CH, dpr, C.jgDot, C.jgHubR, C.jgLine, C.jgLineA, C.jgGlow, C.jgGlowA, C.jgCore, C.jgDotGlow, C.jgScale, C.jgSrcR, C.jgHubGlow, C.jgRingW, C.jgRingFill, C.jgInner, C.jgSrcGap, C.jgLineCR, C.jgLabelPx, C.jgLabelMin, C.jgLabels, C.jgSrcCol, C.colBg, C.jgCol1, C.jgCol2, C.jgCol3, C.jgCol4, C.jgCol5, C.jgLook, C.jgRingDotK, C.jgColB1, C.jgColB2, C.jgColB3, C.jgColB4, C.jgColB5, C.kYaw, C.jbPitch, C.jbEye, C.jbDist, C.jbFill, C.jbX, C.jbCol, mobile].join('|');
+    const k2 = [lk, w, h, gw0 | 0, gh0 | 0, gx0 | 0, gy0 | 0, tb | 0, C.jgTopGapM, C.jgMobRot, C.jgMobStretch, C.jgRotMin, C.jgMobStretchMax, C.jgWideMax, C.jgHubGap, C.jgRingGap, C.jgSrcClear, C.jgDenseRef, C.jgDenseMin, C.jbLandXM, C.jbLandZ0M, C.jbLandFadeM, C.jbLandX, C.jbLandZ0, C.jbLandZ1, C.jbLandFade, C.jgTopGap, C.jgBotM, C.jgMaxK, CW, CH, dpr, C.jgDot, C.jgHubR, C.jgLine, C.jgLineA, C.jgGlow, C.jgGlowA, C.jgCore, C.jgDotGlow, C.jgScale, C.jgSrcR, C.jgHubGlow, C.jgRingW, C.jgRingFill, C.jgInner, C.jgSrcGap, C.jgLineCR, C.jgLabelPx, C.jgLabelMin, C.jgLabels, C.jgSrcCol, C.colBg, C.jgCol1, C.jgCol2, C.jgCol3, C.jgCol4, C.jgCol5, C.jgLook, C.jgRingDotK, C.jgColB1, C.jgColB2, C.jgColB3, C.jgColB4, C.jgColB5, C.kYaw, C.jbPitch, C.jbEye, C.jbDist, C.jbFill, C.jbX, C.jbCol, C.kLook, C.kFaceB, C.kCityOn, C.jbCityA, C.jbCityFade, C.jbCityBack, C.jbCityMinB, C.kLookY, C.kDist, C.kPitch, mobile].join('|');
     if (k2 === key){ compose(); return; } key = k2;
     if (lk !== layKey){ lay = build(s); layKey = lk; } frameOK = false;
     const PW = Math.round(CW * dpr), PH = Math.round(CH * dpr);
@@ -1202,7 +1504,7 @@ const diffGraph = (() => {
     // fills the portrait space; labels stay level. RT turns a point; the arrangements are turned in place.
     // upright only when the space below the copy is taller than wide (an in-app browser can leave a short, wide space)
     let ROT = false; if (mobile && (C.jgMobRot ?? 1) === 1){ const bl = [...card.querySelectorAll('[data-ax-step]')], act = card.querySelector('[data-ax-step].is-active') || bl[0], nav = card.querySelector('[data-ax=diff-nav]');
-      if (act && nav){ const t0 = act.getBoundingClientRect().top - cb.top, hM = Math.max(...bl.map(b => b.offsetHeight)), sh = nav.getBoundingClientRect().top - cb.top - t0 - hM - 2 * (C.jgTopGapM ?? 12); ROT = sh > gw0 * (C.jgRotMin ?? 1.05); } }
+      if (act && nav){ const t0 = BR(act).top - cb.top, hM = Math.max(...bl.map(b => b.offsetHeight)), sh = BR(nav).top - cb.top - t0 - hM - 2 * (C.jgTopGapM ?? 12); ROT = sh > gw0 * (C.jgRotMin ?? 1.05); } }
     let SXv = 1; const MOBF = !!mobile, RT = (x, y) => ROT ? [w / 2 + (y - h / 2) * SXv, h / 2 - (x - w / 2)] : [w / 2 + (x - w / 2) * SXv, y];
     if (ROT) for (const [A, B] of [[p0x, p0y], [p1x, p1y]]) for (let i = 0; i < A.length; i++){ const q = RT(A[i], B[i]); A[i] = q[0]; B[i] = q[1]; }
     // KS: the composition's outer bounds (both arrangements with every circle's and ring's radius, the sources with theirs) scaled
@@ -1220,8 +1522,8 @@ const diffGraph = (() => {
       // (10 Nov) mobile: the space runs from jgTopGapM px under the tallest step's copy (so the graph never moves between steps) to
       // jgTopGapM px above the counter; the graph sits at the top of it, close to the copy
       if (mobile){ const bl = [...card.querySelectorAll('[data-ax-step]')], act = card.querySelector('[data-ax-step].is-active') || bl[0], nav = card.querySelector('[data-ax=diff-nav]');
-        if (act){ const t0 = act.getBoundingClientRect().top - cb.top, hM = Math.max(...bl.map(b => b.offsetHeight)); by0 = t0 + hM + (C.jgTopGapM ?? 24); }
-        if (nav) by1 = nav.getBoundingClientRect().top - cb.top - (C.jgTopGapM ?? 24); }
+        if (act){ const t0 = BR(act).top - cb.top, hM = Math.max(...bl.map(b => b.offsetHeight)); by0 = t0 + hM + (C.jgTopGapM ?? 24); }
+        if (nav) by1 = BR(nav).top - cb.top - (C.jgTopGapM ?? 24); }
       KS = Math.max(0.2, Math.min(C.jgMaxK ?? 1.3, (bx1 - bx0) / Math.max(1, a1 - a0), (by1 - by0) / Math.max(1, b1 - b0)));
       // (10 Nov) mobile upright: when the height limits the scale, the positions spread sideways to fill the width (circles, rings and
       // sources keep their size, so they get more room); a second pass checks the fit
@@ -1231,6 +1533,11 @@ const diffGraph = (() => {
         KS = Math.max(0.2, Math.min(C.jgMaxK ?? 1.3, (bx1 - bx0) / Math.max(1, a1 - a0), (by1 - by0) / Math.max(1, b1 - b0))); }
       if (MOBF && (C.jgMobStretch ?? 1)){ const want = (bx1 - bx0) / KS, cx2 = w / 2, k3 = (want - 2 * Math.max(...R)) / Math.max(1, (a1 - a0) - 2 * Math.max(...R));
         const k4 = Math.min(k3, C.jgMobStretchMax ?? 1.25); if (k4 > 1.01){ const k3 = k4; SXv = k3; for (const A of [p0x, p1x]) for (let i = 0; i < A.length; i++) A[i] = cx2 + (A[i] - cx2) * k3; const B0 = b0, B1 = b1; bounds(); b0 = Math.min(b0, B0); b1 = Math.max(b1, B1);
+          KS = Math.max(0.2, Math.min(C.jgMaxK ?? 1.3, (bx1 - bx0) / Math.max(1, a1 - a0), (by1 - by0) / Math.max(1, b1 - b0))); } }
+      // (11 Nov) desktop, wide and short screens: when the height limits the scale, the positions spread sideways (up to jgWideMax)
+      // to use the width; circles, rings, labels and sources keep their size. A second pass checks the fit
+      if (!MOBF && (C.jgWideMax ?? 1) > 1.01){ const want = (bx1 - bx0) / KS, cx2 = w / 2, k3 = (want - 2 * Math.max(...R)) / Math.max(1, (a1 - a0) - 2 * Math.max(...R));
+        const k4 = Math.min(k3, C.jgWideMax ?? 1); if (k4 > 1.01){ SXv = k4; for (const A of [p0x, p1x]) for (let i = 0; i < A.length; i++) A[i] = cx2 + (A[i] - cx2) * k4; bounds();
           KS = Math.max(0.2, Math.min(C.jgMaxK ?? 1.3, (bx1 - bx0) / Math.max(1, a1 - a0), (by1 - by0) / Math.max(1, b1 - b0))); } }
       const TX = (bx0 + bx1) / 2 - KS * (a0 + a1) / 2, TY = mobile ? by0 - KS * b0 : (by0 + by1) / 2 - KS * (b0 + b1) / 2;
       dpr = dpr * KS; ox = TX / KS; oy = TY / KS; rB = [a0, b0, a1, b1, bx0, by0, bx1, by1, TX, TY]; KB = [bx0, by0, bx1, by1];
@@ -1259,6 +1566,19 @@ const diffGraph = (() => {
           DX[i] -= ux * push * wi; DY[i] -= uy * push * wi; DX[j] += ux * push * wj; DY[j] += uy * push * wj; }
         if (!moved) break;
         for (let i = 0; i < N.length; i++){ const hh = N[i].hub ? i : own[i]; if (hh < 0 || !(DX[hh] || DY[hh])) continue; const ddx = DX[hh] * 0.6, ddy = DY[hh] * 0.6; p0x[i] += ddx; p0y[i] += ddy; p1x[i] += ddx; p1y[i] += ddy; } }
+      // (1 Dec) Krispin: a large circle pushes the small ones, never covers them. The labelled rings are enlarged for their label
+      // (Rl, by a size that depends on the scale, so on the screen size) after the circles were spaced, so some small circles ended
+      // up under a ring. Each small circle inside a ring (J2 arrangement) moves straight out to the ring's edge plus jgDotGap px;
+      // a few passes, so a circle pushed out of one ring does not stay inside another
+      const ringPush = () => { let nMv = 0; const dRp = dotR * ((C.jgLook ?? 0) === 1 ? (C.jgRingDotK ?? 1.8) : 1), gq = (C.jgDotGap ?? 3) / KS, gL = Math.max(C.jgDotGap ?? 3, C.jgLabDotGap ?? 8) / KS,
+          // (4 Dec, Krispin) the gap differs per dot, from jgLabDotGapMin (never touching) to jgLabDotGap, so the pushed dots do not form a ring
+          gLm = Math.min(gL, Math.max(C.jgDotGap ?? 3, C.jgLabDotGapMin ?? 6) / KS), gLr = i => { const h = Math.sin(i * 12.9898 + 4.1) * 43758.5453; return gLm + (gL - gLm) * (h - Math.floor(h)); };   // (3 Dec, Krispin) small dots keep a visible gap (jgLabDotGap px) from the Placeholder rings
+        for (let it = 0; it < 6; it++){ let moved = false;
+          for (let i = 0; i < N.length; i++){ if (isHubD(i) || !keep[i]) continue; const ri = Math.max(dRp, R[i]);
+            for (const j of rings){ const dx = p1x[i] - p1x[j], dy = p1y[i] - p1y[j], d = Math.hypot(dx, dy), need = Rl(j) + ri + (labelled.has(j) ? gLr(i) : gq); if (d >= need) continue;
+              const ux = d > 1e-3 ? dx / d : Math.cos(i * 2.39996), uy = d > 1e-3 ? dy / d : Math.sin(i * 2.39996); p1x[i] = p1x[j] + ux * need; p1y[i] = p1y[j] + uy * need; moved = true; nMv++; } }
+          if (!moved) break; } if (DEV) (window.__axJPush = window.__axJPush || []).push(nMv); };
+      ringPush();
       // refit: the moved composition (shown circles and rings, sources) back into the same space
       const sR0 = (C.jgSrcR ?? 6) * sizeK, dRf = dotR * ((C.jgLook ?? 0) === 1 ? (C.jgRingDotK ?? 1.8) : 1); let a0 = 1e9, b0 = 1e9, a1 = -1e9, b1 = -1e9;
       const add = (x, y, r) => { a0 = Math.min(a0, x - r); a1 = Math.max(a1, x + r); b0 = Math.min(b0, y - r); b1 = Math.max(b1, y + r); };
@@ -1269,7 +1589,9 @@ const diffGraph = (() => {
       const TX = (bx0 + bx1) / 2 - K2 * (a0 + a1) / 2, TY = mobile ? by0 - K2 * b0 : (by0 + by1) / 2 - K2 * (b0 + b1) / 2;
       KS = K2; dpr = dpr0 * KS; ox = TX / KS; oy = TY / KS; rB = [a0, b0, a1, b1, bx0, by0, bx1, by1, TX, TY];
       if (MOBF) SRCX = [(bx0 - TX) / KS + sR0 * 1.15, (bx1 - TX) / KS - sR0 * 1.15];
-      lwRef = Math.max(0.75, (C.jgLinePx ?? 1) * KS) / KS; labMinRef = Math.max((C.jgLabelMin ?? 10) * Z, (C.jgLabelMin ?? 10) / KS); }
+      lwRef = Math.max(0.75, (C.jgLinePx ?? 1) * KS) / KS; labMinRef = Math.max((C.jgLabelMin ?? 10) * Z, (C.jgLabelMin ?? 10) / KS);
+      ringPush(); }   // (1 Dec) again at the final scale: the labelled rings grow when the refit scales down
+    if (DEV) window.__axJKS = () => ({ KS, Z, ring: (C.jgRingW ?? 1.5) * Z * KS, glow: (C.jgHubGlow ?? 10) * Z * KS, src: (C.jgSrcR ?? 6) * sizeK * KS, w });   // (27 Nov) dev: J graph scale
     // each outside source: its final place (inside the card margins on mobile) and the nearest large hub whose straight line reaches
     // it without crossing another ring
     // (10 Nov) a source never sits on a ring: one that touches a ring (within jgRingGap px) moves round that ring, to the nearest
@@ -1293,6 +1615,24 @@ const diffGraph = (() => {
           if (best && k === to) break; }
         if (best){ sx = best[0]; sy = best[1]; } }
       placedS.push([sx, sy]); return { x: sx, y: sy, to }; });
+    // (3 Dec, Sara call item 3) one long connector on the far-left labelled ring, pointing down-left, so the sources are not right-heavy.
+    // Desktop only. Length jgSrcLongPx screen px from the ring (shortened in 10 px steps until the spot is free and the line is clear),
+    // direction jgSrcLongDeg (screen degrees, 0 right, 90 down). It is added after the fit, so the graph keeps its size
+    // (3 Dec, Krispin 19:36) it joins the drawn circle just below-right of that ring (nearest unlabelled one), so no Placeholder has two
+    if (!MOBF && (C.jgSrcLong ?? 1) && labs.length){ const kL = labs.reduce((m, i) => p1x[i] < p1x[m] ? i : m, labs[0]), an = (C.jgSrcLongDeg ?? 115) * Math.PI / 180;
+      let k = kL, bd = 1e9; for (const i of ringsS){ if (labelled.has(i) || p1x[i] <= p1x[kL] || p1y[i] <= p1y[kL]) continue; const d = Math.hypot(p1x[i] - p1x[kL], p1y[i] - p1y[kL]); if (d < bd){ bd = d; k = i; } }
+      // (4 Dec, Krispin 17:33) the line is jgSrcLongK (0.9) of the length that fits
+      for (let L = C.jgSrcLongPx ?? 200; L >= 60; L -= 10){ const d = Rl(k) + L / KS, x = p1x[k] + Math.cos(an) * d, y = p1y[k] + Math.sin(an) * d;
+        if (freeAt(x, y) && clearTo(k, x, y)){ const d2 = Rl(k) + L * (C.jgSrcLongK ?? 0.9) / KS, x2 = p1x[k] + Math.cos(an) * d2, y2 = p1y[k] + Math.sin(an) * d2, ok = freeAt(x2, y2) && clearTo(k, x2, y2);
+          placedS.push(ok ? [x2, y2] : [x, y]); SRCF.push(ok ? { x: x2, y: y2, to: k } : { x, y, to: k }); break; } } }
+    // (4 Dec, Krispin 17:33, J 03/04) the source below Clients (the far-left labelled ring) leans left by jgSrcDownTilt degrees and its
+    // line is jgSrcDownK (0.9) as long; kept where it was if the new spot is not free. Desktop only
+    if (!MOBF && labs.length && (C.jgSrcDownK ?? 0.9) > 0){ const kL = labs.reduce((m, i) => p1x[i] < p1x[m] ? i : m, labs[0]);
+      SRCF.forEach((f, q) => { if (f.to !== kL || q >= SRC.length) return; const dx = f.x - p1x[kL], dy = f.y - p1y[kL], ang = Math.atan2(dy, dx);
+        if (Math.abs(ang - Math.PI / 2) > Math.PI / 6) return;   // only the one pointing down (within 30 degrees)
+        const len = Math.hypot(dx, dy) - Rl(kL), a2 = ang + (C.jgSrcDownTilt ?? 12) * Math.PI / 180, d2 = Rl(kL) + len * (C.jgSrcDownK ?? 0.9), x2 = p1x[kL] + Math.cos(a2) * d2, y2 = p1y[kL] + Math.sin(a2) * d2;
+        const pi = placedS.findIndex(([u, v]) => u === f.x && v === f.y), keep = pi >= 0 ? placedS.splice(pi, 1)[0] : null;
+        if (freeAt(x2, y2) && clearTo(kL, x2, y2)){ f.x = x2; f.y = y2; placedS.push([x2, y2]); } else if (keep) placedS.push(keep); }); }
     // (5 Nov) version B (jgLook 1, exploration): small dots drawn as outlined circles like the hubs, and a neon colour set (gold kept)
     const LB = (C.jgLook ?? 0) === 1, dR0 = LB ? dotR * (C.jgRingDotK ?? 1.8) : dotR;
     const bg = hex(C.colBg ?? '#001334'), cols = (LB ? [C.jgColB1, C.jgColB2, C.jgColB3, C.jgColB4, C.jgColB5] : [C.jgCol1, C.jgCol2, C.jgCol3, C.jgCol4, C.jgCol5]).map(hex), src = hex(C.jgSrcCol ?? '#C8C2B7');
@@ -1329,10 +1669,12 @@ const diffGraph = (() => {
         c2.globalCompositeOperation = 'destination-out'; c2.beginPath(); c2.arc(half, half, Math.max(0, rP - lwP / 2), 0, 6.2832); c2.fill(); c2.globalCompositeOperation = 'source-over'; }
       c2.strokeStyle = core; c2.lineWidth = lwP; c2.beginPath(); c2.arc(half, half, rP, 0, 6.2832); c2.stroke();
       return (sprs[key] = { cv, half }); };
-    const ringStamp = (dc, core, g, x, y) => { const sp = ringSpr(core, g), xs = Math.round((x + ox) * dpr) / dpr - ox, ys = Math.round((y + oy) * dpr) / dpr - oy, hh = sp.half / dpr;
+    /* (1 Dec, QA 16, Tajana: J 01 to 02 the small circles move in a shaky way) a stamp at rest sits on whole pixels (crisp); in motion the
+       snap made each circle jump a whole pixel at its own moment while the lines moved smoothly. sw: share of the snap (1 at rest, 0 in motion) */
+    const ringStamp = (dc, core, g, x, y, sw = 1) => { const sp = ringSpr(core, g), xs0 = Math.round((x + ox) * dpr) / dpr - ox, ys0 = Math.round((y + oy) * dpr) / dpr - oy, xs = x + (xs0 - x) * sw, ys = y + (ys0 - y) * sw, hh = sp.half / dpr;
       dc.drawImage(sp.cv, xs - hh, ys - hh, hh * 2, hh * 2); };
-    const dotPaint = (dc, d0, x, y) => { const rr = d0.rr;
-      if (LB){ ringStamp(dc, d0.core, d0.g, x, y); return; }
+    const dotPaint = (dc, d0, x, y, sw = 1) => { const rr = d0.rr;
+      if (LB){ ringStamp(dc, d0.core, d0.g, x, y, sw); return; }
       if (dg > 0){ const gr = dc.createRadialGradient(x, y, 0, x, y, rr + dg); gr.addColorStop(0, `rgba(${d0.g},0.55)`); gr.addColorStop(1, 'rgba(0,0,0,0)'); dc.fillStyle = gr; dc.beginPath(); dc.arc(x, y, rr + dg, 0, 6.2832); dc.fill(); }
       dc.fillStyle = d0.core; dc.beginPath(); dc.arc(x, y, rr, 0, 6.2832); dc.fill(); };
     // the cached layers (lines, halo, dots) for one arrangement: 0 = J1, 1 = J2 on
@@ -1344,15 +1686,17 @@ const diffGraph = (() => {
       { const dc = T(dotsC); dc.globalCompositeOperation = 'screen'; for (const d0 of DD) dotPaint(dc, d0, AX[d0.i], AY[d0.i]); dc.globalCompositeOperation = 'source-over'; }
       ov.cs = st; ov.nx = AX; ov.ny = AY; };
     // hubs, labels and sources are drawn on every frame (few of them): kept as data
+    // (4 Dec, Krispin) labels "Lasky 01" to "Lasky 05", numbered left to right (jgLabelText; the rings keep the size the measure text needs)
+    const labTxt = new Map(); [...labelled].sort((a, b) => p1x[a] - p1x[b]).forEach((i, n) => labTxt.set(i, (Array.isArray(C.jgLabelList) && C.jgLabelList[n]) ? C.jgLabelList[n] : (C.jgLabelText ?? 'Lasky') + ' ' + String(n + 1).padStart(2, '0')));   // (4 Dec, Sara call) jgLabelList: Lasky's categories, left to right
     const gc = N[H0()] ? RT(X(P2[H0()][0]), Y(P2[H0()][1])) : [w / 2, h / 2]; let far = 0; for (const [x, y] of P2){ const t = RT(X(x), Y(y)); far = Math.max(far, Math.hypot(t[0] - gc[0], t[1] - gc[1])); }
-    ov = { ks: KS, p0x, p0y, p1x, p1y, cs: -1, LB, dR0, ringStamp, ringDot: Math.max(0.8, (C.jgRingW ?? 1.5) * Z * 0.6), DD, dotPaint, T, nx: p0x, ny: p0y, nR: R.slice(), nHub: N.map((n, i) => isHubD(i)), ng: N.map(n => n.g % 5), Zs: Z, EL, paint, lwC: lwRef, laC: C.jgLineA ?? 0.45, j1Halo: C.jgJ1Halo ?? 0.55, dpr, ox, oy, CW, CH, dotR, dg, coreK, bg: css(bg), bgA: C.jgRingFill ?? 0.8, inner: C.jgInner ?? 0.35, hg: (C.jgHubGlow ?? 10) * Z, rw: (C.jgRingW ?? 1.5) * Z, gc, far,
-      hubs: N.map((n, i) => isHubD(i) ? { i, x: p1x[i], y: p1y[i], R: Rl(i), c: cols[n.g % 5], lab: labelled.has(i),
+    ov = { ks: KS, p0x, p0y, p1x, p1y, cs: -1, LB, dR0, ringStamp, ringDot: Math.max(0.8, (C.jgRingW ?? 1.5) * Z * 0.6), DD, dotPaint, T, nx: p0x, ny: p0y, nR: R.slice(), nHub: N.map((n, i) => isHubD(i)), ng: N.map(n => n.g % 5), Zs: Z, EL, paint, lwC: lwRef, laC: C.jgLineA ?? 0.45, j1Halo: C.jgJ1Halo ?? 0.55, dpr, ox, oy, CW, CH, dotR, dg, coreK, bg: css(bg), bgA: C.jgRingFill ?? 0.8, inner: C.jgInner ?? 0.35, hg: Math.min((C.jgHubGlow ?? 10) * Z, (C.jgGlowPxMax ?? 11) / KS), rw: Math.min((C.jgRingW ?? 1.5) * Z, (C.jgRingPxMax ?? 2.2) / KS),   /* (27 Nov, Krispin) ring and hex outline and glow held at the laptop size on screen (2.2 px, 11 px): on large screens the graph scales up, they no longer thicken with it */ gc, far,
+      hubs: N.map((n, i) => isHubD(i) ? { i, x: p1x[i], y: p1y[i], R: Rl(i), c: cols[n.g % 5], lab: labelled.has(i), txt: labTxt.get(i),
         fs: Math.max(labMinRef, Math.min((C.jgLabelPx ?? 16) * Z, 10 * R[i] * 1.75 / w10)) } : null).filter(Boolean).sort((a, b) => a.R - b.R),
       label, fontOf, labZ: Z, sR: (C.jgSrcR ?? 6) * sizeK, sc3: rgb(src), score: srcCore, lw: (C.jgLine ?? 0.6) * Z * 1.4, la: Math.min(1, (C.jgLineA ?? 0.45) * 2),
       S: SRCF.map(f => ({ x: f.x, y: f.y, tx: p1x[f.to], ty: p1y[f.to], tr: Rl(f.to), to: f.to })) };
     ov.bldCol = css(toW(C.jbCol ? hex(C.jbCol) : cols[0], coreK)); ov.ncore = N.map(n => css(toW(cols[n.g % 5], coreK))); ov.ng3 = N.map(n => rgb(cols[n.g % 5]));
     ov.lineCore = lineCore; ov.gcore = cols.map(c => css(toW(c, coreK))); ov.g3 = cols.map(c => rgb(c));
-    ov.bld = j4Build(rB, p1x, p1y, N, keep);   // (10 Nov) J4 fits the graph's own outer bounds, so the building takes the space the graph had
+    ov.bld = j4Build(rB, p1x, p1y, N, keep, dR0);   // (10 Nov) J4 fits the graph's own outer bounds, so the building takes the space the graph had
     if (DEV){ const bx = (pts) => { let a0 = 1e9, b0 = 1e9, a1 = -1e9, b1 = -1e9; for (const [x, y, r] of pts){ a0 = Math.min(a0, x - r); a1 = Math.max(a1, x + r); b0 = Math.min(b0, y - r); b1 = Math.max(b1, y + r); } return [a0, b0, a1, b1].map(Math.round); };
       window.__jgBox = { ks: +KS.toFixed(3), screen: rB.map(Math.round), area: [0, 0, Math.round(w), Math.round(h)], card: [Math.round(-ox), Math.round(-oy), Math.round(CW - ox), Math.round(CH - oy)], j1: bx(N.map((n, i) => [p0x[i], p0y[i], dR0])), j2: bx(N.map((n, i) => [p1x[i], p1y[i], n.hub ? R[i] : dR0])),
         src: bx(ov.S.map(q => [q.x, q.y, ov.sR])), j4: ov.bld ? bx(Array.from(ov.bld.vx, (x, v) => [x, ov.bld.vy[v], dR0])) : null, sizeK: +sizeK.toFixed(2), hubR: Math.round(Math.max(...R)) }; }
@@ -1374,11 +1718,11 @@ const diffGraph = (() => {
   // its small circle, in its own colour; nodes left over merge into a junction near them; junctions left over get a circle that
   // fades in. The graph's lines, rings, labels and sources fade on the way; then the building's lines draw in from one end,
   // bottom floors first, each in the colour of the junction it starts from (the graph's parent-colour rule).
-  function j4Build(BB, P1X, P1Y, N, KEEP){ if (typeof kfSegs !== 'function') return null; const w = BB[2] - BB[0], h = BB[3] - BB[1];
+  function j4Build(BB, P1X, P1Y, N, KEEP, DR0){ if (typeof kfSegs !== 'function') return null; const w = BB[2] - BB[0], h = BB[3] - BB[1];
     // (10 Nov) plus a section of K's landscape grid around the tower (kLandSegs: the same grid and heights as K). The tower alone sets
     // the fit; the landscape keeps inside the graph's bounds (BB) and fades with distance from the tower, as K's horizon does
     // (10 Nov) mobile: more of the landscape, further back, beside the tower (jbLand…M)
-    const nb0 = kfSegs().length, segs = kfSegs().concat(typeof kLandSegs === 'function' ? (mobile ? kLandSegs(C.jbLandXM ?? 26.4, C.jbLandZ0M ?? -34, C.jbLandZ1 ?? 9) : kLandSegs(C.jbLandX ?? 13.2, C.jbLandZ0 ?? -14, C.jbLandZ1 ?? 9)) : []), ts = segs.map(() => [0, 1]), sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const TW = (typeof kIsC === 'function' && kIsC()) ? ksSegs() : kfSegs(), nb0 = TW.length, segs = TW.concat(typeof kLandSegs === 'function' ? (mobile ? kLandSegs(C.jbLandXM ?? 26.4, C.jbLandZ0M ?? -34, C.jbLandZ1 ?? 9) : kLandSegs(C.jbLandX ?? 13.2, C.jbLandZ0 ?? -14, C.jbLandZ1 ?? 9)) : []), ts = segs.map(() => [0, 1]), sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     // where two lines meet (end on a line, or cross): closest points of the two segments, within a hair of each other
     for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++){ const [p1, q1] = segs[i], [p2, q2] = segs[j], d1 = sub(q1, p1), d2 = sub(q2, p2), r = sub(p1, p2);
       const a = dot(d1, d1), e = dot(d2, d2), f = dot(d2, r), c = dot(d1, r), b = dot(d1, d2), den = a * e - b * b; let s2, t2;
@@ -1389,7 +1733,7 @@ const diffGraph = (() => {
     const VK = new Map(), V3 = [], vid = p => { const k = p.map(v => Math.round(v * 1000)).join(','); if (!VK.has(k)){ VK.set(k, V3.length); V3.push(p); } return VK.get(k); }, E = [];
     segs.forEach(([a, c, wt], i) => { const T = [...new Set(ts[i].map(t => Math.round(t * 1e5) / 1e5))].sort((x, y) => x - y); let prev = null;
       for (const t of T){ const v = vid([a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, a[2] + (c[2] - a[2]) * t]); if (prev !== null && prev !== v) E.push([prev, v, wt, i]); prev = v; } });
-    const yaw = (C.kYaw ?? 30) * Math.PI / 180, pit = (C.jbPitch ?? 10) * Math.PI / 180, eye = C.jbEye ?? 1.6, dist = C.jbDist ?? 14;
+    const LC = typeof kIsC === 'function' && kIsC(), yaw = (C.kYaw ?? 30) * Math.PI / 180, pit = (LC ? (C.kPitch ?? 0) : (C.jbPitch ?? 10)) * Math.PI / 180, eye = LC ? (C.kLookY ?? 10.6) : (C.jbEye ?? 1.6), dist = LC ? (C.kDist ?? 37.5) : (C.jbDist ?? 14);   // (12 Nov) look C: K's overview camera (kLookY, kDist, kPitch), so J4 shows the tower as K does
     const P3 = p => { const x = p[0] * Math.cos(yaw) - p[2] * Math.sin(yaw), z = p[0] * Math.sin(yaw) + p[2] * Math.cos(yaw), y = p[1] - eye, zc = dist - z;
       const y2 = y * Math.cos(pit) - zc * Math.sin(pit), z2 = y * Math.sin(pit) + zc * Math.cos(pit); return [x / z2, -y2 / z2]; };
     const R2 = V3.map(P3), isB = new Uint8Array(V3.length); for (const [u, v, , si] of E) if (si < nb0){ isB[u] = 1; isB[v] = 1; }
@@ -1402,6 +1746,45 @@ const diffGraph = (() => {
     for (let v = 0; v < V3.length; v++) if (!isB[v]){ const dd = Math.hypot(V3[v][0], V3[v][2]); va[v] = Math.max(0, 1 - Math.max(0, dd - 2.5) / (fd - 2.5)); }
     for (let q = E.length - 1; q >= 0; q--){ const [u, v, , si] = E[q]; if (si >= nb0 && (!inB(u) || !inB(v) || va[u] < 0.05 || va[v] < 0.05)) E.splice(q, 1); }
     const live = new Uint8Array(V3.length); for (const [u, v] of E){ live[u] = 1; live[v] = 1; }
+    // (24 Nov) J4 clean-up (Krispin, 24 Nov, from the 23 Nov call: dim the back, clear front and sides, podium not a mess of dots).
+    // Each side of the shaft has its own colour (front: green, purple; back: teal, blue); corners in their front-most side's colour; podium blue and teal; crown and spire gold. Lines on the
+    // sides facing away from the camera are drawn at jbBackA. Circles only at structural junctions on the visible sides: the shaft's
+    // corners at each slab, the podium's and crown's corner points; none on the back, on mullion crossings or on the ground grid;
+    // circles that would land on top of each other are merged. Surplus network dots fade out as they arrive
+    const CL = (C.jbClean ?? 1) && TW.hw !== undefined, sY = Math.sin(yaw), cY = Math.cos(yaw), FCOL = { 'z1': 4, 'x1': 3, 'z-1': 1, 'x-1': 2 };   // (24 Nov) front sides green and purple, back sides teal and blue
+    const ec = new Int8Array(E.length).fill(-1), eb = new Uint8Array(E.length), elig = new Uint8Array(V3.length), eligB = new Uint8Array(V3.length), vc = new Int8Array(V3.length).fill(-1);
+    if (CL){ const hw = TW.hw, hd = TW.hd, nr = (a, b) => Math.abs(a - b) < 1e-4, sg = v => v < 0 ? -1 : 1, bkP = (ax, s) => (ax === 'x' ? s * sY : s * cY) < 0;
+      const shaftPl = (x, z) => { const pl = []; if (nr(Math.abs(x), hw)) pl.push(['x', sg(x)]); if (nr(Math.abs(z), hd)) pl.push(['z', sg(z)]); return pl; };
+      const fcF = (C.jbCornerCol ?? 0) === 1, vis = ([ax, s2]) => ax === 'x' ? s2 * sY : s2 * cY;   // (24 Nov) jbCornerCol 1: a shaft corner takes the colour of its side that faces the camera more (0: gold)
+      const faceCol = pl => pl.length === 1 ? FCOL[pl[0][0] + pl[0][1]] : pl.length === 2 && fcF ? (p0 => FCOL[p0[0] + p0[1]])(vis(pl[0]) >= vis(pl[1]) ? pl[0] : pl[1]) : 0;
+      // podium extents (above ground, so the forecourt edge does not count as a side)
+      let px0 = 1e9, px1 = -1e9, pz0 = 1e9, pz1 = -1e9; for (const [a, c, , t] of TW) if (t === 'p') for (const q of [a, c]) if (q[1] > 1e-3){ px0 = Math.min(px0, q[0]); px1 = Math.max(px1, q[0]); pz0 = Math.min(pz0, q[2]); pz1 = Math.max(pz1, q[2]); }
+      const podPl = (x, z) => { const pl = []; if (nr(x, px0)) pl.push(['x', -1]); if (nr(x, px1)) pl.push(['x', 1]); if (nr(z, pz0)) pl.push(['z', -1]); if (nr(z, pz1)) pl.push(['z', 1]); return pl; };
+      const crPl = (a, c) => { const pl = []; if (nr(a[0], c[0]) && Math.abs(a[0]) > 1e-4) pl.push(['x', sg(a[0])]); if (nr(a[2], c[2]) && Math.abs(a[2]) > 1e-4) pl.push(['z', sg(a[2])]); return pl; };
+      const back = pl => pl.length > 0 && pl.every(([ax, s]) => bkP(ax, s));
+      // (24 Nov) podium: blue on the sides along the green side, teal on the sides along the purple side; corners as the shaft's
+      const PAX = { z: 2, x: 1 }, podCol = pl => pl.length === 0 ? PAX.z : pl.length === 1 ? PAX[pl[0][0]] : fcF ? PAX[(vis(pl[0]) >= vis(pl[1]) ? pl[0] : pl[1])[0]] : 0;
+      E.forEach(([u, v, , si], q) => { const A = V3[u], B = V3[v];
+        if (si >= nb0){ const mx = (A[0] + B[0]) / 2, mz = (A[2] + B[2]) / 2; ec[q] = Math.abs(mx) / hw >= Math.abs(mz) / hd ? FCOL['x' + sg(mx)] : FCOL['z' + sg(mz)]; return; }   // ground: the colour of the side it runs out from
+        const t = TW[si][3]; let pl;
+        if (t === 's'){ const ax = shaftPl(A[0], A[2]), bx = shaftPl(B[0], B[2]); pl = ax.filter(p => bx.some(r => r[0] === p[0] && r[1] === p[1])); ec[q] = faceCol(pl); }
+        else if (t === 'p'){ const ax = podPl(A[0], A[2]), bx = podPl(B[0], B[2]); pl = ax.filter(p => bx.some(r => r[0] === p[0] && r[1] === p[1])); ec[q] = podCol(pl); }
+        else { pl = crPl(A, B); ec[q] = 0; }
+        eb[q] = back(pl) ? 1 : 0; });
+      // circle junctions, in order of priority: shaft corners, podium corner points, crown corner points
+      const endP = new Map(); TW.forEach(([a, c, , t]) => { for (const p of [a, c]){ const k = p.map(x => Math.round(x * 1000)).join(','); if (VK.has(k) && !endP.has(VK.get(k))) endP.set(VK.get(k), t); } });
+      const cand = [], candB = [], ymaxC = Math.max(...V3.map(p => p[1]));
+      for (let v = 0; v < V3.length; v++){ if (!live[v] || !isB[v]) continue; const [x, y, z] = V3[v];
+        const spl = shaftPl(x, z); if (spl.length === 2 && y > 1e-3){ (back(spl) ? candB : cand).push([0, v]); vc[v] = faceCol(spl); continue; }
+        const t = endP.get(v); if (!t || t === 's') { if (spl.length === 1) vc[v] = faceCol(spl); continue; }
+        if (t === 'p'){ const pp = podPl(x, z); vc[v] = podCol(pp); if (z > pz1 + 1e-3 || pp.filter(r => r[0] === 'x').length !== 1 || pp.filter(r => r[0] === 'z').length !== 1) continue; (back(pp) ? candB : cand).push([1, v]); }
+        else { vc[v] = 0; if (Math.abs(x) < 0.4 && Math.abs(z) < 0.4 && y < ymaxC - 1e-3) continue; const pl = []; if (Math.abs(x) > 1e-4) pl.push(['x', sg(x)]); if (Math.abs(z) > 1e-4) pl.push(['z', sg(z)]); (back(pl) ? candB : cand).push([2, v]); } }
+      const dmin = (C.jbCircMin ?? 3.4) * (DR0 || 3), acc = [];
+      for (const [, v] of cand.sort((a, b) => a[0] - b[0])){ if (acc.some(u => (vx[u] - vx[v]) ** 2 + (vy[u] - vy[v]) ** 2 < dmin * dmin)) continue; acc.push(v); elig[v] = 1; }
+      // (1 Dec, Krispin) the back sides get their circles too, at the same structural junctions, dimmed as the back lines (jbBackA)
+      // and drawn smaller (jbBackR) for depth; they are decoration only (no network dot travels to them) and give way to front circles
+      for (const [, v] of candB.sort((a, b) => a[0] - b[0])){ if (acc.some(u => (vx[u] - vx[v]) ** 2 + (vy[u] - vy[v]) ** 2 < dmin * dmin)) continue; acc.push(v); eligB[v] = 1; } }
+    const okJ = v => CL ? elig[v] : live[v];
     // nodes to junctions: in a random order each node takes the nearest free junction (both sets compared in their own bounds,
     // so the graph's top goes to the building's top); once all are taken, the rest go to the nearest junction and merge
     const nN = N.length, nb = (X, Y, n) => { let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < n; i++){ x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]); } return [x0, Math.max(1e-6, x1 - x0), y0, Math.max(1e-6, y1 - y0)]; };
@@ -1409,20 +1792,35 @@ const diffGraph = (() => {
     const [gx0, gw, gy0, gh] = nb(P1X, P1Y, nN), [bx0, bw, by0, bh] = nb(LX, LY, LX.length);
     const r = rng(7919), order = [...Array(nN).keys()].sort(() => r() - 0.5), owner = new Int32Array(V3.length).fill(-1), tv = new Int32Array(nN), merge = new Uint8Array(nN);
     const near = (i, freeOnly) => { const ux = (P1X[i] - gx0) / gw, uy = (P1Y[i] - gy0) / gh; let best = 0, bd = 1e9;
-      for (let v = 0; v < V3.length; v++){ if (!live[v] || (freeOnly && owner[v] >= 0)) continue; const d = (ux - (vx[v] - bx0) / bw) ** 2 + (uy - (vy[v] - by0) / bh) ** 2; if (d < bd){ bd = d; best = v; } } return best; };
+      for (let v = 0; v < V3.length; v++){ if (!okJ(v) || (freeOnly && owner[v] >= 0)) continue; const d = (ux - (vx[v] - bx0) / bw) ** 2 + (uy - (vy[v] - by0) / bh) ** 2; if (d < bd){ bd = d; best = v; } } return best; };
     const hubsFirst = order.filter(i => N[i].hub).concat(order.filter(i => !N[i].hub && (!KEEP || KEEP[i])));   // hubs claim their junctions first, so every hub keeps a circle of its own
-    let free = live.reduce((t, x) => t + x, 0); for (const i of hubsFirst){ if (free > 0){ const v = near(i, true); owner[v] = i; tv[i] = v; free--; } else { tv[i] = near(i, false); merge[i] = 1; } }
+    let free = 0; for (let v = 0; v < V3.length; v++) if (okJ(v)) free++; for (const i of hubsFirst){ if (free > 0){ const v = near(i, true); owner[v] = i; tv[i] = v; free--; } else { tv[i] = near(i, false); merge[i] = 1; } }
     // junctions left without a node: the colour of the nearest owned junction
     const vg = new Int32Array(V3.length); for (let v = 0; v < V3.length; v++){ if (owner[v] >= 0){ vg[v] = N[owner[v]].g % 5; continue; } let bd = 1e9; for (let u = 0; u < V3.length; u++){ if (owner[u] < 0) continue; const d = (vx[u] - vx[v]) ** 2 + (vy[u] - vy[v]) ** 2; if (d < bd){ bd = d; vg[v] = N[owner[u]].g % 5; } } }
+    if (CL) for (let v = 0; v < V3.length; v++) if (vc[v] >= 0) vg[v] = vc[v];   // (24 Nov) structural colours
     const tx = new Float32Array(nN), ty = new Float32Array(nN), dl = new Float32Array(nN); for (let i = 0; i < nN; i++){ tx[i] = vx[tv[i]]; ty[i] = vy[tv[i]]; dl[i] = r(); }
     const ymax = Math.max(...V3.map(p => p[1])) || 1, degOf = v => owner[v] >= 0 ? N[owner[v]].deg : -1;
-    const edges = E.map(([u, v, wt, si]) => { const from = degOf(u) >= degOf(v) ? u : v, to2 = from === u ? v : u; return { a: from, b: to2, w: wt, fa: si >= nb0 ? Math.min(va[u], va[v]) : 1, ord: si >= nb0 ? 0 : Math.min(V3[u][1], V3[v][1]) / ymax }; });
-    return { vx, vy, owner, vg, edges, tx, ty, dl, merge, va, live, tv }; }
+    const edges = E.map(([u, v, wt, si], q) => { const from = degOf(u) >= degOf(v) ? u : v, to2 = from === u ? v : u; return { a: from, b: to2, w: wt, fa: si >= nb0 ? Math.min(va[u], va[v]) : 1, ord: si >= nb0 ? 0 : Math.min(V3[u][1], V3[v][1]) / ymax, c: CL ? ec[q] : -1, bk: CL ? eb[q] : 0, ca: CL ? elig[from] : 1, cb: CL ? elig[to2] : 1 }; });
+    // (12 Nov) the K city (look C): building outlines projected the same way, kept inside the graph's bounds, dimmed (jbCityA) and
+    // fading with distance from the tower (jbCityFade); no circles. Each takes the colour of the nearest junction
+    const city = []; if (typeof kCityOnC === 'function' && kCityOnC()){ const ca = C.jbCityA ?? 0.2, cfd = Math.max(5, C.jbCityFade ?? 40), out = new Set(), tmp = [];
+      // (12 Nov) a building is drawn whole or not at all: if any of its lines leaves the graph's bounds, it is left out (no roofless
+      // or cut shapes); one strength per building, from its distance to the tower
+      for (const [a, c, bi] of kCitySegs(C.jbCityBack ?? 6, C.jbCityMinB ?? 3)){ const p = P3(a), q = P3(c), x1 = cx + (p[0] - mx) * k, y1 = cy + (p[1] - my) * k, x2 = cx + (q[0] - mx) * k, y2 = cy + (q[1] - my) * k;
+        if (x1 < BB[0] || x1 > BB[2] || x2 < BB[0] || x2 > BB[2] || y1 < BB[1] || y1 > BB[3] || y2 < BB[1] || y2 > BB[3]) out.add(bi); tmp.push([x1, y1, x2, y2, bi, a, c]); }
+      const ctr = new Map(); for (const [, , , , bi, a, c] of tmp){ const t = ctr.get(bi) || [0, 0, 0]; t[0] += a[0] + c[0]; t[1] += a[2] + c[2]; t[2] += 2; ctr.set(bi, t); }
+      for (const [x1, y1, x2, y2, bi] of tmp){ if (out.has(bi)) continue; const t = ctr.get(bi), dd = Math.hypot(t[0] / t[2], t[1] / t[2]), al = ca * Math.max(0, 1 - Math.max(0, dd - 4) / (cfd - 4)); if (al < 0.01) continue;
+        let g = 0, bd = 1e9; for (let v = 0; v < V3.length; v++){ if (!live[v]) continue; const d2 = (vx[v] - (x1 + x2) / 2) ** 2 + (vy[v] - (y1 + y2) / 2) ** 2; if (d2 < bd){ bd = d2; g = vg[v]; } }
+        city.push([x1, y1, x2, y2, al, g]); } }
+    return { vx, vy, owner, vg, edges, tx, ty, dl, merge, va, live, tv, city, CL, elig, eligB }; }
   // (11 Nov) J3 to J4 in two parts so small circles never cross a large ring. First part: the J2 to J1 move as built (same
   // 1.4 s, same easing, larger rings first): the rings shrink to the small circle and the dots close the gap from the J2
   // arrangement to the J1 one; labels and glows fade. Second part: everything travels into the building (2.6 s as before)
-  const S0 = 1.4 / 4.0;
-  function morph(o, m){ const bs = amt.B, Gv = 1 - cl(bs / S0), gq = ease(Gv), sk = 1 - gq, b = cl((bs - S0) / (1 - S0)), Bd = o.bld, d = o.dpr, n = o.nx.length;
+  // (27 Nov, Krispin) J3 to J4 is one continuous move (jbDirect): the nodes go straight from the J3 arrangement to the building's
+  // junctions and the rings shrink as they travel. Before, the first 35% (1.4 s) undid J2 (rings shrank, nodes went back to the J1
+  // spread), which read as a step back. The build keeps its speed: 2.6 s in all (DUR.B)
+  const jbDirect = () => (C.jbDirect ?? 1) >= 1, S0 = jbDirect() ? 0 : 1.4 / 4.0; if (jbDirect()) DUR.B = 2.6;
+  function morph(o, m){ const bs = amt.B, Gv = S0 > 0 ? 1 - cl(bs / S0) : 1, gq = ease(Gv), sk = 1 - gq, b = cl((bs - S0) / (1 - S0)), Bd = o.bld, d = o.dpr, n = o.nx.length;
     const BX = new Float32Array(n), BY = new Float32Array(n); for (let i = 0; i < n; i++){ BX[i] = o.p0x[i] + (o.p1x[i] - o.p0x[i]) * gq; BY[i] = o.p0y[i] + (o.p1y[i] - o.p0y[i]) * gq; }
     m.setTransform(1, 0, 0, 1, 0, 0); m.globalAlpha = 1; m.globalCompositeOperation = 'source-over'; m.clearRect(0, 0, cv.width, cv.height);
     m.setTransform(d, 0, 0, d, o.ox * d, o.oy * d);
@@ -1431,12 +1829,12 @@ const diffGraph = (() => {
     // (11 Nov) the J3 picture fades as one: the line glow, ring glows, source lines and source glows fade with the lines
     // instead of cutting on the first frame of the move. The line glow is the cached J3 layer; it fades a little faster,
     // as it cannot follow the travelling nodes
-    const fadeH = 1 - sk;
+    const fadeH = S0 > 0 ? 1 - sk : 1 - cl(b / 0.3);   // (27 Nov) direct: the J3 line glow fades with the graph's lines
     if (fadeH > 0 && o.cs === 1){ m.save(); m.setTransform(1, 0, 0, 1, 0, 0); m.globalCompositeOperation = 'screen'; m.globalAlpha = fadeH; m.drawImage(haloC, 0, 0); m.restore(); }
     // the graph's lines, stretched between the travelling nodes, fading
     if (fadeG > 0){ m.globalCompositeOperation = 'screen'; m.globalAlpha = o.laC * fadeG; for (const e of o.EL) o.paint(m, e, o.lwC, 1, AX, AY); }
     // hub radius as drawn on this frame (rings shrink to the small circle as they travel)
-    const HR = new Map(), HG = new Map(), nh = o.hubs.length; o.hubs.forEach((hb, q) => { const rank = (nh - 1 - q) / Math.max(1, nh - 1), g = ease(cl(Gv * 1.35 - rank * 0.35)); HG.set(hb.i, g); HR.set(hb.i, o.dR0 + (hb.R - o.dR0) * g); });
+    const HR = new Map(), HG = new Map(), nh = o.hubs.length; o.hubs.forEach((hb, q) => { const rank = (nh - 1 - q) / Math.max(1, nh - 1), g = S0 > 0 ? ease(cl(Gv * 1.35 - rank * 0.35)) : 1 - MV[hb.i];   /* (27 Nov) direct: each ring shrinks as it travels */ HG.set(hb.i, g); HR.set(hb.i, o.dR0 + (hb.R - o.dR0) * g); });
     // sources fade where they are, with their glow and their line to the (travelling) hub
     if (fadeG > 0 && amt.P > 0){ const hexP = (x, y, r2) => { m.beginPath(); for (let q = 0; q < 6; q++){ const a3 = -Math.PI / 2 + q * Math.PI / 3; m[q ? 'lineTo' : 'moveTo'](x + Math.cos(a3) * r2, y + Math.sin(a3) * r2); } m.closePath(); };
       const fs = fadeG * amt.P;
@@ -1451,20 +1849,24 @@ const diffGraph = (() => {
     const bw = C.jbLine ?? 1, ba = C.jbA ?? 0.85, tr = o.dR0; m.globalCompositeOperation = 'screen'; m.lineCap = 'butt'; m.lineWidth = bw;
     for (const q of Bd.edges){ const p = ease(cl((b - 0.4 - 0.3 * q.ord) / 0.3)); if (p <= 0) continue;
       const x1 = Bd.vx[q.a], y1 = Bd.vy[q.a], x2 = Bd.vx[q.b], y2 = Bd.vy[q.b], L0 = Math.hypot(x2 - x1, y2 - y1); if (L0 <= 2 * tr) continue;
-      const ux = (x2 - x1) / L0, uy = (y2 - y1) / L0, sx = x1 + ux * tr, sy = y1 + uy * tr, len = (L0 - 2 * tr) * p;
-      m.globalAlpha = ba * (0.35 + 0.65 * q.w) * q.fa; m.strokeStyle = o.lineCore[Bd.vg[q.a]]; m.beginPath(); m.moveTo(sx, sy); m.lineTo(sx + ux * len, sy + uy * len); m.stroke(); }
+      const ux = (x2 - x1) / L0, uy = (y2 - y1) / L0, ta = tr * (q.ca ?? 1), sx = x1 + ux * ta, sy = y1 + uy * ta, len = (L0 - ta - tr * (q.cb ?? 1)) * p;   // (24 Nov) a gap only where a circle sits
+      m.globalAlpha = ba * (0.35 + 0.65 * q.w) * q.fa * (q.bk ? (C.jbBackA ?? 0.35) : 1); m.strokeStyle = o.lineCore[q.c >= 0 ? q.c : Bd.vg[q.a]]; m.beginPath(); m.moveTo(sx, sy); m.lineTo(sx + ux * len, sy + uy * len); m.stroke(); }
+    // (12 Nov) the city: dimmed outlines, drawing in with the ground (first part of the build)
+    if (Bd.city && Bd.city.length){ const pc = ease(cl((b - 0.4) / 0.3)); if (pc > 0) for (const [x1, y1, x2, y2, al, g] of Bd.city){ m.globalAlpha = ba * al; m.strokeStyle = o.lineCore[g]; m.beginPath(); m.moveTo(x1, y1); m.lineTo(x1 + (x2 - x1) * pc, y1 + (y2 - y1) * pc); m.stroke(); } }
     // small circles travel to their junctions and stay; nodes that share a junction merge into it. (11 Nov) Drawn before the
     // rings, as in J2 to J1, so a ring's dark fill covers the small circles behind it while it shrinks
     // (11 Nov) drawn as in J2 to J1: into their own layer with the same painter and blending, then placed over the lines
     // normally; blending each circle straight onto the lines brightened them (the glow at the start of the move)
     { const t3 = o.T(tmpC); t3.globalCompositeOperation = 'screen';
-      for (const d0 of o.DD){ const i = d0.i, fv = Bd.va[Bd.tv[i]]; t3.globalAlpha = (Bd.merge[i] ? 1 - MV[i] : 1) * (1 + (fv - 1) * MV[i]); if (t3.globalAlpha > 0.01) o.dotPaint(t3, d0, AX[i], AY[i]); }
+      for (const d0 of o.DD){ const i = d0.i, fv = Bd.va[Bd.tv[i]], a0 = (Bd.merge[i] ? 1 - MV[i] : 1) * (1 + (fv - 1) * MV[i]), kc = Bd.CL && !Bd.merge[i] ? MV[i] : 0;   // (24 Nov) arriving dots take their junction's colour
+        t3.globalAlpha = a0 * (1 - kc); if (t3.globalAlpha > 0.01) o.dotPaint(t3, d0, AX[i], AY[i]);
+        if (kc > 0.01){ const g = Bd.vg[Bd.tv[i]]; t3.globalAlpha = a0 * kc; o.ringStamp(t3, o.gcore[g], o.g3[g], AX[i], AY[i]); } }
       t3.globalAlpha = 1; t3.globalCompositeOperation = 'source-over';
       m.save(); m.setTransform(1, 0, 0, 1, 0, 0); m.globalAlpha = 1; m.globalCompositeOperation = 'source-over'; m.drawImage(tmpC, 0, 0); m.restore(); m.globalCompositeOperation = 'screen'; }
     // hubs shrink from their rings to the small circle as they travel; labels fade first
     for (const hb of o.hubs){ const i = hb.i, k = MV[i], x = AX[i], y = AY[i];
       const fh = 1 + (Bd.va[Bd.tv[i]] - 1) * k;
-      if (HG.get(i) <= 0){ m.globalAlpha = fh; o.ringStamp(m, o.ncore[i], o.ng3[i], x, y); }
+      if (HG.get(i) <= 0){ if (Bd.CL){ const g = Bd.vg[Bd.tv[i]]; m.globalAlpha = fh * (1 - k); o.ringStamp(m, o.ncore[i], o.ng3[i], x, y); m.globalAlpha = fh * k; o.ringStamp(m, o.gcore[g], o.g3[g], x, y); } else { m.globalAlpha = fh; o.ringStamp(m, o.ncore[i], o.ng3[i], x, y); } }
       else { const rr = HR.get(i), gk = HG.get(i), cc = rgb(hb.c);
         // the ring keeps its J3 dark fill, inner tint and glow, fading as it shrinks to the small circle
         if (gk > 0){ m.globalCompositeOperation = 'source-over'; m.globalAlpha = o.bgA * gk; m.fillStyle = o.bg; m.beginPath(); m.arc(x, y, rr, 0, 6.2832); m.fill();
@@ -1472,9 +1874,10 @@ const diffGraph = (() => {
         m.save(); m.globalCompositeOperation = 'screen'; m.globalAlpha = fh; m.strokeStyle = o.ncore[i]; m.lineWidth = o.rw + (o.ringDot - o.rw) * (1 - gk);
         if (gk > 0){ m.shadowColor = `rgba(${cc},${0.9 * gk})`; m.shadowBlur = o.hg; }
         m.beginPath(); m.arc(x, y, Math.max(0.1, rr - m.lineWidth / 2), 0, 6.2832); m.stroke(); m.restore(); }
-      if (hb.lab && HG.get(i) > 0.75){ m.save(); m.globalAlpha = cl((HG.get(i) - 0.75) / 0.25); m.textAlign = 'center'; m.textBaseline = 'middle'; m.font = o.fontOf(hb.fs); m.shadowColor = css(hb.c); m.shadowBlur = 8 * o.labZ; m.fillStyle = css(hb.c.map(v => v + (1 - v) * 0.65)); m.fillText(o.label, x, y + hb.fs * 0.04); m.restore(); } }
+      if (hb.lab && HG.get(i) > 0.75){ m.save(); m.globalAlpha = cl((HG.get(i) - 0.75) / 0.25); m.textAlign = 'center'; m.textBaseline = 'middle'; m.font = o.fontOf(hb.fs); m.shadowColor = css(hb.c); m.shadowBlur = 8 * o.labZ; m.fillStyle = css(hb.c.map(v => v + (1 - v) * 0.65)); m.fillText(hb.txt || o.label, x, y + hb.fs * 0.04); m.restore(); } }
     // junctions no node went to: their circle fades in with the lines
-    const fa = cl((b - 0.45) / 0.35); if (fa > 0){ m.globalAlpha = fa; for (let v = 0; v < Bd.vx.length; v++) if (Bd.owner[v] < 0 && Bd.live[v]){ m.globalAlpha = fa * Bd.va[v]; o.ringStamp(m, o.gcore[Bd.vg[v]], o.g3[Bd.vg[v]], Bd.vx[v], Bd.vy[v]); } }
+    const fa = cl((b - 0.45) / 0.35); if (fa > 0){ m.globalAlpha = fa; for (let v = 0; v < Bd.vx.length; v++) if (Bd.owner[v] < 0 && (Bd.CL ? Bd.elig[v] : Bd.live[v])){ m.globalAlpha = fa * Bd.va[v]; o.ringStamp(m, o.gcore[Bd.vg[v]], o.g3[Bd.vg[v]], Bd.vx[v], Bd.vy[v]); }
+      if (Bd.eligB){ const bs2 = C.jbBackR ?? 0.8; for (let v = 0; v < Bd.vx.length; v++) if (Bd.eligB[v]){ m.globalAlpha = fa * Bd.va[v] * (C.jbBackA ?? 0.35); m.save(); m.translate(Bd.vx[v], Bd.vy[v]); m.scale(bs2, bs2); o.ringStamp(m, o.gcore[Bd.vg[v]], o.g3[Bd.vg[v]], 0, 0); m.restore(); } } }
     m.globalAlpha = 1; m.globalCompositeOperation = 'source-over'; frameOK = false; }
   function compose(){
     if (!ov) return; const o = ov, m = main, still = amt.L === to.L && amt.G === to.G && amt.P === to.P;
@@ -1508,7 +1911,12 @@ const diffGraph = (() => {
         m.globalAlpha = 1; m.setTransform(1, 0, 0, 1, 0, 0); }
       m.globalCompositeOperation = 'source-over'; }
     let RG = null;
-    if (gmove){ const t3 = o.T(tmpC); t3.globalCompositeOperation = 'screen'; for (const d0 of o.DD) o.dotPaint(t3, d0, AX[d0.i], AY[d0.i]); t3.globalCompositeOperation = 'source-over'; m.drawImage(tmpC, 0, 0); }
+    if (gmove){ const t3 = o.T(tmpC), dp = o.dpr, snapX = v => Math.round((v + o.ox) * dp) / dp - o.ox, snapY = v => Math.round((v + o.oy) * dp) / dp - o.oy;
+      /* (1 Dec, QA 16) each circle travels in a straight, even line from its resting pixel in 01 to its resting pixel in 02 (no rounding
+         while it moves). Before: rounded every frame, so circles jumped a pixel each at its own moment; the first fix rounded near the
+         ends, which flipped back and forth as circles settled */
+      t3.globalCompositeOperation = 'screen';
+      for (const d0 of o.DD){ const i = d0.i, ax0 = snapX(o.p0x[i]), ay0 = snapY(o.p0y[i]); o.dotPaint(t3, d0, ax0 + (snapX(o.p1x[i]) - ax0) * gq + (PX[i] || 0), ay0 + (snapY(o.p1y[i]) - ay0) * gq + (PY[i] || 0), 0); } t3.globalCompositeOperation = 'source-over'; m.drawImage(tmpC, 0, 0); }
     else if (!live) m.drawImage(dotsC, 0, 0);
     else { RG = region(); const [a0, b0, a1, b1] = RG, d = o.dpr; m.save(); m.beginPath(); m.rect(0, 0, cv.width, cv.height); m.rect((a0 + o.ox) * d, (b0 + o.oy) * d, (a1 - a0) * d, (b1 - b0) * d); m.clip('evenodd'); m.drawImage(dotsC, 0, 0); m.restore(); }
     m.setTransform(o.dpr, 0, 0, o.dpr, o.ox * o.dpr, o.oy * o.dpr);
@@ -1533,7 +1941,7 @@ const diffGraph = (() => {
         m.save(); m.globalCompositeOperation = 'screen'; m.shadowColor = `rgba(${cc},0.9)`; m.shadowBlur = o.hg; m.strokeStyle = css(hb.c.map(v => v + (1 - v) * o.coreK)); m.lineWidth = o.rw;
         m.beginPath(); m.arc(x, y, Math.max(0.1, rr - o.rw / 2), 0, 6.2832); m.stroke(); m.restore();
         const la = cl((g - 0.75) / 0.25); if (hb.lab && la > 0){ m.save(); m.globalAlpha = la; m.textAlign = 'center'; m.textBaseline = 'middle'; m.font = o.fontOf(hb.fs);
-          m.shadowColor = css(hb.c); m.shadowBlur = 8 * o.labZ; m.fillStyle = css(hb.c.map(v => v + (1 - v) * 0.65)); m.fillText(o.label, x, y + hb.fs * 0.04); m.restore(); } } });
+          m.shadowColor = css(hb.c); m.shadowBlur = 8 * o.labZ; m.fillStyle = css(hb.c.map(v => v + (1 - v) * 0.65)); m.fillText(hb.txt || o.label, x, y + hb.fs * 0.04); m.restore(); } } });
     m.globalAlpha = 1;
     // sources
     if (amt.P > 0){ const ns = o.S.length, D = SG * Math.max(0, ns - 1) + AP * 0.7 + LN, TT = amt.P * D;
@@ -1561,7 +1969,15 @@ const diffGraph = (() => {
   const region = () => { const o = ov, Z2 = o.Zs, rk = C.jgReach ?? 2.5; let a0 = 1e9, b0 = 1e9, a1 = -1e9, b1 = -1e9;
     const add = (x, y, r) => { a0 = Math.min(a0, x - r); b0 = Math.min(b0, y - r); a1 = Math.max(a1, x + r); b1 = Math.max(b1, y + r); };
     if (ptr){ let rm = 26 * Z2; for (let i = 0; i < o.nx.length; i++) if (o.nHub[i]) rm = Math.max(rm, o.nR[i] * rk); add(ptr[0], ptr[1], rm + 30 * Z2); }
-    for (let i = 0; i < o.nx.length; i++) if (PX[i] || PY[i]) add(o.nx[i], o.ny[i], (o.nHub[i] ? o.nR[i] : o.dotR) + 30 * Z2);
+    // (1 Dec) QA item 17: a line from a moved circle to a point outside the area was drawn half live, half from the last frame,
+    // so it broke at the area's edge. The area now takes in every line of a moved circle end to end, and the sources (hexagons)
+    // with their lines
+    if (!o.adj){ o.adj = Array.from({ length: o.nx.length }, () => []); for (const e of o.EL){ o.adj[e.a].push(e.b); o.adj[e.b].push(e.a); } }
+    const mv = i => !!(PX[i] || PY[i]), pad = 30 * Z2;
+    for (let i = 0; i < o.nx.length; i++) if (mv(i)){ add(o.nx[i], o.ny[i], (o.nHub[i] ? o.nR[i] : o.dotR) + pad); add(o.nx[i] + PX[i], o.ny[i] + PY[i], (o.nHub[i] ? o.nR[i] : o.dotR) + pad);
+      for (const j of o.adj[i]){ add(o.nx[j], o.ny[j], o.dotR + pad); add(o.nx[j] + (PX[j] || 0), o.ny[j] + (PY[j] || 0), o.dotR + pad); } }
+    if (o.S) o.S.forEach((p, k) => { if (!(SX[k] || SY[k] || mv(p.to))) return; add(p.x, p.y, o.sR + pad); add(p.x + (SX[k] || 0), p.y + (SY[k] || 0), o.sR + pad);
+      add(p.tx, p.ty, pad); add(p.tx + (PX[p.to] || 0), p.ty + (PY[p.to] || 0), pad); });
     if (a0 > a1) add(-1e4, -1e4, 0); return [a0, b0, a1, b1]; };
   const pstep = dt => { const o = ov; if (!o) return false; const Z2 = o.Zs, str = C.jgHover ?? 1, rk = C.jgReach ?? 2.5, K = 160, D = 2 * 0.45 * Math.sqrt(K); let act = false;
     const one = (P, Q, V, W, i, x, y, R, push) => { let tx = 0, ty = 0;
@@ -1575,8 +1991,8 @@ const diffGraph = (() => {
     return act; };
   const ptick = now => { const dt = Math.min(0.033, (now - plast) / 1000); plast = now; live = pstep(dt) || !!ptr; compose(); if (!live) compose(); prun = live ? requestAnimationFrame(ptick) : 0; };
   const pgo = () => { if (!prun){ plast = performance.now(); prun = requestAnimationFrame(ptick); } };
-  const onPtr = ev => { if (!ov) return; const r = cv.getBoundingClientRect(), vis = getComputedStyle(cv.parentElement).visibility !== 'hidden';
-    const x = (ev.clientX - r.left) / ov.ks - ov.ox, y = (ev.clientY - r.top) / ov.ks - ov.oy, inside = vis && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+  const onPtr = ev => { if (!ov) return; const r = BR(cv), vis = getComputedStyle(cv.parentElement).visibility !== 'hidden';
+    const ecx = PXV(ev.clientX), ecy = PXV(ev.clientY), x = (ecx - r.left) / ov.ks - ov.ox, y = (ecy - r.top) / ov.ks - ov.oy, inside = vis && ecx >= r.left && ecx <= r.right && ecy >= r.top && ecy <= r.bottom;
     ptr = inside && amt.L >= 1 && amt.B === 0 ? [x, y] : null; if (ptr || live) pgo(); };
   addEventListener('pointermove', onPtr, { passive: true }); addEventListener('pointerdown', onPtr, { passive: true });
   const offPtr = () => { ptr = null; if (live) pgo(); };
@@ -1584,7 +2000,7 @@ const diffGraph = (() => {
   document.addEventListener('pointerleave', offPtr, { passive: true }); addEventListener('blur', offPtr);
   const tick = now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; const k = 2.2 / Math.max(0.2, C.jgTrS ?? 2.2); let moving = false;
     for (const q of ['L', 'G', 'P', 'B']){ if (amt[q] === to[q]) continue; const st = dt * k / DUR[q]; amt[q] = to[q] > amt[q] ? Math.min(to[q], amt[q] + st) : Math.max(to[q], amt[q] - st); moving = moving || amt[q] !== to[q]; }
-    frameOK = false; if (onLine) onLine(amt.L); compose(); raf = moving ? requestAnimationFrame(tick) : 0; };
+    frameOK = false; if (onLine) onLine(amt.L); { const c0 = performance.now(); compose(); if (window.__axTRframe) window.__axTRframe('J', now, performance.now() - c0, amt); } raf = moving ? requestAnimationFrame(tick) : 0; };
   const run = () => { if (!raf){ last = performance.now(); raf = requestAnimationFrame(tick); } };
   let ready = false; const go = () => { ready = true; draw(); };
   (window.requestIdleCallback || (f => setTimeout(f, 300)))(go, { timeout: 2000 });   // the layout (under a second) runs once the page has started
@@ -1595,7 +2011,9 @@ const diffGraph = (() => {
     // state of a step: J1 lines only, J2 adds hubs, J3 adds sources; animate runs the motion, otherwise it jumps
     setStep: (n, animate) => { to.G = n >= 2 ? 1 : 0; to.P = n >= 3 ? 1 : 0; to.B = n >= 4 ? 1 : 0; frameOK = false; if (!animate){ amt.G = to.G; amt.P = to.P; amt.B = to.B; compose(); } else run(); },
     lines: (on, animate) => { to.L = on ? 1 : 0; frameOK = false; if (!animate){ amt.L = to.L; if (onLine) onLine(amt.L); compose(); } else run(); },
-    onLine: f => { onLine = f; } };
+    onLine: f => { onLine = f; }, busy: () => !!raf,
+    // (27 Nov) seconds the morph between two neighbouring steps takes (J2 hubs, J3 sources, J4 building)
+    morphS: (a, b) => { const q = Math.max(a, b) >= 4 ? 'B' : Math.max(a, b) >= 3 ? 'P' : 'G'; return DUR[q] / (2.2 / Math.max(0.2, C.jgTrS ?? 2.2)); } };   // (27 Nov) the graph is still morphing
 })();
 
 // ---------- Differentiators steps (5 Nov): the counter and arrows switch the card between the built steps ----------
@@ -1612,13 +2030,16 @@ const diffSteps = (() => {
   // (11 Nov) between steps the copy fades out (0.25 s), switches, and fades in (0.4 s): 0.65 s in all, shorter than every graph
   // move (1.4 s or more). The switch happens while the copy is invisible, so the layout change is never seen
   let swapT = 0; const show = n => blocks.forEach(b => b.classList.toggle('is-active', +b.dataset.axStep === n));
-  const set = (n, animate) => { cur = n; if (now) now.textContent = String(n).padStart(2, '0');
+  const set = (n, animate) => { const from = cur; cur = n; if (now) now.textContent = String(n).padStart(2, '0');
     clearTimeout(swapT);
     const kids = () => [...card.querySelectorAll('.ax-diff-block.is-active > *')], stopA = () => blocks.forEach(b => [...b.children].forEach(c => c.getAnimations().forEach(a => a.cancel())));
     if (animate && !reducedMQ.matches && 'animate' in card){
       stopA(); kids().forEach(c => c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, easing: 'ease-out', fill: 'forwards' }));
+      // (27 Nov, Krispin, option A) the new copy waits until the graph's morph is visibly under way (jTextAt of the morph, 30%),
+      // so the next block never sits beside the old state of the graph; never before the old copy is out (250 ms)
+      const tIn = Math.max(250, (C.jTextAt ?? 0.3) * diffGraph.morphS(from, n) * 1000);
       swapT = setTimeout(() => { stopA(); show(cur); kids().forEach(c => c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400, easing: 'ease-out' }));
-        swapT = setTimeout(stopA, 450); }, 250); }   // end state guaranteed: full opacity once the fade time is up
+        swapT = setTimeout(stopA, 450); }, tIn); }   // end state guaranteed: full opacity once the fade time is up
     else { stopA(); show(n); }
     diffGraph.setStep(n, animate);
     const i = built.indexOf(n); [[prev, i <= 0], [next, i >= built.length - 1]].forEach(([b, off]) => { if (b){ b.disabled = off; b.setAttribute('aria-disabled', String(off)); } }); };
@@ -1632,7 +2053,7 @@ const diffSteps = (() => {
     if (window.__axJLock) window.__axJLock(landed); };
   // (6 Nov) scroll steps: one step on, or back; false at either end (then the scroll carries on to K, or back to I)
   const step = dir => { const i = built.indexOf(cur) + dir; if (i < 0 || i >= built.length || !landed) return false; set(built[i], true); return true; };
-  return { set, get: () => cur, cardAt, step, isLanded: () => landed };
+  return { set, get: () => cur, cardAt, step, isLanded: () => landed, busy: () => diffGraph.busy() };
 })();
 
 // ---------- Products & capabilities K object (6 Nov) ----------
@@ -1669,21 +2090,42 @@ const K_TOPIC = [0, 1, 3, 2, 4, 5];
 const KF_W = 3.6, KF_D = 2.6, KF_H = 0.775, KF_N = 8, KF_CAP = [6, 5, 4, 3, 2, 1], KF_CORE = [0.5, 0.34];   // 8 floors: empty, 6 capabilities, empty; same overall height as 10 × 0.62
 let K_TOP = K_TOPIC;   // marker to card for the current look
 
+// (11 Nov) look C, "skyscraper" (Krispin, 11 Nov; references City Landscape 02 and 04): a glass tower with a stick curtain wall
+// (vertical mullions, a floor band at every slab, glass panes as a dense scatter), all floors drawn inside, a set-back crown in two
+// tiers and a central spire. Same footprint as look B, so the floor rooms and the zoom keep their framing. 24 floors in the shaft
+// (about 4.2 times the width, as in reference 02); the six capability floors sit around mid height, every third floor (plates 20, 17, 14, 11, 8, 5).
+const KS_W = 3.6, KS_D = 2.6, KS_H = 0.62, KS_N = 24, KS_CAP = [20, 17, 14, 11, 8, 5], KS_CORE = [0.5, 0.34];   // (11 Nov) capability floors every third floor, centred on mid height
+const KS_TIERS = [[0.82, 3], [0.62, 2]], KS_SPIRE = 3.2;   // crown tiers: [share of the footprint, floors]; spire length above the plant room
+// (11 Nov) K city (references City Landscape 01 to 04): buildings placed in screen terms for the overview camera (kYaw 30):
+// r = to the right on screen, b = behind the main building (both in building units), then turned into world x, z. Main building
+// in front; the camera's side kept clear; buildings on the right kept low (section title space), taller ones on the left.
+// [r, b, w, d, h, type]; types: slab, cyl (cylinder, w = diameter), step (set-back top), slant (angled roof), garage, mall, shop
+const K_CITY = [
+  [-6.5, 6, 3.2, 2.4, 12.5, 'slab'], [-11, 10.5, 3.0, 3.0, 10.5, 'cyl'], [-4, 15, 3.4, 2.8, 14, 'step'], [-15, 5, 4.2, 3.0, 6.5, 'slab'],
+  [6.5, 5, 3.0, 2.6, 9, 'slant'], [10.5, 9.5, 3.6, 2.6, 7.5, 'slab'], [14.5, 4.5, 2.6, 2.6, 6, 'cyl'], [5, 13, 3.0, 2.6, 11, 'step'], [19, 12, 4.0, 3.0, 4.0, 'slab'],
+  [-7.5, 0.5, 5.0, 4.0, 2.2, 'garage'], [10, -0.5, 6.0, 4.0, 1.6, 'mall'], [9.5, -4.5, 1.6, 1.6, 0.6, 'shop'], [-12.5, -2, 3.0, 2.4, 1.2, 'shop']];
+const kCityXZ = (r, b, yaw) => { const cy = Math.cos(yaw), sy = Math.sin(yaw); return [r * cy - b * sy, -r * sy - b * cy]; };   // screen right (cos, -sin), away (-sin, -cos)
 const kMat = new THREE.ShaderMaterial({
   uniforms:{ uTime:U.uTime, uPR:U.uPR, uSize:U.uSize, uMinPx:U.uMinPx, uHk:U.uHk, uPulseAmt:U.uPulseAmt, uPulseSpeed:U.uPulseSpeed,
     uCoreCol:U.uCoreCol, uCore:U.uCore, uCoreK:U.uCoreK, uBright:{value:1},
-    uKVis:{value:0}, uKBuild:{value:1}, uKCloudC:{value:new THREE.Vector3()}, uKCloudR:{value:6}, uKCloudB:{value:0.7}, uKCloudDrift:{value:0.02}, uKCloudKeep:{value:0.25}, uKCloudPx:{value:2.2}, uKWander:{value:0}, uKDimY:{value:0}, uKDimE:{value:0}, uKDimTo:{value:0.33}, uKDimH:{value:0.5}, uKBox:{value:new THREE.Vector2(0, 0)}, uKStill:{value:0}, uKLive:{value:0.35}, uKPxCap:{value:3.5}, uKFurn:{value:[0, 0, 0, 0, 0, 0]}, uKFurnB:{value:1}, uKFill:{value:[0, 0, 0, 0, 0, 0]}, uKFillPx:{value:0.6}, uKFillB:{value:0.7}, uKFillStag:{value:0.6}, uKEdgePx:{value:0.7}, uKLandPx:{value:0.55}, uKLandB:{value:0.55}, uKFar:{value:60}, uKEdgeB:{value:1.3} },
+    uMP:{value:0}, uMDis:{value:0}, uMKeep:{value:0}, uMUpAll:{value:0}, uMBr:{value:0.9}, uMLock:{value:0.1}, uMFall:{value:0}, uMPow:{value:1.8}, uMOut:{value:0.25}, uMK:{value:1}, uMUp:{value:0}, uMW:{value:0.05}, uMInv:{value:new THREE.Matrix4()},   // (24 Nov) the room's morph into trust and security
+    uKVis:{value:0}, uLNon:{value:1}, uLRoomOff:{value:0}, uLLive:{value:0}, uLMp:{value:0}, uLRoomIn:{value:0}, uLCeil:{value:1}, uKCull:{value:0.0005}, uKBuild:{value:1}, uKCloudC:{value:new THREE.Vector3()}, uKCloudR:{value:6}, uKCloudB:{value:0.7}, uKCloudDrift:{value:0.02}, uKCloudKeep:{value:0.25}, uKCloudPx:{value:2.2}, uKWander:{value:0}, uKDimY:{value:0}, uKDimE:{value:0}, uKSurfB:{value:0.35}, uKBldB:{value:1}, uKCityB:{value:0.5}, uKCityFade:{value:0.6}, uKCityNear:{value:20}, uKCityFar:{value:45}, uKSurfPx:{value:0.6}, uKFrontClr:{value:1}, uKDimTo:{value:0.33}, uKDimH:{value:0.5}, uKBox:{value:new THREE.Vector2(0, 0)}, uKStill:{value:0}, uKLive:{value:0.35}, uKPxCap:{value:3.5}, uKFurn:{value:[0, 0, 0, 0, 0, 0]}, uKFurnB:{value:1}, uKFill:{value:[0, 0, 0, 0, 0, 0]}, uKFillPx:{value:0.6}, uKFillB:{value:0.7}, uKFillStag:{value:0.6}, uKEdgePx:{value:0.7}, uKLandPx:{value:0.55}, uKLandB:{value:0.55}, uKFar:{value:60}, uKEdgeB:{value:1.3}, uLZ:{value:[0, 0, 0, 0]}, uLIn:{value:0}, uLGlass:{value:0.8}, uLOcc:{value:0}, uLCap:{value:0}, uLGen:{value:0}, uLArch:{value:0}, uLPx:{value:0.55}, uLMin:{value:0.5}, uLStill:{value:1}, uLFy:{value:0}, uLCy:{value:0}, uLBox:{value:new THREE.Vector2(1, 1)} },
   transparent:true, depthWrite:false, depthTest:false, blending:THREE.AdditiveBlending,
   vertexShader:`
     attribute float aSize; attribute float aPhase; attribute float aFreq; attribute float aFlash; attribute float aKind; attribute vec4 aTo; attribute vec3 aMid; attribute vec4 aFrom;
-    uniform float uTime, uPR, uSize, uMinPx, uHk, uPulseAmt, uPulseSpeed, uKVis, uKEdgePx, uKLandPx, uKLandB, uKFar, uKEdgeB;
-    uniform float uKFill[6]; uniform float uKFurn[6]; uniform float uKStill, uKFurnB, uKLive, uKPxCap; uniform float uKFillPx, uKFillB, uKFillStag, uKBuild, uKCloudR, uKCloudB, uKCloudDrift, uKCloudKeep, uKCloudPx, uKWander, uKDimY, uKDimE, uKDimTo, uKDimH; uniform vec2 uKBox; uniform vec3 uKCloudC;
+    attribute vec3 aMT; attribute vec4 aMD; attribute float aLMc; attribute float aLMt; uniform float uMDis, uMP, uMBr, uMLock, uMFall, uMPow, uMOut, uMK, uMUp, uMW, uMKeep, uMUpAll; uniform mat4 uMInv;
+    uniform float uLNon, uLRoomOff, uLCeil, uLLive, uLMp, uLRoomIn;
+    uniform float uTime, uPR, uSize, uMinPx, uHk, uPulseAmt, uPulseSpeed, uKVis, uKCull, uKEdgePx, uKLandPx, uKLandB, uKFar, uKEdgeB;
+    uniform float uKFill[6]; uniform float uKFurn[6]; uniform float uLZ[4]; uniform float uLIn, uLGlass, uLCap, uLGen, uLArch, uLPx, uLMin, uLStill, uLOcc, uLFy, uLCy; uniform vec2 uLBox; uniform float uKBldB; uniform float uKSurfB, uKSurfPx, uKFrontClr, uKCityB, uKCityFade, uKCityNear, uKCityFar; uniform float uKStill, uKFurnB, uKLive, uKPxCap; uniform float uKFillPx, uKFillB, uKFillStag, uKBuild, uKCloudR, uKCloudB, uKCloudDrift, uKCloudKeep, uKCloudPx, uKWander, uKDimY, uKDimE, uKDimTo, uKDimH; uniform vec2 uKBox; uniform vec3 uKCloudC;
     varying float vB; varying float vCoreScale; varying float vBlur;
     void main(){
       // fill (aKind 2): starts on the face's edge strand (position) and moves to its place on the face (aTo.xyz). aTo.w: when it
       // arrives (0 first, 1 last): a rounded front with a slow wobble, so the fill closes in towards the centre organically
       // furniture (aKind 10 to 15, floors look): fixed in place, shown only while its floor is selected (uKFurn)
-      vec3 p0 = position; float fillA = 1.0, furn = step(9.5, aKind), fill = step(1.5, aKind) * (1.0 - furn);
+      // skyscraper (aKind 20 to 23): 20 façade lines, 21 façade lines on the front face, 22 façade surface (panes, floor bands), 23 the
+      // same on the front face. The front face of the selected floor clears when zoomed in, so the camera looks through the wall
+      vec3 p0 = position; float gen = step(29.5, aKind), fillA = 1.0, surf = step(19.5, aKind) * (1.0 - gen), furn = step(9.5, aKind) * (1.0 - surf), fill = step(1.5, aKind) * (1.0 - furn) * (1.0 - surf);
+      float city = step(23.5, aKind) * (1.0 - gen), sface = surf * (1.0 - city) * step(21.5, aKind) + city * step(25.5, aKind), front = surf * (1.0 - city) * step(0.25, fract(aKind * 0.5));
       if (fill > 0.5){
         int fi = int(floor(aKind - 2.0 + 0.5)); float fk = 0.0;
         for (int i = 0; i < 6; i++) if (i == fi) fk = uKFill[i];
@@ -1704,18 +2146,39 @@ const kMat = new THREE.ShaderMaterial({
       // particles sway together a little, so edges, faces and ground never sit frozen (uKWander: I's amounts at kWander)
       // floors look: the building holds still (uKStill), so its lines stay straight; only the brightness twinkles
       { vec3 q = fill > 0.5 ? aTo.xyz : position; float fqw = 0.25 + 0.5 * fract(aPhase * 2.17);
-        float still = uKStill * step(abs(q.x), uKBox.x) * step(abs(q.z), uKBox.y);
+        float still = uKStill * max(step(abs(q.x), uKBox.x) * step(abs(q.z), uKBox.y), city);
         // own drift always (in the floors look scaled by uKLive: alive, lines stay straight); the shared sway only outside the building
-        p0 += kb * uKWander * (0.008 * mix(1.0, uKLive, still) * vec3(sin(uTime * fqw + aPhase * 6.5), sin(uTime * fqw * 1.3 + aPhase * 11.6), sin(uTime * fqw * 0.8 + aPhase * 3.0))
+        float lRm = max(step(15.5, aKind) * step(aKind, 19.5), step(30.5, aKind));   // (17 Nov) L room furniture: finer points, held still, so the lines read precisely
+        p0 += kb * uKWander * (1.0 - lRm * uLStill) * (0.008 * mix(1.0, uKLive, still) * vec3(sin(uTime * fqw + aPhase * 6.5), sin(uTime * fqw * 1.3 + aPhase * 11.6), sin(uTime * fqw * 0.8 + aPhase * 3.0))
           + (1.0 - still) * 0.015 * vec3(sin(uTime * 0.21 + q.x * 1.7 + q.y * 0.9), sin(uTime * 0.17 + q.y * 2.3 + q.z * 1.1), sin(uTime * 0.19 + q.z * 0.9 + q.x * 1.3))); }
       vec4 mv = modelViewMatrix * vec4(p0, 1.0);
+      // (24 Nov) trust and security: the room's particles are drawn straight into the cards (Krispin and Sara, 23 Nov: "sucking
+      // this pixie dust into new form", nothing falling apart). aMT: the particle's place on a card, in view space (fixed on screen);
+      // aMD.x: when it arrives (its card's turn), aMD.y: how much its path curves. It leaves from wherever it is drawn now, speeds up
+      // on the way in, arrives just above its place, then settles with the card (uMFall, over uMLock) while the card takes over
+      /* (30 Nov, Krispin) scrolling up, the top slab and the room run ahead (uMK < 1) so the slab turns back into the room while the rows below
+         are still dissolving: one flow, no moment of the top slab alone. The background wall keeps its own timing */
+      vec3 pOcc = p0;   // where the particle stands before the morph moves it (the room's floor and ceiling test uses it)
+      float mt = 0.0, mlk = 0.0, mq = aMD.w > 0.0 ? uMP : uMP * uMK;
+      /* (30 Nov, Krispin: no freeze scrolling up) going down, a particle arrives at aMD.x and sits still over uMLock while the card takes
+         over; going up that still stretch read as a freeze, so the particle leaves from the top of the lock (au) at once and fades in over
+         uMW as the card's own particles fade out (uMUp: 1 going up) */
+      /* (4 Dec, Krispin 12:46, option 2) to the sea both directions use the way-back rule (uMUpAll 1): a particle stays lit until its
+         sea point takes over (fades over uMW before au) instead of fading out as soon as it arrives */
+      float mUpR = max(uMUp, uMUpAll), au = aMD.x + uMLock * mUpR * (1.0 - step(0.5, aMD.w)), hv = 1.0;
+      if (uMP > 0.0 && aMD.x > 0.0){ mt = clamp(mq / au, 0.0, 1.0); mlk = clamp((mq - aMD.x) / uMLock, 0.0, 1.0);
+        hv = mix(1.0 - smoothstep(0.0, 1.0, mlk), smoothstep(0.0, 1.0, clamp((au - mq) / uMW, 0.0, 1.0)), mUpR * (1.0 - step(0.5, aMD.w)));
+        float e = pow(mt, uMPow); vec3 a = mv.xyz, b = aMT + vec3(0.0, uMFall * aMD.z * (1.0 - smoothstep(0.0, 1.0, mlk)), 0.0);
+        vec2 d = b.xy - a.xy; vec3 c = 0.5 * (a + b) + vec3(-d.y, d.x, 0.0) * 0.25 * aMD.y;
+        mv = vec4(mix(mix(a, c, e), mix(c, b, e), e), 1.0); p0 = (uMInv * mv).xyz; }
       gl_Position = projectionMatrix * mv;
-      float land = step(0.5, aKind) * (1.0 - fill) * (1.0 - furn);
-      float px = aSize * uSize * uPR * uHk * (260.0 / -mv.z) * mix(uKCloudPx, mix(mix(uKEdgePx, uKLandPx, land), uKFillPx, fill), kb);
+      float land = step(0.5, aKind) * (1.0 - fill) * (1.0 - furn) * (1.0 - surf);
+      float px = aSize * uSize * uPR * uHk * (260.0 / -mv.z) * mix(uKCloudPx, mix(mix(mix(uKEdgePx, uKLandPx, land), uKFillPx, fill), uKSurfPx, sface), kb);
       float minPx = uMinPx * uPR * 3.0 * uHk * mix(1.0, mix(0.55, 0.45, land), kb);
+      { float lRm2 = max(step(15.5, aKind) * step(aKind, 19.5), step(30.5, aKind)); px *= mix(1.0, uLPx, lRm2); minPx *= mix(1.0, uLMin, lRm2); }
       // floors look, zoomed in: building particles keep a small size cap, so close strands stay sharp instead of blurring into large dots
       float pxR = 1.0;   // light kept: a capped particle is drawn brighter, so the strand keeps its weight
-      if (uKStill > 0.5 && abs(position.x) < uKBox.x && abs(position.z) < uKBox.y){ float px0 = px; px = min(px, mix(px, uKPxCap * uPR * uHk, uKDimE)); pxR = min(pow(px0 / max(px, 1e-3), 1.5), 6.0); }
+      if (uKStill > 0.5 && abs(position.x) < uKBox.x && abs(position.z) < uKBox.y){ float px0 = px; px = min(px, mix(px, uKPxCap * uPR * uHk, max(uKDimE, uLCap))); pxR = min(pow(px0 / max(px, 1e-3), 1.5), 6.0); }
       vCoreScale = clamp(px / max(minPx, 1e-3), 1.0, 4.0); vBlur = 0.0;
       gl_PointSize = max(px, minPx);
       float s2 = 0.5 + 0.5 * sin(uTime * uPulseSpeed * aFreq + aPhase);
@@ -1724,15 +2187,51 @@ const kMat = new THREE.ShaderMaterial({
       // landscape: dimmer, fading out with distance so the horizon dissolves
       br *= mix(uKEdgeB, uKLandB * (1.0 - smoothstep(uKFar * 0.35, uKFar, -mv.z)), land);
       br *= mix(1.0, fillA / max(uKEdgeB, 1e-3), fill);
+      br *= mix(1.0, uKSurfB, sface);
+      if (aKind < 23.5 && abs(aKind - 1.0) > 0.5) br *= uKBldB;   // (19 Nov) the tower drawn small on screen (mobile arrival) packs its particles into fewer pixels and saturates; dimmed by its on-screen height (uKBldB)
+      br *= mix(1.0, uKCityB * (1.0 - uKCityFade * smoothstep(uKCityNear, uKCityFar, -mv.z)), city);   // (11 Nov) city: dimmer than the main building, fading with distance
       // floors look: while a floor is selected, the rest of the building dims to uKDimTo (the selected plate, its haze and the fill stay)
       if (uKDimE > 0.001 && fill < 0.5 && furn < 0.5 && abs(position.x) < uKBox.x && abs(position.z) < uKBox.y){
         float rel = (position.y - uKDimY) / uKDimH;   // 0 at the selected floor's slab, 1 at the slab above: that band stays bright
-        float off = 1.0 - smoothstep(-0.08, 0.0, rel) * (1.0 - smoothstep(1.0, 1.08, rel)); br *= 1.0 - uKDimE * (1.0 - uKDimTo) * off; }
-      if (furn > 0.5){ int ri = int(floor(aKind - 10.0 + 0.5)); float fv = 0.0;
+        float inB = smoothstep(-0.08, 0.0, rel) * (1.0 - smoothstep(1.0, 1.08, rel)), off = 1.0 - inB; br *= 1.0 - uKDimE * (1.0 - uKDimTo) * off;
+        br *= 1.0 - uKDimE * uKFrontClr * front * inB;
+        br *= 1.0 - uLIn * uLGlass * sface * inB; }   // (17 Nov) L room: the glass of the room's floor thins out once the camera is inside
+      if (furn > 0.5){ if (aKind > 30.5) br *= uLArch;   // (17 Nov) L room: window frames, columns, plants, credenza (kind 31)
+        else if (aKind > 29.5) br *= uLGen;   // (17 Nov) L rise: furniture on the ordinary floors (kind 30), shown only on the way up
+        else if (aKind > 15.5){ int zi = int(floor(aKind - 16.0 + 0.5)); float zv = 0.0;   // (17 Nov) L room zones (16 C-suite, 17 operations, 18 advisors, 19 the operations link)
+          for (int i = 0; i < 4; i++) if (i == zi) zv = uLZ[i];
+          br *= zv; }
+        else { int ri = int(floor(aKind - 10.0 + 0.5)); float fv = 0.0;
         for (int i = 0; i < 6; i++) if (i == ri) fv = uKFurn[i];
-        br *= fv * uKFurnB; }
+        br *= fv * uKFurnB; } }
       br = mix(uKCloudB * step(fract(aPhase * 3.71), uKCloudKeep) * (1.0 - uPulseAmt * 0.6 * (1.0 - g)), br, kb);   // in the cloud: the J cloud's look (the same share shows, at its brightness); the rest appear as they travel
+      // (17 Nov) L room: floor and ceiling hide what lies beyond them (a particle is hidden when the line from the camera to it
+      // crosses the room's floor or ceiling inside the footprint), so only the windows look out
+      if (uLOcc > 0.001){ vec3 cp = cameraPosition; vec3 po = (uMP > 0.0 && aMD.x > 0.0) ? pOcc : p0; float occ = 0.0, yP = po.y < uLFy - 0.01 && cp.y > uLFy ? uLFy : (po.y > uLCy + 0.01 && cp.y < uLCy ? uLCy : -1e9);
+        if (yP > -1e8){ float t = (yP - cp.y) / (po.y - cp.y); vec2 h = cp.xz + t * (po.xz - cp.xz); occ = step(abs(h.x), uLBox.x) * step(abs(h.y), uLBox.y); }
+        br *= 1.0 - uLOcc * occ; }
+      /* (5 Dec, Krispin 20:44: landing back in the room, only the main strands formed, a pause, then loose particles and the lines above
+         the ceiling jumped in) the L to M transition carries the room only (kinds 16 to 19, 31; Krispin 4 Dec: only the room turns into
+         the waves). Everything else the room view showed came back at once when the transition handed over. Now: the lines above the
+         ceiling (building edges 0, facade 20 and 22) are off in the room view (uLCeil); the other non-room particles fade with M (uLNon);
+         while the transition draws the room, the room's own particles are off here (uLRoomOff) and the rest keep drawing */
+      { float rmK = max(step(15.5, aKind) * step(aKind, 19.5), step(30.5, aKind)), clK = (aKind < 0.5 || (aKind > 19.5 && aKind < 22.5)) ? 1.0 : 0.0;
+        float rmF = 1.0 - uLRoomOff;
+        /* (6 Dec, Krispin: the way back lands in the centre as one movement) on the way back the transition draws a room particle only
+           while it travels; from the moment it lands (M p at or below its own landing point aLMt) it is drawn here, live, through the moving
+           camera. Room particles the transition does not carry (out of view when it was made) come in with the room (uLRoomIn) */
+        if (uLRoomOff > 0.5 && uLLive > 0.5) rmF = aLMc > 0.5 ? step(uLMp, aLMt) : uLRoomIn;
+        br *= mix(uLNon * mix(1.0, uLCeil, clK), rmF, rmK); }
       vB = br * uKVis * pxR;
+      // (24 Nov) on the way in every particle comes up to one strength (hidden ones join), and hands over to the card as it settles;
+      // particles on screen that were not given a place fade early
+      /* (25 Nov) aMD.w > 0: bound for the background wall. Krispin: no glow, no fall in the background; these dissolve on the way and
+         are gone as they arrive (the wall's own faint particles gather in their place), so the wall never shows brighter than it ends */
+      if (uMP > 0.0){ if (aMD.x > 0.0 && aMD.w > 0.0) vB *= 1.0 - smoothstep(0.3, 1.0, mt); else if (aMD.x > 0.0) vB = mix(vB, uMBr, smoothstep(0.0, 0.35, mt) * (1.0 - uMKeep)) * hv * (1.0 - uMDis * smoothstep(0.0, 0.6, mt));   /* (4 Dec, Sara call item 5, A) to the sea the room dissolves as it leaves (uMDis 1: gone by 60% of its way); scrolling back it gathers as it nears home */ else if (aMD.x < 0.0) vB *= 1.0 - smoothstep(0.0, uMOut, mq); }
+      // (1 Dec, K trembles: the GPU took 8 to 18 ms a frame in K at 2132 x 1232, over the 10 ms of a 100 Hz screen) a particle that adds
+      // no light (hidden floors' furniture, the room before L, faded city) is not drawn at all: no pixels to fill. Blending is additive,
+      // so the picture is the same
+      if (vB < uKCull) gl_PointSize = 0.0;
     }`,
   fragmentShader:`
     uniform vec3 uCoreCol; uniform float uCore, uCoreK, uBright;
@@ -1768,32 +2267,97 @@ function kfSegs(){
 // columns every 2.2 from x = -54. J4 draws a section of the same grid as lines between the grid points.
 function kLandH(x, z){ const d = Math.hypot(x, z + 4), k = Math.min(1, Math.max(0, (d - 7) / 26));
   return k * k * (1.6 * Math.sin(x * 0.11 + 1.3) * Math.sin(z * 0.09 + 0.4) + 0.9 * Math.sin(x * 0.23 - z * 0.17) + 1.2 * k) - 0.02; }
-function kLandSegs(xMax, zMin, zMax){ const L = [], xs = [], zs = [], fx = (KF_W / 2) + 0.3, fz = (KF_D / 2) + 0.3;
+// (12 Nov) look C (skyscraper, city on): K's city ground (flat under the city, hills behind it), shared by K and J4
+function kCityH(x, z){ const d = Math.hypot(x + 2, z + 8), k = Math.min(1, Math.max(0, (d - 18) / 18)); return 1.7 * k * k * (1.6 * Math.sin(x * 0.11 + 1.3) * Math.sin(z * 0.09 + 0.4) + 0.9 * Math.sin(x * 0.23 - z * 0.17) + 1.2 * k) - 0.02; }
+const kIsC = () => (C.kLook ?? 0) === 2, kCityOnC = () => kIsC() && !!(C.kCityOn ?? 1);
+// (12 Nov) look C footprint in use: face B (kFaceB) swaps it, so face B is the wide face
+const ksWD = () => (C.kFaceB ?? 0) ? [KS_D, KS_W] : [KS_W, KS_D];
+// (12 Nov) J4 drawing of the look C skyscraper (Krispin, 12 Nov, option C: K's form at J4 scale): a slab every third floor (the
+// trigger rhythm), corners, mullions every 0.9, the two crown tiers, the plant room and the spire. Same footprint and heights as K
+function ksSegs(){ const [W, D] = ksWD(), H = KS_H, N = KS_N, top = N * H, L = [], seg = (a, c, w, t = 's') => L.push([a, c, w, t]);   // (24 Nov) t: s shaft, p podium, c crown
+  const rect = (y, hw, hd, w, t) => { seg([-hw, y, -hd], [hw, y, -hd], w, t); seg([-hw, y, hd], [hw, y, hd], w, t); seg([-hw, y, -hd], [-hw, y, hd], w, t); seg([hw, y, -hd], [hw, y, hd], w, t); };
+  const box = (y0, y1, hw, hd, w, t) => { rect(y0, hw, hd, w, t); rect(y1, hw, hd, w, t); for (const x of [-hw, hw]) for (const z of [-hd, hd]) seg([x, y0, z], [x, y1, z], w, t); };
+  const hw = W / 2, hd = D / 2, mul = 0.9, podOn = (C.kLook ?? 0) === 2 && !!(C.kPodOn ?? 1), pd = podOn ? kPod({ W, D, H }, true) : null, y0 = pd ? pd.pH : 0;   // (19 Nov) the shaft stands on the Foundation podium, as in K
+  for (let f = 0; f <= N; f += 3) if (f * H >= y0 - 1e-6) rect(f * H, hw, hd, 1);   // slabs every third floor (0, 3, ... 24)
+  if (pd && Math.abs(y0 % (3 * H)) > 1e-6) rect(y0, hw, hd, 1);   // the shaft's foot on the podium roof
+  for (const x of [-hw, hw]) for (const z of [-hd, hd]) seg([x, y0, z], [x, top, z], 0.8);   // corners
+  { const nx = Math.max(2, Math.round(W / mul)), nz = Math.max(2, Math.round(D / mul));   // mullions
+    for (let k = 1; k < nx; k++){ const x = -hw + (W * k) / nx; for (const z of [-hd, hd]) seg([x, y0, z], [x, top, z], 0.35); }
+    for (let k = 1; k < nz; k++){ const z = -hd + (D * k) / nz; for (const x of [-hw, hw]) seg([x, y0, z], [x, top, z], 0.35); } }
+  // (19 Nov) J4: the Foundation podium in the same line language (same footprint and details as K's podium, plate coordinates: x
+  // across, z towards face (a)): outline, a slab line per floor, the entrance opening, sign band and the forecourt edge.
+  // (19 Nov) J4 keeps the large forms only: doors, canopy, steps, planters and the service door would crowd it with junction circles
+  if (pd){ const fb = !!(C.kFaceB ?? 0), w = q => fb ? [q[2], q[1], -q[0]] : q, sg = (a, c, wt) => seg(w(a), w(c), wt, 'p'), { pH, ax, zb, zf, gH } = pd, gx = 0.68, gR = 0.26, yT = 0.09, zF = zf + (C.kPodFc ?? 1.6);
+    const bx = (x0, x1, ya, yb, z0, z1, wt) => { for (const yy of [ya, yb]) for (const zz of [z0, z1]) sg([x0, yy, zz], [x1, yy, zz], wt); for (const xx of [x0, x1]) for (const zz of [z0, z1]) sg([xx, ya, zz], [xx, yb, zz], wt); for (const xx of [x0, x1]) for (const yy of [ya, yb]) sg([xx, yy, z0], [xx, yy, z1], wt); };
+    for (const yy of [0, pH]){ for (const zz of [zb, zf]) sg([-ax, yy, zz], [ax, yy, zz], 1); for (const xx of [-ax, ax]) sg([xx, yy, zb], [xx, yy, zf], 1); }
+    for (const xx of [-ax, ax]) for (const zz of [zb, zf]) sg([xx, 0, zz], [xx, pH, zz], 0.8);
+    for (let y = H; y < pH - 0.01; y += H){ const pt = y < gH + 0.2; if (pt){ sg([-ax, y, zf], [-gx - 0.08, y, zf], 0.5); sg([gx + 0.08, y, zf], [ax, y, zf], 0.5); } else sg([-ax, y, zf], [ax, y, zf], 0.5);
+      sg([-ax, y, zb], [ax, y, zb], 0.5); for (const x of [-ax, ax]) sg([x, y, zb], [x, y, zf], 0.5); }
+    sg([-gx, 0, zf], [-gx, gH, zf], 0.6); sg([gx, 0, zf], [gx, gH, zf], 0.6); sg([-gx, gH, zf], [gx, gH, zf], 0.6);
+    for (const y of [gH + 0.07, gH + 0.2]) sg([-gx - 0.05, y, zf], [gx + 0.05, y, zf], 0.5); for (const x of [-gx - 0.05, gx + 0.05]) sg([x, gH + 0.07, zf], [x, gH + 0.2, zf], 0.5);   // sign band (flat on the face)
+    sg([-ax, 0, zF], [ax, 0, zF], 0.5); for (const x of [-ax, ax]) sg([x, 0, zf], [x, 0, zF], 0.5);   // forecourt edge
+    }
+  let y = top; for (const [kk, n] of KS_TIERS){ box(y, y + n * H, hw * kk, hd * kk, 0.7, 'c'); y += n * H; }   // crown tiers
+  const pw = 0.32, ph = 0.5; box(y, y + ph, pw, pw, 0.6, 'c'); seg([0, y + ph, 0], [0, y + ph + KS_SPIRE, 0], 0.6, 'c');   // plant room, spire
+  L.hw = hw; L.hd = hd; return L; }
+// (12 Nov) the K city as J4 outlines: each building's box (or cylinder) with a floor line every third floor; drawn dimmed, no circles
+// (12 Nov) J4 options: back (extra distance behind the tower, building units), minB (buildings nearer than this are left out: the low
+// blocks beside and in front of the tower). Each segment carries its building's index, so a building is kept or dropped whole
+function kCitySegs(back = 0, minB = -1e9){ const yaw = (C.kYaw ?? 30) * Math.PI / 180, fh = 0.62, st = 3 * fh, L = []; let bi = -1; const seg = (a, c) => L.push([a, c, bi]);
+  const box = (cx, cz, w, d, y0, y1, step0) => { const hw = w / 2, hd = d / 2, c4 = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
+    for (const [x, z] of c4) seg([cx + x, y0, cz + z], [cx + x, y1, cz + z]);
+    const ring = yy => { for (let q = 0; q < 4; q++){ const [x1, z1] = c4[q], [x2, z2] = c4[(q + 1) % 4]; seg([cx + x1, yy, cz + z1], [cx + x2, yy, cz + z2]); } };
+    ring(y0); ring(y1); for (let yy = y0 + step0; yy < y1 - 0.3; yy += step0) ring(yy); };
+  for (const [r, b0, w, d, h, ty] of K_CITY){ bi++; if (b0 < minB) continue; const b = b0 + back, [cx, cz] = kCityXZ(r, b, yaw);
+    if (ty === 'cyl'){ const rr = w / 2, n = 16, at = a => [cx + Math.cos(a) * rr, cz + Math.sin(a) * rr];
+      for (let k = 0; k < n; k += 2){ const [x, z] = at((6.283 * k) / n); seg([x, 0, z], [x, h, z]); }
+      const ys = []; for (let yy = 0; yy < h - 0.3; yy += st) ys.push(yy); ys.push(h);   // rings every third floor and always at the roof
+      for (const yy of ys) for (let k = 0; k < n; k++){ const [x1, z1] = at((6.283 * k) / n), [x2, z2] = at((6.283 * (k + 1)) / n); seg([x1, yy, z1], [x2, yy, z2]); } }
+    else if (ty === 'garage' || ty === 'mall' || ty === 'shop') box(cx, cz, w, d, 0, h, ty === 'shop' ? h : h / 2);
+    else { const hT = ty === 'step' ? h - 3 * fh : h; box(cx, cz, w, d, 0, hT, st);
+      if (ty === 'step') box(cx, cz, w * 0.7, d * 0.7, hT, h, st);
+      if (ty === 'slant'){ const hw = w / 2, hd = d / 2, rise = 1.6; seg([cx - hw, h + rise, cz - hd], [cx + hw, h + rise, cz - hd]); for (const x of [cx - hw, cx + hw]){ seg([x, h, cz + hd], [x, h + rise, cz - hd]); seg([x, h, cz - hd], [x, h + rise, cz - hd]); } } } }
+  return L; }
+function kLandSegs(xMax, zMin, zMax){ const lc = kCityOnC(), [cw, cd] = kIsC() ? ksWD() : [KF_W, KF_D], hf = lc ? kCityH : kLandH, L = [], xs = [], zs = [], fx = (cw / 2) + 0.3, fz = (cd / 2) + 0.3;
+  const pdL = kIsC() && (C.kPodOn ?? 1) ? kPod({ W:cw, D:cd, H:KS_H }, true) : null, pFP = pdL ? (() => { const fb = !!(C.kFaceB ?? 0), zF = pdL.zf + (C.kPodFc ?? 1.6) + 0.15, a = [-pdL.ax - 0.15, pdL.zb - 0.15], b = [pdL.ax + 0.15, zF]; return fb ? [a[1], b[1], -b[0], -a[0]] : [a[0], b[0], a[1], b[1]]; })() : null;   // (19 Nov) podium and forecourt footprint
+  // (12 Nov) look C: the city ground, and no ground lines under the city buildings either
+  const FPc = lc ? K_CITY.map(([r, b, w, d]) => { const [cx, cz] = kCityXZ(r, b, (C.kYaw ?? 30) * Math.PI / 180); return [cx - w / 2 - 0.2, cx + w / 2 + 0.2, cz - d / 2 - 0.2, cz + d / 2 + 0.2]; }) : [];
   for (let x = -54; x <= 54.001; x += 2.2) if (Math.abs(x) <= xMax) xs.push(+x.toFixed(3));
   for (let z = 13; z >= -60; z -= 1.1) if (z >= zMin && z <= zMax) zs.push(+z.toFixed(3));
-  const P = (x, z) => [x, kLandH(x, z), z], under = (x, z) => Math.abs(x) < fx && Math.abs(z) < fz;   // no ground lines under the tower
+  const P = (x, z) => [x, hf(x, z), z], under = (x, z) => (Math.abs(x) < fx && Math.abs(z) < fz) || (pFP && x > pFP[0] && x < pFP[1] && z > pFP[2] && z < pFP[3]) || FPc.some(f => x > f[0] && x < f[1] && z > f[2] && z < f[3]);   // no ground lines under the tower (or the city)
   for (const z of zs) for (let i = 0; i + 1 < xs.length; i++){ const a = xs[i], b = xs[i + 1]; if (under((a + b) / 2, z)) continue; L.push([P(a, z), P(b, z), 0.4, 1]); }
   for (const x of xs) for (let j = 0; j + 1 < zs.length; j++){ const a = zs[j], b = zs[j + 1]; if (under(x, (a + b) / 2)) continue; L.push([P(x, a), P(x, b), 0.4, 1]); }
   return L; }
 
+// (19 Nov) Foundation podium size, plate coordinates (x across, z towards face (a)): the same overhang o on all four sides (Krispin, 19 Nov)
+function kPod(G, j){ const fb = !!(C.kFaceB ?? 0), pH = Math.max(1, Math.round(j ? (C.jPodF ?? C.kPodF ?? 2) : (C.kPodF ?? 2))) * G.H, pa0 = (fb ? G.D : G.W) / 2, pd0 = (fb ? G.W : G.D) / 2, o = j ? (C.jPodO ?? C.kPodO ?? 1.0) : (C.kPodO ?? 1.0);   /* j: J4's own size (jPodF floors, jPodO overhang) */
+  return { pH, pa0, pd0, o, ax:pa0 + o, zb:-pd0 - o, zf:pd0 + o, gH:0.95 }; }
 const kObj = (() => {
-  let pts = null, key = '', marks = [], wrap = null, btns = [], active = -1, wired = false, hold = null, faces = [], fI = -1, cards = null, link = null, linkK = 0, linkCard = null; const fc = { x:0, v:0 }, fl = [0, 1, 2, 3, 4, 5].map(() => ({ x:0, v:0 }));
+  let lTOut = 0, lRoomB = false, lwrap = null, ltr = [], lTitle = null, lHov = -1, lAct = -1, lAnch = [], lZp = [], lAp = [], lFd = { x:0, v:0 }, lDy = { x:0, v:0 }, lZs = [{ x:0, v:0 }, { x:0, v:0 }], lTnT = 0, lDyT = 0, lLast = 0, lPend = -1, lDeskCam = -1, lRet = 0, lRF = null, lRC = null, lRB = null, lY0 = 0, lMid = 0; const lDrag = { x:0, v:0 }, lZ = [0, 1, 2].map(() => ({ x:1, v:0 })), lTn = { x:0, v:0 }, lFw = { x:0, v:0 };   // (17 Nov) L, who we serve
+  let G = { W:KF_W, D:KF_D, H:KF_H, N:KF_N, CAP:KF_CAP, CORE:KF_CORE }, FB = false;   // (11 Nov) the building in use: look B floors or look C skyscraper
+  let lDragT = 0, lDragS = null, lDragMS = -1, lMS = 0, lMcta = null, lMcard = null, lMcardN = -1, kMobCol = null, kMobColM = null, kctAc = null, kctHold = 0, labPend = true, labKey = '', labG = { ok:false, a:0, prev:null, still:0 }, mAOn = 0, cfD = null, mA = { x:0, v:0 }, podFP = [], shots = null, shotBox = null, shotLast = -1, shotSwapT = 0, kfOn = null, kfOpen = null, kfClose = null, onB = false, ptHold = 0, hovs = [], labs = [], hovI = -1, hovMax = 0, hovGone = 0, hovHold = 0, _hc = new THREE.Vector3(), hovFine = null, tEl = null, skEl = null, lSkEl = null, swapT = 0, cf = null, frame = null, fNow = null, fPrev = null, fNext = null, pts = null, key = '', marks = [], wrap = null, btns = [], active = -1, wired = false, hold = null, faces = [], fI = -1, cards = null, link = null, linkK = 0, linkCard = null; const fc = { x:0, v:0 }, fl = [0, 1, 2, 3, 4, 5].map(() => ({ x:0, v:0 }));
   // critically damped spring: starts smoothly, moves fast, eases into place at the very end (settles in about t seconds)
   const spring = (s2, tg, t, dt) => { const w = 4.6 / Math.max(0.1, t), n = Math.max(1, Math.ceil(dt / 0.016)), h = dt / n;
     for (let i = 0; i < n; i++){ s2.v += (w * w * (tg - s2.x) - 2 * w * s2.v) * h; s2.x += s2.v * h; } if (Math.abs(tg - s2.x) < 1e-4 && Math.abs(s2.v) < 1e-3){ s2.x = tg; s2.v = 0; } };
-  const keyOf = () => [C.kSize, C.kEdgeN, C.kLandN, C.kStrandW, C.kSeed, C.kFillN, C.kLook, C.kFloorDens, C.kFloorHaze, C.kFloorWallB, C.kFloorWallN, C.kFurnDens, C.kFloorPlateN, C.kFurnSharp, C.kFloorSharp, countK].join('|');
+  const keyOf = () => [C.kCityOn, C.kCityGlassN, C.kCityLineN, C.kGlassN, C.kSpanN, C.kMullion, C.kSize, C.kEdgeN, C.kLandN, C.kLandHX, C.kLandZN, C.kStrandW, C.kSeed, C.kFillN, C.kLook, C.kFloorDens, C.kFloorHaze, C.kFloorWallB, C.kFloorWallN, C.kFurnDens, C.kFloorPlateN, C.kFurnSharp, C.kFloorSharp, C.kFaceB, C.lOn, C.lFurnN, C.lSharp, C.lOpsX, C.lAdvX, C.lGenN, C.lArchN, C.kMullion, C.lFgX, C.lFgZ, C.lFgS, C.lFgN, C.lFg2X, C.lFg2Z, C.lFg3X, C.lFg3Z, C.lTrigAX, C.kPodOn, C.kPodF, C.kPodO, C.kPodMarkX, C.kPodN, C.kPodFc, C.kPodS, C.kMobCap4, !!mobile, countK].join('|');
   function build(){
     key = keyOf();
+    const L2 = (C.kLook ?? 0) === 2; podFP = [];
+    // (12 Nov) face B (kFaceB): triggers on the right face (+x); the footprint swaps, so face B is the wide face (3.6) and the
+    // room seen through it keeps the 11 Nov framing; face A (front, +z) becomes the narrow face (2.6)
+    FB = L2 && !!(C.kFaceB ?? 0); lRoomB = L2 && !!(C.lOn ?? 1);
+    const CAPm = mobile && (C.kMobCap4 ?? 1) ? [20, 16, 12, 8, 4, 5] : KS_CAP;   /* (19 Nov) mobile: capability floors every fourth floor (Krispin), so the triggers sit further apart on a phone; slot 5 is the Foundation */
+    G = L2 ? (FB ? { W:KS_D, D:KS_W, H:KS_H, N:KS_N, CAP:CAPm, CORE:[KS_CORE[1], KS_CORE[0]] } : { W:KS_W, D:KS_D, H:KS_H, N:KS_N, CAP:CAPm, CORE:KS_CORE }) : { W:KF_W, D:KF_D, H:KF_H, N:KF_N, CAP:KF_CAP, CORE:KF_CORE };
     const rnd = mulberry((C.kSeed ?? 3) * 7717 + 5), gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); while (!v) v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(6.283 * v); };
     const S = (C.kSize ?? 1) * 0.8, W = (C.kStrandW ?? 0.012) / 0.8, P = [], K = [];
     const inside = (x, y, z, self) => K_BLOCKS.some((b, i) => i !== self && x > b[0] + 0.004 && x < b[1] - 0.004 && y > b[2] + 0.004 && y < b[3] - 0.004 && z > b[4] + 0.004 && z < b[5] - 0.004);
-    const LB = (C.kLook ?? 0) === 1, CX = LB ? 0 : K_CX; K_TOP = LB ? [0, 1, 2, 3, 4, 5] : K_TOPIC;
+    const LB = (C.kLook ?? 0) >= 1, CX = LB ? 0 : K_CX; K_TOP = LB ? ((L2 && (C.kPodOn ?? 1)) ? [5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5]) : K_TOPIC;   /* (19 Nov) Foundation first: steps run from the podium up (marker 5 is step 1, the top capability floor is step 6) */
     let WB = LB ? W * (C.kFloorSharp ?? 0.5) : W; const loosP = LB ? 0.03 : 0.08;
     const strand = (a, c, w, self, kd) => { const len = Math.hypot(c[0] - a[0], c[1] - a[1], c[2] - a[2]), n = Math.max(2, Math.round(len * dens * w));
       for (let i = 0; i < n; i++){
         const t = rnd(), x = a[0] + (c[0] - a[0]) * t, y = a[1] + (c[1] - a[1]) * t, z = a[2] + (c[2] - a[2]) * t;
         if (self >= 0 && inside(x, y, z, self)) continue;
-        const loose = rnd() < loosP ? 4 : 1;   // a few particles stray from the strand, so it reads as particles, not a line
+        const loose = kd >= 16 && kd <= 19 ? 1 : rnd() < loosP ? 4 : 1;   // (17 Nov) the L room keeps its lines clean   // a few particles stray from the strand, so it reads as particles, not a line
         P.push((x - CX + gauss() * WB * loose) * S, (y + gauss() * WB * loose) * S, (z + gauss() * WB * loose) * S); K.push(kd || 0);
       } };
     const dens = (C.kEdgeN ?? 450) * countK;
@@ -1816,18 +2380,141 @@ const kObj = (() => {
     });
     } else {
       // look B: floors, columns, core, stairs, façade lines, roof (weights thin the secondary lines so the floors lead)
-      const fw = C.kFloorDens ?? 0.5, x0 = -KF_W / 2, x1 = KF_W / 2, z0 = -KF_D / 2, z1 = KF_D / 2, top = KF_N * KF_H, [cx, cz] = KF_CORE;
+      const fw = C.kFloorDens ?? 0.5, x0 = -G.W / 2, x1 = G.W / 2, z0 = -G.D / 2, z1 = G.D / 2, top = G.N * G.H, [cx, cz] = G.CORE;
       // (10 Nov) the structure lines come from kfSegs(), which J4 also draws as vector lines
-      for (const sg of kfSegs()) strand(sg[0], sg[1], fw * sg[2], -1);
+      if (!L2) for (const sg of kfSegs()) strand(sg[0], sg[1], fw * sg[2], -1);
+      else {
+        // (11 Nov) look C: the skyscraper. Shaft, then the crown tiers; each part is a box of floors with a curtain wall on all four
+        // faces: corners and slab edges as bright lines, mullions every kMullion, a dense band at each slab (spandrel) and a scatter
+        // on the glass. Inside: every floor plate (outline and haze, below) and the core, seen faintly through the glass
+        const mul = Math.max(0.15, C.kMullion ?? 0.3), gN = (C.kGlassN ?? 260) * countK, sN = (C.kSpanN ?? 900) * countK, band = 0.1;
+        const podF = (C.kPodOn ?? 1) ? Math.max(0, Math.round(C.kPodF ?? 2)) : 0; const parts = []; { let y = 0, k = 1; parts.push([1, 0, G.N]); y = G.N; for (const [kk, n] of KS_TIERS){ parts.push([kk, y, y + n]); y += n; } }
+        const surfP = (ax, f, sg, u0, u1, v0, v1, n, kd) => { const ua = ax === 0 ? 2 : 0; for (let i = 0; i < n; i++){ const q = [0, 0, 0]; q[ax] = f + sg * Math.abs(gauss()) * 0.006; q[ua] = u0 + rnd() * (u1 - u0); q[1] = v0 + rnd() * (v1 - v0); P.push(q[0] * S, q[1] * S, q[2] * S); K.push(kd); } };
+        parts.forEach(([kk, f0p, f1]) => { const f0 = f0p === 0 ? podF : f0p, hw = G.W / 2 * kk, hd = G.D / 2 * kk, y0 = f0 * G.H, y1 = f1 * G.H;   /* (19 Nov) the shaft starts on the podium roof */
+          // faces: [axis, side, half size across]; the front face is +z (the camera's side), drawn as kinds 21 and 23
+          for (const [ax, sg] of [[2, 1], [2, -1], [0, 1], [0, -1]]){ const fr = FB ? (ax === 0 && sg > 0) : (ax === 2 && sg > 0), kl = fr ? 21 : 20, ks = fr ? 23 : 22, h = ax === 2 ? hw : hd, f = sg * (ax === 2 ? hd : hw);
+            const P3 = (u, y) => ax === 2 ? [u, y, f] : [f, y, u];
+            const nb = Math.max(2, Math.round((2 * h) / mul)); for (let b = 1; b < nb; b++){ const u = -h + (2 * h * b) / nb; strand(P3(u, y0), P3(u, y1), fw * 0.2, -1, kl); }   // mullions
+            for (let fl2 = f0; fl2 <= f1; fl2++){ const y = fl2 * G.H; strand(P3(-h, y), P3(h, y), fw * 0.5, -1, kl);   // slab edge
+              if (fl2 < f1) surfP(ax, f, sg, -h, h, y, y + band, Math.round(sN * 2 * h * band), ks); }   // spandrel band
+            surfP(ax, f, sg, -h, h, y0, y1, Math.round(gN * 2 * h * (y1 - y0)), ks); }   // glass
+          for (const x of [-hw, hw]) for (const z of [-hd, hd]) strand([x, y0, z], [x, y1, z], fw * 1.1, -1, (FB ? x > 0 : z > 0) ? 21 : 20);   // corners (the clearing face's two corners)
+          if (f0 > 0) for (let fl2 = f0; fl2 <= f1; fl2++){ const y = fl2 * G.H; seg4(y, hw, hd, 0.5); } });   // crown floor plates
+        function seg4(y, hw, hd, w){ strand([-hw, y, -hd], [hw, y, -hd], fw * w, -1); strand([-hw, y, hd], [hw, y, hd], fw * w, -1); strand([-hw, y, -hd], [-hw, y, hd], fw * w, -1); strand([hw, y, -hd], [hw, y, hd], fw * w, -1); }
+        const [cx, cz] = G.CORE, top0 = (lRoomB ? G.N - 1 : G.N) * G.H; for (const x of [-cx, cx]) for (const z of [-cz, cz]) strand([x, 0, z], [x, top0, z], fw * 0.4, -1);   // core ((17 Nov) L: it stops under the room, so the top floor is one open room)
+        for (let i = 0; i <= (lRoomB ? G.N - 2 : G.N); i++) seg4(i * G.H, cx, cz, 0.25);
+        // spire: a plant room on the top tier, then a mast that thins to a point
+        const yT = parts[parts.length - 1][2] * G.H, pw = 0.32, ph = 0.5; seg4(yT + ph, pw, pw, 0.8); for (const x of [-pw, pw]) for (const z of [-pw, pw]) strand([x, yT, z], [x, yT + ph, z], fw * 0.8, -1);
+        { const n = Math.round(KS_SPIRE * (C.kEdgeN ?? 450) * countK * fw * 1.2); for (let i = 0; i < n; i++){ const t = Math.pow(rnd(), 1.4), r = 0.05 * (1 - t); P.push(gauss() * r * S, (yT + ph + t * KS_SPIRE) * S, gauss() * r * S); K.push(0); } }
+      }
       // haze: a faint scatter on every plate (drawn as dim ground particles), so the floors read as surfaces, as in the stills
-      const hz = (C.kFloorHaze ?? 60) * countK * KF_W * KF_D;
+      const hz = (C.kFloorHaze ?? 60) * countK * G.W * G.D;
       // furniture per capability floor (confirmed 9 Nov): simple wireframe boxes in plate coordinates (x across, z deep, y up)
+      // (12 Nov) face B: the layout keeps its framing from the camera, so plate x (across) maps to world -z and plate z (towards the camera) to world +x
+      const fp = q => FB ? [q[2], q[1], -q[0]] : q, fs = (a, c, w, kd) => strand(fp(a), fp(c), w, -1, kd);
       const box = (y0, ax0, ax1, az0, az1, h0, h1, kd) => { const w = fw * (C.kFurnDens ?? 0.35), a = [ax0, ax1], b = [az0, az1], c2 = [y0 + h0, y0 + h1];
-        for (const yy of c2) for (const zz of b) strand([ax0, yy, zz], [ax1, yy, zz], w, -1, kd);
-        for (const xx of a) for (const zz of b) strand([xx, c2[0], zz], [xx, c2[1], zz], w, -1, kd);
-        for (const xx of a) for (const yy of c2) strand([xx, yy, az0], [xx, yy, az1], w, -1, kd); };
+        for (const yy of c2) for (const zz of b) fs([ax0, yy, zz], [ax1, yy, zz], w, kd);
+        for (const xx of a) for (const zz of b) fs([xx, c2[0], zz], [xx, c2[1], zz], w, kd);
+        for (const xx of a) for (const yy of c2) fs([xx, yy, az0], [xx, yy, az1], w, kd); };
       const WB0 = WB; WB = WB0 * (C.kFurnSharp ?? 0.3);   // furniture: thinner strands, so the pieces read as shapes
-      KF_CAP.forEach((pl, mi) => { const y0 = pl * KF_H, kd = 10 + mi, B = (x, z, w, d, h, h0) => box(y0, x - w / 2, x + w / 2, z - d / 2, z + d / 2, h0 || 0, h, kd);
+
+      // (17 Nov) L, who we serve: the top floor of the shaft is one open room in three zones (confirmed 16 Nov): advisors left,
+      // C-suite in the centre against the window, operations right. Drawn finer and denser than the capability floors. Plate
+      // coordinates in metres (1 building unit = 6 m): x across (left negative), z towards the camera, y up from the slab
+      function lRoom(){ const y0 = (G.N - 1) * G.H, M = 1 / 6, lw = fw * (C.lFurnN ?? 1.6); WB = WB0 * (C.lSharp ?? 0.25); lY0 = y0;
+        // (23 Nov) order back to 17 Nov (Krispin): advisors left (lAdvX -5), C-suite centre (lCsX 0), operations right (lOpsX 5.2).
+        // The 20 Nov order (C-suite, operations, advisors) is settings only: lCsX -6.2, lOpsX 0, lAdvX 5, lSideO 1, lSideOx -1
+        const cX = C.lCsX ?? -5.4; let csHold = false;
+        const Lq = q => fp([q[0] * M, y0 + q[1] * M, q[2] * M]), ln = (a, c, kd, w = 1) => { if (kd === 16 && !csHold){ a = [a[0] + cX, a[1], a[2]]; c = [c[0] + cX, c[1], c[2]]; } strand(Lq(a), Lq(c), lw * w, -1, kd); };
+        const O = (cx, cz, th) => { const s2 = Math.sin(th), c2 = Math.cos(th); return (lx, ly, lz) => [cx + c2 * lx + s2 * lz, ly, cz - s2 * lx + c2 * lz]; };   // local x right, z forward (facing th)
+        const I = (x, y, z) => [x, y, z];
+        const obx = (o, x0, x1, ya, yb, z0, z1, kd, w = 1) => { const E = (a, b) => ln(o(...a), o(...b), kd, w);
+          for (const yy of [ya, yb]) for (const zz of [z0, z1]) E([x0, yy, zz], [x1, yy, zz]);
+          for (const xx of [x0, x1]) for (const zz of [z0, z1]) E([xx, ya, zz], [xx, yb, zz]);
+          for (const xx of [x0, x1]) for (const yy of [ya, yb]) E([xx, yy, z0], [xx, yy, z1]); };
+        const oln = (o, a, b, kd, w = 1) => ln(o(...a), o(...b), kd, w);
+        const chair = (cx, cz, th, kd) => { const o = O(cx, cz, th);   // task chair: seat, back, arms, column, five-star base
+          obx(o, -0.25, 0.25, 0.44, 0.5, -0.22, 0.24, kd, 0.8); obx(o, -0.24, 0.24, 0.58, 1.02, -0.3, -0.26, kd, 0.8);
+          for (const sx of [-0.16, 0.16]) oln(o, [sx, 0.5, -0.22], [sx, 0.58, -0.28], kd, 0.6);
+          oln(o, [0, 0.1, 0], [0, 0.44, 0], kd, 1);
+          for (let k = 0; k < 5; k++){ const a = k * 1.2566 + 0.3; oln(o, [0, 0.1, 0], [Math.sin(a) * 0.3, 0.04, Math.cos(a) * 0.3], kd, 0.8); }
+          for (const sx of [-0.27, 0.27]){ oln(o, [sx, 0.5, -0.05], [sx, 0.68, -0.05], kd, 0.6); oln(o, [sx, 0.68, -0.16], [sx, 0.68, 0.12], kd, 0.6); } };
+        const lounge = (cx, cz, th, kd) => { const o = O(cx, cz, th);   // armchair: base, cushion, back, arms, short legs
+          obx(o, -0.4, 0.4, 0.1, 0.42, -0.38, 0.38, kd); obx(o, -0.28, 0.28, 0.42, 0.48, -0.22, 0.36, kd, 0.7); obx(o, -0.4, 0.4, 0.42, 0.88, -0.38, -0.22, kd);
+          for (const sx of [-1, 1]) obx(o, sx * 0.28, sx * 0.4, 0.42, 0.64, -0.22, 0.38, kd);
+          for (const sx of [-0.36, 0.36]) for (const sz of [-0.34, 0.34]) oln(o, [sx, 0, sz], [sx, 0.1, sz], kd, 0.8); };
+        const monitor = (mx, mz, th, kd) => { const o = O(mx, mz, th), w = 0.27, yb = 1.0, yt = 1.33, i = 0.022;   // screen: body, bezel, neck, foot
+          obx(o, -w, w, yb, yt, -0.015, 0.015, kd, 0.9);
+          const fz = 0.018; oln(o, [-w + i, yb + i, fz], [w - i, yb + i, fz], kd, 0.5); oln(o, [-w + i, yt - i, fz], [w - i, yt - i, fz], kd, 0.5); oln(o, [-w + i, yb + i, fz], [-w + i, yt - i, fz], kd, 0.5); oln(o, [w - i, yb + i, fz], [w - i, yt - i, fz], kd, 0.5);
+          oln(o, [0, 0.765, -0.07], [0, yb + 0.08, -0.03], kd, 0.8); obx(o, -0.11, 0.11, 0.75, 0.765, -0.15, 0.03, kd, 0.6); };
+        const box = (x0, x1, ya, yb, z0, z1, kd, w) => obx(I, x0, x1, ya, yb, z0, z1, kd, w);
+        // C-suite: long table facing the window, eight chairs, a scale model of the Astraeus building on the table
+        const cZ = -5.2; box(-2.5, 2.5, 0.71, 0.76, cZ - 0.7, cZ + 0.7, 16); for (const x of [-1.8, 1.8]) box(x - 0.05, x + 0.05, 0, 0.71, cZ - 0.4, cZ + 0.4, 16);
+        for (const x of [-1.9, -0.63, 0.63, 1.9]){ chair(x, cZ + 1.05, Math.PI, 16); chair(x, cZ - 1.05, 0, 16); }
+        // (17 Nov) centrepiece (Krispin, option 3): a conference speakerphone in the centre, a water carafe on each half, a glass at
+        // every place
+        { const tY = 0.76, ring = (cx, cz, r, y, kd, w, n = 18) => { for (let k = 0; k < n; k++){ const a0 = 6.283 * k / n, a1 = 6.283 * (k + 1) / n; ln([cx + Math.cos(a0) * r, y, cz + Math.sin(a0) * r], [cx + Math.cos(a1) * r, y, cz + Math.sin(a1) * r], kd, w); } };
+          // speakerphone: a low three-lobed shape (rounded triangle) with a raised centre and a display strip
+          { const tri = (y, r) => { const P2 = []; for (let k = 0; k <= 48; k++){ const a = 6.283 * k / 48, rr = r * (1 + 0.16 * Math.cos(3 * a)); P2.push([Math.cos(a) * rr, y, cZ + Math.sin(a) * rr]); } for (let k = 0; k < 48; k++) ln(P2[k], P2[k + 1], 16, 0.7); };
+            tri(tY + 0.005, 0.17); tri(tY + 0.035, 0.155); for (let k = 0; k < 3; k++){ const a = 6.283 * k / 3, rr = 0.17 * 1.16; ln([Math.cos(a) * rr, tY + 0.005, cZ + Math.sin(a) * rr], [Math.cos(a) * rr * 0.91, tY + 0.035, cZ + Math.sin(a) * rr * 0.91], 16, 0.6); }
+            ring(0, cZ, 0.05, tY + 0.045, 16, 0.6, 14); ln([-0.035, tY + 0.046, cZ + 0.085], [0.035, tY + 0.046, cZ + 0.085], 16, 0.6); }
+          // carafes: rings along a profile (base, body, shoulder, neck, lip) joined by profile lines
+          const PR = [[0.055, 0], [0.072, 0.02], [0.075, 0.13], [0.06, 0.2], [0.032, 0.245], [0.03, 0.285], [0.034, 0.29]];
+          for (const x of [-1.25, 1.25]){ for (const [r, h] of PR) ring(x, cZ, r, tY + h, 16, 0.55, 16);
+            for (let k = 0; k < 6; k++){ const a = 6.283 * k / 6; for (let j = 0; j + 1 < PR.length; j++) ln([x + Math.cos(a) * PR[j][0], tY + PR[j][1], cZ + Math.sin(a) * PR[j][0]], [x + Math.cos(a) * PR[j + 1][0], tY + PR[j + 1][1], cZ + Math.sin(a) * PR[j + 1][0]], 16, 0.45); } }
+          // glasses: one at each place, near the table edge
+          for (const x of [-1.9, -0.63, 0.63, 1.9]) for (const sz of [-1, 1]){ const gx = x + 0.25, gz = cZ + sz * 0.5; ring(gx, gz, 0.032, tY, 16, 0.5, 12); ring(gx, gz, 0.038, tY + 0.11, 16, 0.5, 12); for (let k = 0; k < 4; k++){ const a = 6.283 * k / 4 + 0.4; ln([gx + Math.cos(a) * 0.032, tY, gz + Math.sin(a) * 0.032], [gx + Math.cos(a) * 0.038, tY + 0.11, gz + Math.sin(a) * 0.038], 16, 0.4); } } }
+        // operations: one long desk with four linked workstations (two screens each), the line joining them above the screens
+        const oX = C.lOpsX ?? 5.2, oS = oX + 0.15; box(oX - 0.4, oX + 0.4, 0.71, 0.75, -6.4, -1.0, 17); for (const z of [-6.35, -3.7, -1.05]) box(oX - 0.38, oX + 0.38, 0, 0.71, z - 0.03, z + 0.03, 17, 0.8);
+        ln([oX + 0.38, 0.3, -6.35], [oX + 0.38, 0.3, -1.05], 17, 0.7);
+        const st = [-5.65, -4.35, -3.05, -1.75]; for (const z of st){ for (const dz of [-0.29, 0.29]) monitor(oS, z + dz, -Math.PI / 2, 17); chair(oX - 0.85, z, Math.PI / 2, 17); }
+        ln([oS, 1.47, st[0]], [oS, 1.47, st[3]], 19, 1.6); for (const z of st){ ln([oS, 1.33, z], [oS, 1.47, z], 19, 1.6); ln([oS, 1.47, z - 0.05], [oS, 1.47, z + 0.05], 19, 6); }
+        // advisors: two armchairs facing each other across a low table with a tablet
+        const aX = (C.lAdvX ?? 5.0), aZ = -3.8; box(aX - 0.45, aX + 0.45, 0.38, 0.42, aZ - 0.3, aZ + 0.3, 18); for (const x of [aX - 0.4, aX + 0.4]) for (const z of [aZ - 0.25, aZ + 0.25]) ln([x, 0, z], [x, 0.38, z], 18, 0.8);
+        { const t = (x0, x1, z0, z1) => { const y = 0.425; ln([x0, y, z0], [x1, y, z0], 18, 0.6); ln([x0, y, z1], [x1, y, z1], 18, 0.6); ln([x0, y, z0], [x0, y, z1], 18, 0.6); ln([x1, y, z0], [x1, y, z1], 18, 0.6); };
+          t(aX - 0.12, aX + 0.12, aZ - 0.1, aZ + 0.08); t(aX - 0.108, aX + 0.108, aZ - 0.088, aZ + 0.068); }
+        lounge(aX - 1.2, aZ, Math.PI / 2, 18); lounge(aX + 1.2, aZ, -Math.PI / 2, 18);
+        // (17 Nov) realism (Krispin: 2, 3, 4, 6): window frames, columns, floor zones, plants and a credenza
+        { const H2 = G.H / M, hx = (FB ? G.D : G.W) / 2 / M, hz = (FB ? G.W : G.D) / 2 / M, mul = Math.max(0.15, C.kMullion ?? 0.3) / M, wA = C.lArchN ?? 0.8, wA0 = wA;
+          // window frames: mullions floor to ceiling, head and sill, on the far wall and both side walls, just inside the glass
+          const fz = -hz + 0.04, nb = Math.max(2, Math.round(2 * hx / mul)); for (let k = 0; k <= nb; k++){ const x = -hx + (2 * hx * k) / nb; ln([x, 0, fz], [x, H2, fz], 31, wA); }
+          for (const y of [0.02, H2 - 0.02]) ln([-hx, y, fz], [hx, y, fz], 31, wA);
+          for (const sx of [-1, 1]){ const fx = sx * (hx - 0.04), ns = Math.max(2, Math.round(2 * hz / mul)); for (let k = 0; k <= ns; k++){ const z = -hz + (2 * hz * k) / ns; ln([fx, 0, z], [fx, H2, z], 31, wA); }
+            for (const y of [0.02, H2 - 0.02]) ln([fx, y, -hz], [fx, y, hz], 31, wA); }
+          // columns along the window line, on the mullion grid, clear of the C-suite table
+          for (const x of [-7.2, -3.6, 3.6, 7.2]) box(x - 0.25, x + 0.25, 0, H2, fz + 0.35, fz + 0.85, 31, wA);
+          // credenza under the window behind the C-suite, between the two inner columns
+          box(-2.9, 2.9, 0, 0.62, fz + 0.1, fz + 0.55, 31, wA); for (let x = -1.45; x <= 1.46; x += 1.45) ln([x, 0.06, fz + 0.55], [x, 0.58, fz + 0.55], 31, wA * 0.6);
+          // floor zones: a rug with an inner border under each group (zone kinds, so they dim with their zone)
+          const rug = (x0, x1, z0, z1, kd) => { for (const i of [0, 0.15]){ const y = 0.01; ln([x0 + i, y, z0 + i], [x1 - i, y, z0 + i], kd, 0.6); ln([x0 + i, y, z1 - i], [x1 - i, y, z1 - i], kd, 0.6); ln([x0 + i, y, z0 + i], [x0 + i, y, z1 - i], kd, 0.6); ln([x1 - i, y, z0 + i], [x1 - i, y, z1 - i], kd, 0.6); } };
+          rug(-3.3, 3.3, cZ - 1.85, cZ + 1.85, 16); rug(oX - 1.45, oX + 0.85, -6.9, -0.5, 17); rug(aX - 1.85, aX + 1.85, aZ - 1.25, aZ + 1.25, 18);
+          // plants: a round planter, stems, leaf clusters
+          const plant = (px2, pz, sc = 1, dn = 1) => { const wA = wA0 * dn, r = 0.24 * sc, n = 18, at = (a, y) => [px2 + Math.cos(a) * r, y, pz + Math.sin(a) * r];
+            const ph = 0.5 * sc; for (const y of [0, ph]) for (let k = 0; k < n; k++) ln(at(6.283 * k / n, y), at(6.283 * (k + 1) / n, y), 31, wA);
+            for (let k = 0; k < 6; k++) ln(at(6.283 * k / 6, 0), at(6.283 * k / 6, ph), 31, wA * 0.6);
+            // (17 Nov) stems, each with outlined leaves (a lens with a midrib) along its upper part
+            const leaf = (c, d, n, L, w) => { const N2 = 6, pt2 = (t, sd) => { const hw = sd * w * Math.sin(Math.PI * t); return [c[0] + d[0] * L * t + n[0] * hw, c[1] + d[1] * L * t + n[1] * hw, c[2] + d[2] * L * t + n[2] * hw]; };
+              for (const sd of [-1, 1]) for (let k = 0; k < N2; k++) ln(pt2(k / N2, sd), pt2((k + 1) / N2, sd), 31, wA * 0.55); ln(pt2(0, 0), pt2(0.9, 0), 31, wA * 0.35); };
+            const nS = Math.round(8 * sc); for (let k = 0; k < nS; k++){ const a = (k / nS) * 6.283 + rnd() * 0.6, rr = (0.12 + rnd() * 0.3) * sc, top = (1.0 + rnd() * 0.5) * sc, b0 = [px2 + (rnd() - 0.5) * 0.08, ph, pz + (rnd() - 0.5) * 0.08], e2 = [px2 + Math.cos(a) * rr, top, pz + Math.sin(a) * rr];
+              ln(b0, e2, 31, wA * 0.7);
+              const nL = Math.round(5 + 3 * sc); for (let j = 0; j < nL; j++){ const t = 0.35 + 0.65 * (j / Math.max(1, nL - 1)), c = [b0[0] + (e2[0] - b0[0]) * t, b0[1] + (e2[1] - b0[1]) * t, b0[2] + (e2[2] - b0[2]) * t];
+                const aa = a + (j % 2 ? 1 : -1) * (0.9 + rnd() * 0.6), up = 0.2 + rnd() * 0.5, dl = Math.hypot(1, up), d = [Math.cos(aa) / dl, up / dl, Math.sin(aa) / dl], n = [-Math.sin(aa), 0, Math.cos(aa)];
+                leaf(c, d, n, (0.16 + rnd() * 0.08) * Math.min(1.4, sc), (0.035 + rnd() * 0.015) * Math.min(1.4, sc)); } } };
+          for (const [x, z] of [[-9.8, -7.0], [9.8, -7.0], [-9.8, -0.8], [9.8, -0.8]]) plant(x, z);
+          // (17 Nov) foreground: a tall plant just inside the front glass, beside the camera's path, so the camera passes it on the
+          // way in (behind the camera once it rests)
+          plant(C.lFgX ?? -1.7, C.lFgZ ?? 7.2, C.lFgS ?? 1.3, C.lFgN ?? 4);   // denser: it is seen from close up
+          // (17 Nov) two more front-row plants (Krispin): right of the path, and further out on the left; slightly smaller, varied
+          plant(C.lFg2X ?? 1.6, C.lFg2Z ?? 7.3, (C.lFgS ?? 1.3) * 0.85, C.lFgN ?? 4); plant(C.lFg3X ?? -4.3, C.lFg3Z ?? 7.0, (C.lFgS ?? 1.3) * 0.75, (C.lFgN ?? 4) * 0.8);
+          // (17 Nov) screen on the inner left column, turned slightly towards the C-suite table (C-suite zone)
+          // (23 Nov) back on the 17 Nov side (C-suite in the centre): right of the inner left column, turned to the table. With the
+          // C-suite on the left (lCsX below -3.6) it takes the column's left face, turned the other way
+          csHold = true; { const sL = cX < -3.6 ? -1 : 1, o = O(-3.6 + sL * 0.12, fz + 0.85 + 0.06, sL * 0.26), w = 0.7, yb = 1.15, yt = 1.95, i = 0.03, z2 = 0.035;
+            obx(o, -w, w, yb, yt, -0.03, 0.03, 16, 0.9);
+            oln(o, [-w + i, yb + i, z2], [w - i, yb + i, z2], 16, 0.5); oln(o, [-w + i, yt - i, z2], [w - i, yt - i, z2], 16, 0.5); oln(o, [-w + i, yb + i, z2], [-w + i, yt - i, z2], 16, 0.5); oln(o, [w - i, yb + i, z2], [w - i, yt - i, z2], 16, 0.5); } csHold = false; }
+        // trigger anchors (building units): above the model, above the operations line, above the advisors' table
+        lAnch = [[cX, 1.4, cZ], [oX, 1.55, -3.7], [aX + (C.lTrigAX ?? 1.2), 1.3, aZ]].map(q => Lq(q)); /* (17 Nov) advisors' trigger over the right armchair, so its text has room on the left */ lZp = [[cX, cZ], [oX, -3.7], [aX, aZ]].map(q => [q[0] * M, q[1] * M]); { const xs = [cX, oX, aX].map(Math.abs); lMid = xs.indexOf(Math.min(...xs)); }   /* (23 Nov) the centre zone, from the order set */ lAp = [[cX, cZ, 1.4], [oX, -3.7, 1.55], [aX + (C.lTrigAX ?? 1.2), aZ, 1.3]].map(q => [q[0] * M, q[1] * M, q[2] * M]); }
+      G.CAP.forEach((pl, mi) => { const y0 = pl * G.H, kd = 10 + mi, B = (x, z, w, d, h, h0) => box(y0, x - w / 2, x + w / 2, z - d / 2, z + d / 2, h0 || 0, h, kd);
         const desk = (x, z) => B(x, z, 0.3, 0.15, 0.13), chair = (x, z) => { B(x, z, 0.09, 0.09, 0.08); B(x, z + 0.04, 0.09, 0.015, 0.17, 0.08); };
         const room = (x0, x1, z0, z1, h) => box(y0, x0, x1, z0, z1, 0, h, kd);
         if (mi === 0){   // client & account management: open-plan desk rows, a wall of record cabinets
@@ -1847,25 +2534,123 @@ const kObj = (() => {
         else if (mi === 4){   // digital workers & workflows: bench rows of workstations, server racks
           for (const z of [0.95, 0.6]) for (const x0 of [-1.1, 1.1]){ B(x0, z, 1.0, 0.15, 0.13); for (let k = -0.36; k <= 0.37; k += 0.24) B(x0 + k, z - 0.04, 0.1, 0.02, 0.21, 0.13); }
           for (let z = -1.1; z <= 1.11; z += 0.3) B(-1.68, z, 0.14, 0.22, 0.42); }
-        else {   // product marketplace: reception counter, sofas, display plinths
+        else if (!(L2 && (C.kPodOn ?? 1))){   // product marketplace: reception counter, sofas, display plinths
           B(0, 0.85, 0.8, 0.15, 0.18); B(-1.3, 0.75, 0.32, 0.12, 0.07); B(-1.3, 0.82, 0.32, 0.03, 0.14); B(-1.3, -0.35, 0.32, 0.12, 0.07); B(-1.3, -0.42, 0.32, 0.03, 0.14);
           for (const x of [1.0, 1.3, 1.6]) for (const z of [0.7, 0.2]){ B(x, z, 0.12, 0.12, 0.2); B(x, z, 0.06, 0.06, 0.26, 0.2); } }
       });
+      // (17 Nov) L: furniture on the ordinary floors, so the floors passing on the way up to the room are lived in (three simple
+      // layouts in turn: desk rows, meeting rooms with desks, benches); kind 30, shown only while L runs
+      if (lRoomB){ const wG = fw * (C.kFurnDens ?? 0.35) * (C.lGenN ?? 0.7), core = (x, z) => Math.abs(x) < 0.62 && Math.abs(z) < 0.46;
+        const bx = (y0, x, z, w, d, h, h0) => { const a0 = x - w / 2, a1 = x + w / 2, b0 = z - d / 2, b1 = z + d / 2, c0 = y0 + (h0 || 0), c1 = y0 + h;
+          for (const yy of [c0, c1]) for (const zz of [b0, b1]) fs([a0, yy, zz], [a1, yy, zz], wG, 30);
+          for (const xx of [a0, a1]) for (const zz of [b0, b1]) fs([xx, c0, zz], [xx, c1, zz], wG, 30);
+          for (const xx of [a0, a1]) for (const yy of [c0, c1]) fs([xx, yy, b0], [xx, yy, b1], wG, 30); };
+        const dk = (y0, x, z) => { if (core(x, z)) return; bx(y0, x, z, 0.3, 0.15, 0.13); bx(y0, x, z + 0.13, 0.09, 0.09, 0.08); bx(y0, x, z + 0.17, 0.09, 0.015, 0.17, 0.08); };
+        for (let pl = 1; pl <= G.N - 2; pl++){ if (G.CAP.includes(pl)) continue; const y0 = pl * G.H, t = pl % 3;
+          if (t === 0){ for (let x = -1.45; x <= 1.46; x += 0.4) for (const z of [0.85, 0.45, -0.75]) dk(y0, x, z); }
+          else if (t === 1){ for (const xc of [-1.15, 1.15]){ bx(y0, xc, 0.55, 0.7, 0.28, 0.13); for (const dx of [-0.22, 0, 0.22]){ bx(y0, xc + dx, 0.83, 0.09, 0.09, 0.08); bx(y0, xc + dx, 0.27, 0.09, 0.09, 0.08); } }
+            for (let x = -1.45; x <= 1.46; x += 0.4) dk(y0, x, -0.8); }
+          else { for (const z of [0.7, -0.75]) for (const x0 of [-1.1, 1.1]){ bx(y0, x0, z, 0.9, 0.15, 0.13); for (let k = -0.3; k <= 0.31; k += 0.3) bx(y0, x0 + k, z + 0.13, 0.09, 0.09, 0.08); } } } }
+      // (19 Nov) Foundation, option A (Krispin, 17 to 19 Nov): a two-floor podium the tower stands on, set back, read as part of the
+      // building. Face (a) (plate front, +z) carries the entrance: recessed double-height portal with glazed doors and a canopy, steps,
+      // a plain sign band; a forecourt with paving joints, planters and bollards; a service door on the side. Plate coordinates
+      if (L2 && (C.kPodOn ?? 1)){ const { pH, ax, zb, zf } = kPod(G), pw0 = fw * (C.kPodN ?? 1); let pw2 = pw0;
+        const zF = zf + (C.kPodFc ?? 1.6), WBp = WB; WB = WB0 * (C.kPodSharp ?? 1);
+        const L = (a, c, w, kd = 20) => fs(a, c, pw2 * w, kd), sp = (q, kd = 22) => { const r = fp(q); P.push(r[0] * S, r[1] * S, r[2] * S); K.push(kd); };
+        const rx = (x0, x1, y0, y1, z0, z1, w) => { for (const yy of [y0, y1]) for (const zz of [z0, z1]) L([x0, yy, zz], [x1, yy, zz], w);
+          for (const xx of [x0, x1]) for (const zz of [z0, z1]) L([xx, y0, zz], [xx, y1, zz], w); for (const xx of [x0, x1]) for (const yy of [y0, y1]) L([xx, yy, z0], [xx, yy, z1], w); };
+        const scat = (n, f) => { for (let i = 0; i < n; i++) sp(f()); };
+        const gx = 0.68, gH = 0.95, gR = 0.26, yT = 0.09;   /* portal half width, height, recess depth; ground-floor threshold */
+        // 1 podium: outline, parapet, horizontal joints on all four faces (none across the portal), a faint solid scatter, no glass
+        for (const yy of [0, pH]){ for (const zz of [zb, zf]) L([-ax, yy, zz], [ax, yy, zz], 0.5); for (const xx of [-ax, ax]) L([xx, yy, zb], [xx, yy, zf], 0.5); }   /* (19 Nov) same weights as the tower: slab edges 0.5, corners 1.1 */
+        for (const xx of [-ax, ax]) for (const zz of [zb, zf]) L([xx, 0, zz], [xx, pH, zz], 1.1); L([-ax, pH + 0.05, zf], [ax, pH + 0.05, zf], 0.5); L([-ax, pH + 0.05, zb], [ax, pH + 0.05, zb], 0.5);
+        for (const x of [-ax, ax]){ L([x, pH + 0.05, zb], [x, pH + 0.05, zf], 0.5); for (const z of [zb, zf]) L([x, pH, z], [x, pH + 0.05, z], 0.5); }
+        const jt = G.H / 3; for (let y = G.H; y < pH - 0.01; y += G.H){ const port = y < gH + 0.2;
+          if (port){ L([-ax, y, zf], [-gx - 0.08, y, zf], 0.5); L([gx + 0.08, y, zf], [ax, y, zf], 0.5); } else L([-ax, y, zf], [ax, y, zf], 0.5);
+          L([-ax, y, zb], [ax, y, zb], 0.5); for (const x of [-ax, ax]) L([x, y, zb], [x, y, zf], 0.5); }
+        const sN = (C.kPodS ?? 90) * countK;
+        scat(Math.round(sN * 2 * ax * pH), () => { const x = -ax + rnd() * 2 * ax, y = rnd() * pH; return (Math.abs(x) < gx + 0.08 && y < gH + 0.2) ? [x, gH + 0.2 + rnd() * (pH - gH - 0.2), zf] : [x, y, zf]; });
+        scat(Math.round(sN * 2 * ax * pH), () => [-ax + rnd() * 2 * ax, rnd() * pH, zb]);
+        for (const x of [-ax, ax]) scat(Math.round(sN * (zf - zb) * pH), () => [x, rnd() * pH, zb + rnd() * (zf - zb)]);
+        pw2 = pw0 * (C.kPodDN ?? 1);   /* the entrance and ground details: denser, so they read at this size */
+        // 2 entrance portal: opening, recess returns, back wall, glazed double doors, canopy
+        L([-gx, 0, zf], [-gx, gH, zf], 0.5); L([gx, 0, zf], [gx, gH, zf], 0.5); L([-gx, gH, zf], [gx, gH, zf], 0.5);
+        for (const x of [-gx, gx]){ L([x, 0, zf], [x, 0, zf - gR], 0.6); L([x, gH, zf], [x, gH, zf - gR], 0.6); L([x, 0, zf - gR], [x, gH, zf - gR], 0.6); }
+        { const zg = zf - gR; L([-gx, gH, zg], [gx, gH, zg], 0.6); L([-gx, yT, zg], [gx, yT, zg], 0.6); L([-gx, yT + 0.52, zg], [gx, yT + 0.52, zg], 0.4);
+          for (let k = -3; k <= 3; k++){ const x = k * gx / 3.5; if (Math.abs(x) < 0.2 && k !== 0) continue; L([x, yT, zg], [x, gH, zg], k === 0 ? 0.5 : 0.35); }
+          for (const sx of [-1, 1]){ L([sx * 0.2, yT, zg], [sx * 0.2, yT + 0.52, zg], 0.5); L([sx * 0.04, yT + 0.2, zg + 0.01], [sx * 0.04, yT + 0.34, zg + 0.01], 0.4); }
+          scat(Math.round(sN * 1.6 * 2 * gx * (gH - yT)), () => [-gx + rnd() * 2 * gx, yT + rnd() * (gH - yT), zg]); }
+        rx(-gx - 0.12, gx + 0.12, 0.66, 0.69, zf - gR, zf + 0.42, 0.5);   /* canopy */
+        // 3 steps: three wide steps from the forecourt up to the threshold
+        { const n = 3, tr = 0.11, hw = gx + 0.1; for (let i = 0; i <= n; i++){ const y = yT * (n - i) / n, z = zf + i * tr; L([-hw, y, z], [hw, y, z], 0.5); if (i < n){ L([-hw, y, z], [-hw, y - yT / n, z], 0.3); L([hw, y, z], [hw, y - yT / n, z], 0.3); L([-hw, y - yT / n, z], [hw, y - yT / n, z], 0.35); L([-hw, y - yT / n, z], [-hw, y - yT / n, z + tr], 0.3); L([hw, y - yT / n, z], [hw, y - yT / n, z + tr], 0.3); } }
+          L([-gx, yT, zf - gR], [-gx, yT, zf], 0.3); L([gx, yT, zf - gR], [gx, yT, zf], 0.3); }
+        // 4 forecourt: paving joints, a row of low planters with a little planting, bollards along the edge
+        { const g0 = 0.002, gp = 0.3, path = x => Math.abs(x) < gx + 0.12;
+          for (let z = zf + gp; z < zF - 0.01; z += gp) L([-ax, g0, z], [ax, g0, z], 0.15);
+          for (let x = -ax; x <= ax + 1e-6; x += gp) L([x, g0, zf + (path(x) ? 0.33 : 0)], [x, g0, zF], 0.15);
+          L([-ax, g0, zF], [ax, g0, zF], 0.4); for (const x of [-ax, ax]) L([x, g0, zf], [x, g0, zF], 0.4);
+          const pz = zF - 0.38, pl = [-2.15, -1.45, 1.45, 2.15].map(f => f * ax / 2.7);
+          for (const x of pl){ rx(x - 0.28, x + 0.28, 0, 0.16, pz - 0.13, pz + 0.13, 0.55); scat(Math.round(sN * 0.35), () => [x + (rnd() - 0.5) * 0.48, 0.12 + Math.abs(gauss()) * 0.05, pz + (rnd() - 0.5) * 0.18]); }
+          for (let x = -ax + 0.15; x <= ax - 0.14; x += 0.36){ if (Math.abs(x) < 0.35) continue; L([x, 0, zF - 0.06], [x, 0.16, zF - 0.06], 0.6); L([x - 0.02, 0.16, zF - 0.06], [x + 0.02, 0.16, zF - 0.06], 0.3); } }
+        // 5 sign band above the entrance, plain, no text
+        rx(-gx - 0.05, gx + 0.05, gH + 0.07, gH + 0.2, zf, zf + 0.025, 0.55);
+        // 6 service door on the side face (plate -x): frame, a door leaf, a small hood
+        { const x = -ax, zc = zb + 0.55, dw = 0.14, dh = 0.4; L([x, 0, zc - dw], [x, dh, zc - dw], 0.6); L([x, 0, zc + dw], [x, dh, zc + dw], 0.6); L([x, dh, zc - dw], [x, dh, zc + dw], 0.6);
+          L([x - 0.006, 0.2, zc + dw - 0.04], [x - 0.006, 0.24, zc + dw - 0.04], 0.4); rx(x - 0.12, x, dh + 0.04, dh + 0.06, zc - dw - 0.04, zc + dw + 0.04, 0.4); }
+        WB = WBp;
+        { const c = [[-ax, zb - 0.2], [ax, zF + 0.15]].map(([x, z]) => fp([x, 0, z])); podFP.push([Math.min(c[0][0], c[1][0]), Math.max(c[0][0], c[1][0]), Math.min(c[0][2], c[1][2]), Math.max(c[0][2], c[1][2])]); } }
+      if (lRoomB) lRoom();
       WB = WB0;
-      for (let i = 1; i <= KF_N; i++) for (let j = 0; j < hz; j++){ const x = x0 + rnd() * KF_W, z = z0 + rnd() * KF_D; if (Math.abs(x) < cx && Math.abs(z) < cz) continue; P.push(x * S, (i * KF_H + gauss() * 0.01) * S, z * S); K.push(1); }
+      for (let i = 1; i <= G.N; i++) for (let j = 0; j < hz; j++){ const x = x0 + rnd() * G.W, z = z0 + rnd() * G.D; if (Math.abs(x) < cx && Math.abs(z) < cz && !(lRoomB && i === G.N - 1)) continue; P.push(x * S, (i * G.H + gauss() * 0.01) * S, z * S); K.push(1); }
     }
+    // (11 Nov) the city around the skyscraper (look C): same curtain wall as the main building with fewer particles; lines kind 24,
+    // surfaces kind 26 (dimmer, fading with distance, never cleared). Each building stands on flat ground
+    const fw0 = () => C.kFloorDens ?? 0.5, FP = podFP.slice();   // footprints [x0, x1, z0, z1] (no ground particles inside)
+    if ((C.kLook ?? 0) === 2 && (C.kCityOn ?? 1)){ const yaw = (C.kYaw ?? 30) * Math.PI / 180, cl = (C.kCityLineN ?? 0.35) * fw0(), cg = (C.kCityGlassN ?? 70) * countK, fh = 0.62, mulC = 0.6;
+      const line = (a, c, w) => strand(a, c, cl * w, -1, 24), dot = (x, y, z) => { P.push(x * S, y * S, z * S); K.push(26); };
+      const boxF = (cx, cz, w, d, y0, y1, step0, glassK, bandK) => { const hw = w / 2, hd = d / 2;   // one box of floors: four faces, corners, slab edges, mullions, glass, bands
+        for (const [ax, sg] of [[2, 1], [2, -1], [0, 1], [0, -1]]){ const h = ax === 2 ? hw : hd, f = sg * (ax === 2 ? hd : hw), P3 = (u, y) => ax === 2 ? [cx + u, y, cz + f] : [cx + f, y, cz + u];
+          const nb = Math.max(2, Math.round((2 * h) / mulC)); for (let k = 1; k < nb; k++){ const u = -h + (2 * h * k) / nb; line(P3(u, y0), P3(u, y1), 0.25); }
+          for (let y = y0; y <= y1 + 1e-6; y += step0){ line(P3(-h, y), P3(h, y), 0.6); const nB = Math.round(cg * bandK * 2 * h * 0.1); for (let i = 0; i < nB; i++){ const q = P3(-h + rnd() * 2 * h, y + rnd() * 0.1); dot(q[0], q[1], q[2]); } }
+          const nG = Math.round(cg * glassK * 2 * h * (y1 - y0)); for (let i = 0; i < nG; i++){ const q = P3(-h + rnd() * 2 * h, y0 + rnd() * (y1 - y0)); dot(q[0], q[1], q[2]); } }
+        for (const x of [cx - hw, cx + hw]) for (const z of [cz - hd, cz + hd]) line([x, y0, z], [x, y1, z], 1); };
+      for (const [r, b, w, d, h, ty] of K_CITY){ const [cx, cz] = kCityXZ(r, b, yaw); FP.push([cx - w / 2 - 0.2, cx + w / 2 + 0.2, cz - d / 2 - 0.2, cz + d / 2 + 0.2]);
+        if (ty === 'cyl'){ const rr = w / 2, segN = Math.max(12, Math.round((6.283 * rr) / mulC)), at = a => [cx + Math.cos(a) * rr, cz + Math.sin(a) * rr];
+          for (let k = 0; k < segN; k++){ const [x, z] = at((6.283 * k) / segN); line([x, 0, z], [x, h, z], 0.3); }
+          for (let y = 0; y <= h + 1e-6; y += fh) for (let k = 0; k < segN; k++){ const [x1, z1] = at((6.283 * k) / segN), [x2, z2] = at((6.283 * (k + 1)) / segN); line([x1, y, z1], [x2, y, z2], 0.6); }
+          const nG = Math.round(cg * 6.283 * rr * h); for (let i = 0; i < nG; i++){ const [x, z] = at(rnd() * 6.283); dot(x, rnd() * h, z); } }
+        else if (ty === 'garage'){ boxF(cx, cz, w, d, 0, h, 0.55, 1, 3); }   // (11 Nov) parking decks: a surface on every face like the other buildings, with heavier deck bands
+        else if (ty === 'mall'){ boxF(cx, cz, w, d, 0, h, h / 2, 1.6, 2); }
+        else if (ty === 'shop'){ boxF(cx, cz, w, d, 0, h, h, 1.2, 2); }
+        else { const hT = ty === 'step' ? h - 3 * fh : h; boxF(cx, cz, w, d, 0, hT, fh, 1, 1);
+          if (ty === 'step') boxF(cx, cz, w * 0.7, d * 0.7, hT, h, fh, 1, 1);
+          if (ty === 'slant'){ const hw = w / 2, hd = d / 2, rise = 1.6;   // angled roof: rises from the front edge to the back edge
+            line([cx - hw, h, cz + hd], [cx + hw, h, cz + hd], 1); line([cx - hw, h + rise, cz - hd], [cx + hw, h + rise, cz - hd], 1);
+            for (const x of [cx - hw, cx + hw]){ line([x, h, cz + hd], [x, h + rise, cz - hd], 1); line([x, h, cz - hd], [x, h + rise, cz - hd], 1); }
+            const nR = Math.round(cg * w * Math.hypot(d, rise)); for (let i = 0; i < nR; i++){ const t = rnd(); dot(cx - hw + rnd() * w, h + t * rise, cz + hd - t * d); } } } } }
     // landscape: rolling lines across the view and a fading grid towards the horizon; flat around the tower
-    const ln = (C.kLandN ?? 1) * countK, hgt = kLandH;
-    const land = (x, z) => { P.push(x * S, hgt(x, z) * S, z * S); K.push(1); };
-    for (let z = 13; z >= -60; z -= 1.1){ const n = Math.round(110 * 14 * ln * (1 - 0.5 * Math.min(1, -Math.min(0, z) / 60))); for (let i = 0; i < n; i++) land(-55 + rnd() * 110 + gauss() * 0.02, z + gauss() * 0.03); }
-    for (let x = -54; x <= 54; x += 2.2){ const n = Math.round(66 * 6 * ln); for (let i = 0; i < n; i++) land(x + gauss() * 0.03, 13 - rnd() * 73); }
+    const ln = (C.kLandN ?? 1) * countK, L2c = (C.kLook ?? 0) === 2 && (C.kCityOn ?? 1);
+    const hgt = L2c ? kCityH : kLandH;   // (11 Nov) city: flat ground under the city only; the hills rise right behind it, higher, so they show behind the buildings
+    const land = (x, z) => { if (FP.length && FP.some(f => x > f[0] && x < f[1] && z > f[2] && z < f[3])) return; P.push(x * S, hgt(x, z) * S, z * S); K.push(1); };
+    /* (3 Dec, Krispin) the landscape always overflows the screen, however large: the floor runs wider (kLandHX, half width; was 55)
+       and nearer (kLandZN, near edge; was 13), at the same density per area. The city buildings are unchanged */
+    const lHX = C.kLandHX ?? 55, lZN = C.kLandZN ?? 13;
+    for (let z = lZN; z >= -60; z -= 1.1){ const n = Math.round(lHX * 2 * 14 * ln * (1 - 0.5 * Math.min(1, -Math.min(0, z) / 60))); for (let i = 0; i < n; i++) land(-lHX + rnd() * lHX * 2 + gauss() * 0.02, z + gauss() * 0.03); }
+    for (let x = -lHX + 1; x <= lHX - 1; x += 2.2){ const n = Math.round(66 * 6 * ln * (lZN + 60) / 73); for (let i = 0; i < n; i++) land(x + gauss() * 0.03, lZN - rnd() * (lZN + 60)); }
     // fill: per marker face, places spread over the visible part of the face; each starts on the nearest edge of the face
     const T = [], Mi = [], Fr = [], fd = (C.kFillN ?? 6000) * countK;
     for (let i = 0; i < K.length; i++){ T.push(0, 0, 0, 0); Mi.push(0, 0, 0); Fr.push(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1, K[i] === 0 ? 0.08 + rnd() * 0.6 : 0.2 + rnd() * 0.75); }
     // face specs: plane axis ax at f (sg: outward side), in-plane axes ua and va with their ranges; bi: own block (tower) or -1
     // fill rects: each marker fills one or more rects (plane axis ax at f, sg the outward side, in-plane axes ua and va with their
     // ranges, own block bi, br brightness, dn density). Floors look: the plate, plus its four walls as a lighter haze
-    const specs = LB ? KF_CAP.map(pl => { const y0 = pl * KF_H, y1 = y0 + KF_H, hw = KF_W / 2, hd = KF_D / 2, wb = C.kFloorWallB ?? 0.4, wd = C.kFloorWallN ?? 0.5;
+    const podT = (C.kLook ?? 0) === 2 && (C.kPodOn ?? 1);
+    const fpW = q => FB ? [q[2], q[1], -q[0]] : q;   /* plate to world (as fp in the build) */
+    const specs = LB ? G.CAP.map((pl, mi) => { if (podT && mi === 5){   /* (19 Nov) Foundation: the podium replaces product marketplace (17 Nov call) */
+        const d = kPod(G), wb = C.kFloorWallB ?? 0.4, wd = (C.kFloorWallN ?? 0.5) * 0.5, hx = FB ? d.zf : d.ax, hz = FB ? d.ax : d.zf;
+        return [{ ax:1, sg:1, f:0.09, ua:0, va:2, u0:-hx, u1:hx, v0:-hz, v1:hz, bi:-1, hole:false, br:0.6, dn:(C.kFloorPlateN ?? 0.4) * 0.5, pod:d },
+          { ax:2, sg:1, f:hz, ua:0, va:1, u0:-hx, u1:hx, v0:0, v1:d.pH, bi:-1, br:wb, dn:wd }, { ax:2, sg:-1, f:-hz, ua:0, va:1, u0:-hx, u1:hx, v0:0, v1:d.pH, bi:-1, br:wb, dn:wd },
+          { ax:0, sg:1, f:hx, ua:2, va:1, u0:-hz, u1:hz, v0:0, v1:d.pH, bi:-1, br:wb, dn:wd }, { ax:0, sg:-1, f:-hx, ua:2, va:1, u0:-hz, u1:hz, v0:0, v1:d.pH, bi:-1, br:wb, dn:wd }]; }
+      const y0 = pl * G.H, y1 = y0 + G.H, hw = G.W / 2, hd = G.D / 2, wb = C.kFloorWallB ?? 0.4, wd = C.kFloorWallN ?? 0.5;
         return [{ ax:1, sg:1, f:y0, ua:0, va:2, u0:-hw, u1:hw, v0:-hd, v1:hd, bi:-1, hole:true, br:1, dn:C.kFloorPlateN ?? 0.4 },
           { ax:2, sg:1, f:hd, ua:0, va:1, u0:-hw, u1:hw, v0:y0, v1:y1, bi:-1, br:wb, dn:wd }, { ax:2, sg:-1, f:-hd, ua:0, va:1, u0:-hw, u1:hw, v0:y0, v1:y1, bi:-1, br:wb, dn:wd },
           { ax:0, sg:1, f:hw, ua:2, va:1, u0:-hd, u1:hd, v0:y0, v1:y1, bi:-1, br:wb, dn:wd }, { ax:0, sg:-1, f:-hw, ua:2, va:1, u0:-hd, u1:hd, v0:y0, v1:y1, bi:-1, br:wb, dn:wd }]; })
@@ -1877,7 +2662,7 @@ const kObj = (() => {
       for (let i = 0; i < n; i++){
         const u = u0 + rnd() * (u1 - u0), v = v0 + rnd() * (v1 - v0), q = [0, 0, 0]; q[ax] = f + sg * 0.012; q[ua] = u; q[va] = v;
         if (bi >= 0 && inside(q[0], q[1], q[2], bi)) continue;
-        if (hole && Math.abs(q[0]) < KF_CORE[0] && Math.abs(q[2]) < KF_CORE[1]) continue;   // floors: the core stays open
+        if (hole && Math.abs(q[0]) < G.CORE[0] && Math.abs(q[2]) < G.CORE[1]) continue;   // floors: the core stays open
         // arrival order: a rounded square front (edges first, centre last) bent by a slow wave, plus a little scatter
         const nu = (u - uc) / hw, nv = (v - vc) / hh, rr = Math.pow(Math.pow(Math.abs(nu), 4) + Math.pow(Math.abs(nv), 4), 0.25);
         const wob = 0.16 * (Math.sin(nu * 2.9 + ph) + Math.sin(nv * 2.3 + ph * 1.7) + Math.sin((nu - nv) * 2.1 + ph * 0.6)) / 3;
@@ -1895,9 +2680,10 @@ const kObj = (() => {
         T.push((q[0] - CX) * S, q[1] * S, q[2] * S, when); Mi.push(mid[0] * S, mid[1] * S, mid[2] * S); Fr.push(br, 0, 0, 0);
       } }));
     const N = K.length, pos = new Float32Array(P), kind = new Float32Array(K), size = new Float32Array(N), phase = new Float32Array(N), freq = new Float32Array(N), flash = new Float32Array(N);
-    for (let i = 0; i < N; i++){ const tr = rnd(), tier = tr < 0.8 ? 1 : tr < 0.96 ? 1.6 : 2.4; size[i] = tier * (0.8 + rnd() * 0.4) * 0.11; phase[i] = rnd() * 6.283; freq[i] = 0.35 + rnd() * 1.1; flash[i] = rnd() < 0.25 ? 1 : 0; }
+    for (let i = 0; i < N; i++){ const tr = rnd(), tier = (kind[i] > 15.5 && kind[i] < 19.5) || kind[i] > 30.5 ? 1 : tr < 0.8 ? 1 : tr < 0.96 ? 1.6 : 2.4; /* (17 Nov) room furniture: one size */ size[i] = tier * (0.8 + rnd() * 0.4) * 0.11; phase[i] = rnd() * 6.283; freq[i] = 0.35 + rnd() * 1.1; flash[i] = rnd() < 0.25 ? 1 : 0; }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aKind', new THREE.BufferAttribute(kind, 1)); geo.setAttribute('aTo', new THREE.BufferAttribute(new Float32Array(T), 4)); geo.setAttribute('aMid', new THREE.BufferAttribute(new Float32Array(Mi), 3)); geo.setAttribute('aFrom', new THREE.BufferAttribute(new Float32Array(Fr), 4));
+    geo.setAttribute('aMT', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); geo.setAttribute('aMD', new THREE.BufferAttribute(new Float32Array(N * 4), 4));   // (24 Nov) room morph (set when trust and security starts)
     geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1)); geo.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
     geo.setAttribute('aFreq', new THREE.BufferAttribute(freq, 1)); geo.setAttribute('aFlash', new THREE.BufferAttribute(flash, 1));
     if (pts){ pts.geometry.dispose(); scene.remove(pts); }
@@ -1907,17 +2693,43 @@ const kObj = (() => {
     faces = specs.map(rs => { const sp = rs[0], c = [0, 0, 0]; c[sp.ax] = sp.f; c[sp.ua] = (sp.u0 + sp.u1) / 2; c[sp.va] = (sp.v0 + sp.v1) / 2;
       const w = (sp.u1 - sp.u0) * S, h = (sp.v1 - sp.v0) * S;
       // floors: the camera flies in to about head height in the middle of the floor, looking in through the front wall
-      if (sp.ax === 1) return { c:new THREE.Vector3(c[0] * S, (sp.f + KF_H * 0.45) * S, c[2] * S), yaw:(C.kFloorYaw ?? 12) * Math.PI / 180, pit:(C.kFloorPitch ?? 6) * Math.PI / 180, w, h, floor:true, py:sp.f * S, dz:(KF_D / 2) * S };
+      if (sp.ax === 1 && sp.pod){ const d = sp.pod; return { c:new THREE.Vector3(0, (sp.f + G.H * 0.45) * S, 0), yaw:((FB ? 90 : 0) + (C.kFloorYaw ?? 12)) * Math.PI / 180, pit:(C.kFloorPitch ?? 6) * Math.PI / 180, w:FB ? G.D * S : G.W * S, h:d.pH * S, floor:true, py:0, dz:d.zf * S, pod:true };   /* (19 Nov) same pose rules as the floors (yaw, pitch, framing width); the camera stands the floors' distance in front of the podium face, so step 1 to 2 is a rise with a short push in */ }
+      if (sp.ax === 1) return { c:new THREE.Vector3(c[0] * S, (sp.f + G.H * 0.45) * S, c[2] * S), yaw:((FB ? 90 : 0) + (C.kFloorYaw ?? 12)) * Math.PI / 180, pit:(C.kFloorPitch ?? 6) * Math.PI / 180, w:FB ? G.D * S : w, h, floor:true, py:sp.f * S, dz:(FB ? G.W / 2 : G.D / 2) * S };   // (12 Nov) face B: square on to +x
       return { c:new THREE.Vector3((c[0] - CX) * S, c[1] * S, c[2] * S), yaw:Math.atan2(sp.ax === 0 ? sp.sg : 0, sp.ax === 2 ? sp.sg : 0), w, h }; });
     // markers: face centre just off the surface; floors: on the front wall, halfway up the floor
     marks = faces.map((F, i) => { const sp = specs[i][0];
-      if (sp.ax === 1) return new THREE.Vector3(0, (sp.f + KF_H * 0.5) * S, (KF_D / 2 + 0.03) * S);
+      if (sp.ax === 1 && sp.pod){ const d = sp.pod, q = fpW([C.kPodMarkX ?? 0, d.gH + 0.135, d.zf + 0.06]);   /* (19 Nov) kPodMarkX: moved across the face so the trigger lines up on screen with the floor triggers */ return new THREE.Vector3(q[0] * S, q[1] * S, q[2] * S); }
+      if (sp.ax === 1) return FB ? new THREE.Vector3((G.W / 2 + 0.03) * S, (sp.f + G.H * 0.5) * S, 0) : new THREE.Vector3(0, (sp.f + G.H * 0.5) * S, (G.D / 2 + 0.03) * S);
       const m = F.c.clone(), nx = Math.sin(F.yaw), nz = Math.cos(F.yaw); m.x += nx * 0.03 * S; m.z += nz * 0.03 * S; return m; });
     if (!wrap){ wrap = document.createElement('div'); wrap.className = 'ax-k-marks'; wrap.setAttribute('data-ax', 'k-marks'); (el.canvas.parentNode || document.body).appendChild(wrap);
-      wrap.insertAdjacentHTML('afterbegin', '<svg class="ax-k-link" aria-hidden="true"><line x1="0" y1="0" x2="0" y2="0"/></svg>'); link = wrap.querySelector('.ax-k-link line'); }
-    while (btns.length < marks.length){ const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'ax-k-mark'; { const cd = document.querySelector(`[data-ax-k="${K_TOP[btns.length]}"] h3`); bt.setAttribute('aria-label', cd ? cd.textContent : 'Capability ' + (btns.length + 1)); } bt.tabIndex = -1; const mi = btns.length;
+      wrap.insertAdjacentHTML('afterbegin', '<svg class="ax-k-link" aria-hidden="true"><line x1="0" y1="0" x2="0" y2="0"/></svg>'); link = wrap.querySelector('.ax-k-link line');
+      // (12 Nov) the triggers sit over the canvas: moving onto one used to end the canvas pointer (the tilt eased back to centre);
+      // pointer moves over the triggers now feed the same cursor
+      wrap.addEventListener('pointermove', ev => { cur.tx = ev.clientX / innerWidth * 2 - 1; cur.ty = 1 - ev.clientY / innerHeight * 2; cur.ton = 1; }); }
+    while (btns.length < marks.length){ const bt = document.createElement('button'); bt.type = 'button'; bt.className = 'ax-k-mark'; { const cd = document.querySelector(`[data-ax-k="${K_TOP[btns.length]}"] h3`); bt.setAttribute('aria-label', cd ? cd.innerHTML.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim() : 'Capability ' + (btns.length + 1)); } bt.tabIndex = -1; const mi = btns.length;
       bt.addEventListener('click', e => { e.stopPropagation(); active = active === mi ? -1 : mi; if (api.onPick) api.onPick(active < 0 ? 0 : K_TOP[active] + 1); }); wrap.appendChild(bt); btns.push(bt); }
-    btns.forEach((bt, i) => { const cd = document.querySelector(`[data-ax-k="${K_TOP[i]}"] h3`); if (cd) bt.setAttribute('aria-label', cd.textContent); });
+    btns.forEach((bt, i) => { const cd = document.querySelector(`[data-ax-k="${K_TOP[i]}"] h3`); if (cd) bt.setAttribute('aria-label', cd.innerHTML.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()); });
+    // (12 Nov) hover preview (desktop, mouse only; Sara, 11 Nov call): the dot's outline expands, a diagonal then a flat line draws
+    // out, then the capability title, its claim and a "Click to see more" note (the trigger is the click target). Sides alternate left and right down the tower (kHovFirst: side of
+    // the top trigger). Scroll and click behave as before; the camera does not move
+    if (hovFine === null) hovFine = !!(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches);
+    while (hovs.length < btns.length){ const i = hovs.length, h = document.createElement('div'); h.className = 'ax-k-hov'; h.setAttribute('aria-hidden', 'true');
+      h.innerHTML = '<svg class="ax-k-hov-line" aria-hidden="true"><path d=""/></svg><div class="ax-k-hov-txt"><p class="ax-k-hov-t"></p><p class="ax-k-hov-c"></p><p class="ax-k-hov-cue">Click to see more</p></div>';
+      wrap.appendChild(h); hovs.push({ el:h, path:h.querySelector('path'), txt:h.querySelector('.ax-k-hov-txt'), k:0, len:0, geo:'' });
+      btns[i].addEventListener('mouseenter', () => { if (hovFine) hovI = i; }); btns[i].addEventListener('mouseleave', () => { if (hovI === i) hovI = -1; }); }
+    hovs.forEach((hv, i) => { const cd = document.querySelector(`[data-ax-k="${K_TOP[i]}"]`), t = cd && cd.querySelector('h3'), c = cd && cd.querySelector('.ax-k-claim');
+      hv.el.querySelector('.ax-k-hov-t').textContent = t ? t.textContent : ''; hv.el.querySelector('.ax-k-hov-c').textContent = c ? c.textContent : ''; hv.geo = ''; });
+    // (19 Nov) persistent labels on the building (17 Nov call; Krispin 19 Nov: on the building, not the room; a card behind for
+    // legibility; an arrow, no text cue). Each sits beside its trigger, on the façade; a click on it acts as the trigger
+    while (labs.length < btns.length){ const i = labs.length, lb = document.createElement('div'); lb.className = 'ax-k-lab'; lb.setAttribute('aria-hidden', 'true');
+      lb.innerHTML = '<p class="ax-k-lab-t"></p>'; wrap.appendChild(lb); labs.push({ el:lb, t:lb.querySelector('.ax-k-lab-t'), gy:{ x:0, v:0 } });
+      lb.addEventListener('mouseenter', () => { if (hovFine) hovI = i; }); lb.addEventListener('mouseleave', () => { if (hovI === i) hovI = -1; });
+      lb.addEventListener('click', e2 => { e2.stopPropagation(); btns[i].click(); }); }
+    btns.forEach((bt, i) => bt.classList.toggle('is-found', K_TOP[i] === 0)); labs.forEach(lb => lb.el.classList.remove('is-found')); labs.forEach((lb, i) => lb.el.classList.toggle('is-found', K_TOP[i] === 0));   // (3 Dec, Krispin) Foundation trigger and label pulse gold
+    labs.forEach((lb, i) => { const cd = document.querySelector(`[data-ax-k="${K_TOP[i]}"] h3`), wds = (cd ? cd.innerHTML.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim() : '').split(' '), last = wds.pop();   // (3 Dec) the card titles break with <br>: a space in the label
+      lb.t.textContent = wds.length ? wds.join(' ') + ' ' : ''; lb.t.insertAdjacentHTML('afterbegin', '<span class="ax-k-num">' + String(K_TOP[i] + 1).padStart(2, '0') + '</span>');   // (1 Dec, QA 19) numbered: 01 Foundation, 02 Client & Account Management, …; the number bold and gold
+      const nw = document.createElement('span'); nw.className = 'ax-k-lab-nw'; nw.textContent = last;
+      nw.insertAdjacentHTML('beforeend', '<span class="ax-k-lab-arr" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>'); lb.t.appendChild(nw); });
     if (!wired){ wired = true; el.canvas.addEventListener('click', () => { if (!pts || !pts.visible || active < 0) return; active = -1; if (api.onPick) api.onPick(0); }); }   // (10 Nov) a click or tap only: a swipe's touch no longer closes the surface   // a click outside the markers empties the surface
     return N;
   }
@@ -1927,45 +2739,228 @@ const kObj = (() => {
   function update(v, bk, dt, W2, H2){
     if (v <= 0.001){ if (pts) pts.visible = false; if (wrap) wrap.style.visibility = 'hidden'; return false; }
     if (!pts || key !== keyOf()) build();
+    // (17 Nov) L progress (set by the page each frame): 0 at the end of K's steps, 1 with the camera in the room
+    const lp = lRoomB ? Math.min(1, Math.max(0, api.lp || 0)) : 0, lIsOn = lp > 0.0005, lw = (a, b) => Math.min(1, Math.max(0, (lp - a) / Math.max(1e-3, b - a)));
+    if (lp < 0.9 && lAct >= 0) lAct = -1;   // (17 Nov) a click holds until the scroll leaves the room
     pts.visible = true; kMat.uniforms.uKVis.value = v; kMat.uniforms.uBright.value = C.bright; kMat.uniforms.uKBuild.value = bk;
     kMat.uniforms.uKCloudC.value.copy(U.uSphC.value); kMat.uniforms.uKCloudR.value = (P.sphR || 2) * U.uSolSize.value * (C.jCloudR ?? 1.6);
     kMat.uniforms.uKCloudB.value = C.jCloudB ?? 0.7; kMat.uniforms.uKCloudKeep.value = C.jCloudKeep ?? 0.25; kMat.uniforms.uKCloudPx.value = C.kCloudPx ?? 1.7;
     kMat.uniforms.uKWander.value = 3.77 * (C.kSize ?? 1) * (C.kWander ?? 0.51);
-    { const S0 = (C.kSize ?? 1) * 0.8, isB = (C.kLook ?? 0) === 1 && fI >= 0 && faces[fI] && faces[fI].floor;
+    { const S0 = (C.kSize ?? 1) * 0.8, isB = (C.kLook ?? 0) >= 1 && fI >= 0 && faces[fI] && faces[fI].floor;
       kMat.uniforms.uKDimE.value = isB ? Math.min(1, Math.max(0, fc.x)) : 0; if (isB) kMat.uniforms.uKDimY.value = faces[fI].py;
-      kMat.uniforms.uKStill.value = (C.kLook ?? 0) === 1 ? 1 : 0; kMat.uniforms.uKLive.value = C.kFloorLive ?? 0.35; kMat.uniforms.uKPxCap.value = C.kFloorPxCap ?? 3.5; kMat.uniforms.uKFurnB.value = C.kFurnB ?? 1;
-      for (let i = 0; i < 6; i++) kMat.uniforms.uKFurn.value[i] = (C.kLook ?? 0) === 1 ? Math.min(1, Math.max(0, fl[i].x)) : 0;
-      kMat.uniforms.uKDimTo.value = C.kFloorDim ?? 0.33; kMat.uniforms.uKDimH.value = KF_H * S0; kMat.uniforms.uKBox.value.set((KF_W / 2 + 0.15) * S0, (KF_D / 2 + 0.15) * S0); }   // 3.77: the solution ring's radius (I), so kWander matches iWander kMat.uniforms.uKCloudDrift.value = C.jCloudDrift ?? 0.02;
+      kMat.uniforms.uKStill.value = (C.kLook ?? 0) >= 1 ? 1 : 0; kMat.uniforms.uKLive.value = C.kFloorLive ?? 0.35; kMat.uniforms.uKPxCap.value = C.kFloorPxCap ?? 3.5; kMat.uniforms.uKFurnB.value = C.kFurnB ?? 1;
+      for (let i = 0; i < 6; i++) kMat.uniforms.uKFurn.value[i] = (C.kLook ?? 0) >= 1 ? Math.min(1, Math.max(0, fl[i].x)) : 0;
+      kMat.uniforms.uKDimTo.value = C.kFloorDim ?? 0.33; kMat.uniforms.uKSurfB.value = C.kSurfB ?? 0.35; kMat.uniforms.uKCityB.value = C.kCityB ?? 0.5; kMat.uniforms.uKCityFade.value = C.kCityFade ?? 0.6; kMat.uniforms.uKCityNear.value = (C.kCityNear ?? 25) * (C.kSize ?? 1) * 0.8; kMat.uniforms.uKCityFar.value = (C.kCityFar ?? 60) * (C.kSize ?? 1) * 0.8; kMat.uniforms.uKSurfPx.value = C.kSurfPx ?? 0.6; kMat.uniforms.uKFrontClr.value = C.kFrontClr ?? 1; kMat.uniforms.uKDimH.value = (fI >= 0 && faces[fI] && faces[fI].pod) ? (kPod(G).pH + 0.3) * S0 : G.H * S0;   /* (19 Nov) Foundation: the whole podium stays bright */ kMat.uniforms.uKBox.value.set((G.W / 2 + 0.15) * S0, (G.D / 2 + 0.15) * S0);
+      if (fI >= 0 && faces[fI] && faces[fI].pod){ const d = kPod(G), ex = d.zf + (C.kPodFc ?? 1.6) + 0.2, ez = d.ax + 0.2; kMat.uniforms.uKBox.value.set((FB ? ex : ez) * S0, (FB ? ez : ex) * S0); kMat.uniforms.uKPxCap.value = (C.kFloorPxCap ?? 3.5) * (C.kPodPxK ?? 1.15); }   /* (19 Nov) Foundation: the podium and forecourt get the floors' particle size cap (slightly larger, as they are nearer) */ }   // 3.77: the solution ring's radius (I), so kWander matches iWander kMat.uniforms.uKCloudDrift.value = C.jCloudDrift ?? 0.02;
     // fill: the active face fills over kFillT seconds; the others empty at the same pace
     // focus and fill start together on the click: the camera turns and closes in on the surface (kFocusT) while it fills (kFillT);
     // switching surfaces, the camera goes back out first
     if (hold !== null){ fI = active; fc.x = 1; fc.v = 0; }
-    else { if (active >= 0 && fI !== active && fc.x < 0.05) fI = active; spring(fc, active >= 0 && fI === active ? 1 : 0, (C.kLook ?? 0) === 1 ? (C.kFloorFocusT ?? 1.4) : (C.kFocusT ?? 1.2), dt); if (fc.x < 0.002 && active < 0) fI = -1; }
+    else { if (active >= 0 && fI >= 0 && fI !== active && fc.x > 0.5 && frame && frame.classList.contains('is-open')){ fI = active; if (frame){ frame.classList.add('is-swap'); clearTimeout(swapT); swapT = setTimeout(() => frame.classList.remove('is-swap'), 700); } }   // (11 Nov) card to card: no zoom out
+      if (active >= 0 && fI !== active && fc.x < 0.05) fI = active; spring(fc, active >= 0 && fI === active ? 1 : 0, (C.kLook ?? 0) >= 1 ? (C.kFloorFocusT ?? 1.4) : (C.kFocusT ?? 1.2), dt); if (fc.x < 0.002 && active < 0) fI = -1; }
+    // (17 Nov) K to L: the last capability's focus (card, floor fill, furniture, dimmed building, cleared front) is released on the
+    // L progress itself, over the camera's pull back (lLeaveB), not on its own timers, so the card, the particles and the camera
+    // move as one; going back, the same values return as the camera arrives
+    const lLast = K_TOP.indexOf(K_TOP.length - 1), lLeave = lIsOn && lRoomB && faces[lLast] && faces[lLast].floor && (fI === lLast || active === lLast);
+    if (lLeave){ fI = lLast; const lo = sm(lw(0, C.lLeaveB ?? C.lOutB ?? 0.3)); fc.x = 1 - lo; fc.v = 0; }
     for (let i = 0; i < 6; i++){ spring(fl[i], i === active && i === fI && bk > 0.99 ? 1 : 0, C.kFillT ?? 1.4, dt); if (hold !== null){ fl[i].x = i === active ? hold : 0; fl[i].v = 0; }
+      if (lLeave && i === lLast){ fl[i].x = fc.x; fl[i].v = 0; }
       kMat.uniforms.uKFill.value[i] = Math.min(1, Math.max(0, fl[i].x)); }
     btns.forEach((b, i) => b.classList.toggle('is-active', i === active));
     // card: fades in while the camera turns and closes in (from kCardAt of the camera move), so camera, fill, line and card run as
     // one flow; hides as soon as the surface starts to empty
     if (!cards) cards = [...document.querySelectorAll('[data-ax-k]')];
-    cards.forEach(c => { const on = active >= 0 && active === fI && +c.getAttribute('data-ax-k') === K_TOP[active] && fc.x >= (C.kCardAt ?? 0.3);
+    cards.forEach(c => { const on = (active >= 0 && active === fI && +c.getAttribute('data-ax-k') === K_TOP[active] && fc.x >= (C.kCardAt ?? 0.3)) || (active < 0 && fI >= 0 && fc.x >= (C.kCardAt ?? 0.3) * 0.5 && +c.getAttribute('data-ax-k') === K_TOP[fI]);   // (11 Nov) closing: the copy stays while the card fades with the zoom out
       if (c.classList.contains('is-active') !== on){ c.classList.toggle('is-active', on); c.setAttribute('aria-hidden', on ? 'false' : 'true'); }
       if (on) linkCard = c; });
+    // (12 Nov) product screenshots: the active card's screenshot shows, scaled to fit the shot area (contain, centred), with rounded
+    // corners at kShotR px on screen
+    if (!shots){ shots = [...document.querySelectorAll('[data-ax-k-shot]')]; shotBox = document.querySelector('[data-ax=k-shot]');
+      // (19 Nov) mobile, collage 2/6 (kMobColShots): the large screenshot on the left, the small ones in one column on its right; as many
+      // as fit the large one's height, the rest left out (Krispin). Desktop keeps the original layout (saved and restored)
+      kMobCol = () => { for (const id of (C.kMobColShots ?? [1])){ const sh = shots.find(x => +x.getAttribute('data-ax-k-shot') === id), kc = sh && sh.querySelector('.ax-kc'); if (!kc) continue;
+        const big = kc.querySelector('.ax-kc-b'), fs = [...kc.querySelectorAll('.ax-kc-f')]; if (!big || !fs.length) continue;
+        if (!kc._orig) kc._orig = { kc:kc.getAttribute('style'), big:big.getAttribute('style'), fs:fs.map(f => f.getAttribute('style')), bl:kc.getAttribute('data-kbleed') };
+        if (!mobile){ kc.setAttribute('style', kc._orig.kc); big.setAttribute('style', kc._orig.big); fs.forEach((f, i) => f.setAttribute('style', kc._orig.fs[i])); if (kc._orig.bl != null) kc.setAttribute('data-kbleed', kc._orig.bl); sh.style.transform = ''; continue; }
+        const bw = big.offsetWidth, bh = big.offsetHeight, s0 = parseFloat(getComputedStyle(fs[0]).getPropertyValue('--s')) || 1, pw = fs[0].offsetWidth * s0, ph = fs[0].offsetHeight * s0, gp = C.kMobColGap ?? 24;
+        if (!bw || !pw) continue; const n = Math.max(1, Math.floor((bh + gp) / (ph + gp))), y0 = (bh - (n * ph + (n - 1) * gp)) / 2;
+        big.style.left = '0px'; big.style.top = '0px';
+        fs.forEach((f, i) => { if (i < n){ f.style.left = (bw + gp).toFixed(1) + 'px'; f.style.top = (y0 + i * (ph + gp)).toFixed(1) + 'px'; f.style.display = ''; } else f.style.display = 'none'; });
+        kc.style.width = (bw + gp + pw).toFixed(1) + 'px'; kc.style.height = bh.toFixed(1) + 'px'; kc.removeAttribute('data-kbleed'); sh.style.transform = ''; } };
+      // (13 Nov) snippet focus: hovering a popout or worker card grows its uncropped version in place (kept inside the screenshot
+      // area, never over the copy), as large as fits (capped), over a navy veil; moving off it (and off its place in the collage) returns it
+      if (shotBox){ const lay = document.createElement('div'), ov = document.createElement('div'); lay.className = 'ax-kf'; ov.className = 'ax-kf-ov'; lay.append(ov); shotBox.append(lay);
+        // the clone starts exactly where and as the collage shows it (same crop, same corners) and opens its crop while it
+        // travels; on release it travels back and closes the crop, then hands over to the collage piece in the same frame
+        let wrapF = null, clipF = null, srcR = null, t0 = null, start = '', clip0 = '';
+        kfClose = (now) => { if (!kfOn) return; const el = kfOn, w = wrapF, c = clipF; kfOn = null; wrapF = null; clipF = null; shotBox.classList.remove('is-kf');
+          let fin = false; const done = () => { if (fin) return; fin = true; w.remove(); (w._cov || []).forEach(v => v.remove()); if (kfOn === el) return; el.classList.add('is-nt'); el.classList.remove('is-f', 'is-fb'); void el.offsetWidth; requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('is-nt'))); };   // back in place at full opacity, no re-fade
+          if (now){ done(); return; }
+          /* (1 Dec, QA 22: a stop before settling back) the copy's shadow blends back to the collage's own (is-big off), pieces lying over it
+             (the phone on 03) fade in on top, and the hand-over happens on the frame the travel ends (transitionend), so nothing changes there */
+          w.classList.add('is-back'); w.classList.remove('is-big', 'is-pre'); if (w._shRest) w._shRest(); el.classList.add('is-fb'); (w._cov || []).forEach(v => v.classList.add('is-in')); w.style.transform = w._start; c.style.clipPath = w._clip0;
+          w.addEventListener('transitionend', ev => { if (ev.target === w && ev.propertyName === 'transform') done(); }); setTimeout(done, 450); };
+        kfOpen = (el) => { if (kfOn === el) return; if (kfOn) kfClose(); const src = el.firstElementChild; if (!src) return;
+          const sr = BR(src), br = BR(shotBox), vr = BR(el); srcR = vr;
+          const w = document.createElement('div'), c = document.createElement('div'), x = document.createElement('div');
+          w.className = 'ax-kf-c' + (el.classList.contains('ax-kc-ph') ? ' ax-kf-ph' : ''); c.className = 'ax-kf-clip'; x.className = 'ax-kc ax-kf-ctx' + (el.classList.contains('ax-kc-w') ? ' ax-kc-w' : '');
+          x.append(src.cloneNode(true)); c.append(x); w.append(c); lay.append(w);
+          const nw = x.offsetWidth, nh = x.offsetHeight; if (!nw || !nh){ w.remove(); return; }
+          // (13 Nov) pieces marked data-kf-crop keep their collage crop when focused (no outer background); the rest open to their full size
+          const s0 = sr.width / nw, cap = el.classList.contains('ax-kc-w') ? 2.4 : 1.35, kc = el.hasAttribute('data-kf-crop');
+          const cL = kc ? Math.max(0, (vr.left - sr.left) / s0) : 0, cT = kc ? Math.max(0, (vr.top - sr.top) / s0) : 0, cR = kc ? Math.max(0, (sr.right - vr.right) / s0) : 0, cB = kc ? Math.max(0, (sr.bottom - vr.bottom) / s0) : 0;
+          const vw = nw - cL - cR, vh = nh - cT - cB, s1 = Math.min(br.width * 0.94 / vw, br.height * 0.94 / vh, cap);
+          const kr = parseFloat(getComputedStyle(el.closest('.ax-k-shotc')).getPropertyValue('--axkr')) || 8, ksc = sr.width / src.offsetWidth;   // collage corner radius in snippet px
+          const f = v => Math.max(0, v / s0).toFixed(2) + 'px';
+          clip0 = el.classList.contains('ax-kc-ph') ? 'inset(0px round 0px)' : `inset(${f(vr.top - sr.top)} ${f(sr.right - vr.right)} ${f(sr.bottom - vr.bottom)} ${f(vr.left - sr.left)} round ${(kr * ksc / s0 / ((parseFloat(getComputedStyle(el).getPropertyValue('--s')) || 1))).toFixed(2)}px)`;
+          start = `translate(${(sr.left - br.left).toFixed(2)}px, ${(sr.top - br.top).toFixed(2)}px) scale(${s0.toFixed(5)})`;
+          w._start = start; w._clip0 = clip0; c.style.clipPath = clip0;
+          /* (1 Dec, QA 22, Krispin: twitch on hover, shadow twitch on landing) the shadow is one box-shadow on a plate behind the copy (stacked
+             drop-shadow filters shadowed each other and drew darker than the collage's own); it matches the collage piece at rest and grows
+             to the enlarged shadow. The copy is drawn once at its enlarged size (own layer, invisible for two frames) before it moves, so
+             the browser has nothing to redraw when the motion stops */
+          const ph = el.classList.contains('ax-kc-ph'), sc = s => (parseFloat(getComputedStyle(el).getPropertyValue('--s')) || 1), r0 = ph ? 0 : kr * ksc / s0 / sc();
+          const i0 = [vr.top - sr.top, sr.right - vr.right, sr.bottom - vr.bottom, vr.left - sr.left].map(v => Math.max(0, v / s0));
+          const sh = ph ? null : document.createElement('div'); if (sh){ sh.className = 'ax-kf-sh'; w.insertBefore(sh, c); }
+          const shAt = (t, r, b2, l, rr) => { if (!sh) return; Object.assign(sh.style, { left:l.toFixed(2) + 'px', top:t.toFixed(2) + 'px', width:Math.max(0, nw - l - r).toFixed(2) + 'px', height:Math.max(0, nh - t - b2).toFixed(2) + 'px', borderRadius:rr.toFixed(2) + 'px' }); };
+          w._shRest = () => shAt(i0[0], i0[1], i0[2], i0[3], r0);
+          w.classList.toggle('ax-kf-ns', el.classList.contains('ax-kc-w'));   // (1 Dec) the worker cards have no shadow in the collage: their copy starts and ends without one
+          /* (1 Dec, QA 22) pieces drawn over this one in the collage (the phone on 03): a copy of each sits on top at first and fades out as
+             this piece comes forward; on release it fades back in, so the piece is under them again before the hand-over */
+          /* (1 Dec, Krispin: the Client View ring shook on hover on/off) the cover is the collage itself, cloned in place with the pieces up to
+             this one hidden, so what lies over this piece (the phone, the ring, line and tag) is drawn by the same layers at the same sub-pixel
+             position as the real ones; the earlier per-piece copies were placed and rasterised separately and differed by half a pixel, so
+             the ring jumped when they appeared and when they were removed */
+          w._cov = []; { const kids = [...el.parentElement.children], ix = kids.indexOf(el);
+            const over = kids.slice(ix + 1).some(sib => { const s2 = sib.classList.contains('ax-kc-p') && sib.firstElementChild, q = s2 && BR(s2); return q && q.width && q.left < vr.right && q.right > vr.left && q.top < vr.bottom && q.bottom > vr.top; });
+            const shc = el.closest('.ax-k-shotc');
+            if (over && shc){ const cw = document.createElement('div'), cl = shc.cloneNode(true); cw.className = 'ax-kf-cov ax-kf-covs is-in'; cl.setAttribute('aria-hidden', 'true');
+              [...cl.firstElementChild.children].forEach((k, i) => { if (i <= ix) k.style.visibility = 'hidden'; });
+              cw.append(cl); lay.append(cw); w._cov.push(cw);
+              /* (1 Dec, Krispin: the shadows of the pieces shook on hover) the real collage stays visible underneath, so the cover is drawn
+                 only where the copy is (clipped to the copy's visible area, frame by frame): nothing is ever drawn twice, so translucent parts
+                 (shadows, the ring's fill and glow) never darken while it fades. Before the copy shows, that area is the piece itself */
+              const clipTo = () => { if (!cw.isConnected) return; const L0 = BR(lay); let q = vr, rr = r0 * s0;
+                if (!w.classList.contains('is-pre') && sh){ q = BR(sh); rr = (parseFloat(getComputedStyle(sh).borderTopLeftRadius) || 0) * (q.width / Math.max(1, sh.offsetWidth)); }
+                cw.style.clipPath = `inset(${(q.top - L0.top).toFixed(2)}px ${(L0.right - q.right).toFixed(2)}px ${(L0.bottom - q.bottom).toFixed(2)}px ${(q.left - L0.left).toFixed(2)}px round ${rr.toFixed(2)}px)`;
+                requestAnimationFrame(clipTo); };
+              clipTo(); } }
+          const endT = (() => { const W = vw * s1, H = vh * s1, cl = (v, a, b) => Math.min(Math.max(v, a), b);   // (13 Nov) grows in place: the visible part centred on where it sits, kept inside the screenshot area
+            const tx = cl((vr.left + vr.right) / 2 - br.left - W / 2, 0, br.width - W) - cL * s1, ty = cl((vr.top + vr.bottom) / 2 - br.top - H / 2, 0, br.height - H) - cT * s1;
+            return `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${s1.toFixed(5)})`; })();
+          const endC = ph ? 'inset(0px round 0px)' : `inset(${cT.toFixed(2)}px ${cR.toFixed(2)}px ${cB.toFixed(2)}px ${cL.toFixed(2)}px round ${(10 / s1).toFixed(2)}px)`;
+          w.classList.add('is-pre'); w.style.transform = endT; w._shRest();
+          kfOn = el; wrapF = w; clipF = c;
+          requestAnimationFrame(() => requestAnimationFrame(() => { if (kfOn !== el || wrapF !== w) return;
+            w.style.transform = start; void w.offsetWidth; w.classList.remove('is-pre'); void w.offsetWidth;
+            w._cov.forEach(v => v.classList.remove('is-in'));
+            el.classList.add('is-f'); w.classList.add('is-on', 'is-big'); w.style.transform = endT; c.style.clipPath = endC; shAt(cT, cR, cB, cL, 10 / s1);
+            shotBox.classList.add('is-kf'); })); };
+        // hover intent: a piece opens once the pointer rests on it for a moment, so passing over a piece on the way to another
+        // does not open it; off every piece (and off the focused one) it closes at once
+        const inR = (r, e) => r && PX(e.clientX) >= r.left && PX(e.clientX) <= r.right && PX(e.clientY) >= r.top && PX(e.clientY) <= r.bottom;
+        let pend = null, pendT = 0; const cancel = () => { clearTimeout(pendT); pend = null; };
+        document.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return;
+          if (kfOn && wrapF && inR(BR(wrapF), e)){ cancel(); return; }   // over the focused snippet: stay
+          const hit = shotBox.contains(e.target) || e.target === shotBox || kfOn ? document.elementsFromPoint(e.clientX, e.clientY).map(n => n.closest && n.closest('.ax-kc-f')).find(n => n && n.closest('.ax-k-shotc.is-active')) : null;
+          if (hit && hit === kfOn){ cancel(); return; }
+          if (!hit){ cancel(); if (kfOn) kfClose(); return; }
+          if (pend !== hit){ cancel(); pend = hit; pendT = setTimeout(() => { if (pend === hit){ pend = null; kfOpen(hit); } }, 160); } }, { passive:true });
+        document.addEventListener('pointerleave', () => kfClose && kfClose()); }
+    }
+    if (kfOn && !kfOn.closest('.ax-k-shotc.is-active')) kfClose(true);
+    if (kMobCol && kMobColM !== !!mobile){ kMobColM = !!mobile; kMobCol(); }
+    if (shots.length && shotBox){ const ac = cards.find(c => c.classList.contains('is-active')), n = ac ? +ac.getAttribute('data-ax-k') : -1;
+      if (mobile && frame){ const h = ac ? ac.offsetHeight : 0, v2 = h ? (16 + h + 16) + 'px' : '';   /* (19 Nov) mobile card: the collage starts 16 px under the active card's text */
+        // (19 Nov) on a change of capability the space keeps its old size until the outgoing collage has gone (0.3 s wait + 0.7 s fade),
+        // so the outgoing screenshots do not jump when the new text is taller or shorter; the incoming collage arrives in the new space
+        if (ac !== kctAc){ if (kctAc && ac){ kctHold = performance.now() + (C.kMobKctHold ?? 300); } kctAc = ac; }
+        if (kctHold && performance.now() < kctHold + 1500 && shots.some(x => !x.classList.contains('is-active') && +getComputedStyle(x).opacity > 0.004)) kctHold = Math.max(kctHold, 1);   /* wait until the outgoing collage is fully gone (at most 1.5 s more) */
+        else if (kctHold && performance.now() >= kctHold) kctHold = 0;
+        if (h && !kctHold && frame.style.getPropertyValue('--kct') !== v2) frame.style.setProperty('--kct', v2); }
+      // (4 Dec, Krispin) desktop: bullets stay on one line; the screenshots start kShotGap px after the widest text of cards 02 to 06
+      // (one value for all five, so the collage does not move between capabilities), never before 43% of the card
+      if (!mobile && frame && (C.kOneLine ?? 1)){ const key = innerWidth + 'x' + innerHeight + document.fonts.status; if (key !== kShotKey){ kShotKey = key; const fr = BR(frame); let tr = 0;
+        cards.forEach(c => { if (+c.getAttribute('data-ax-k') > 0) tr = Math.max(tr, foundTextR(c)); });
+        if (tr > 0) frame.style.setProperty('--kshotL', Math.max(fr.width * 0.43, tr - fr.left + (C.kShotGap ?? 40)).toFixed(1) + 'px'); } }
+      const bw = shotBox.clientWidth, bh = shotBox.clientHeight;
+      // (13 Nov) swap: moving straight from one capability to the next, the old collage leaves fully before the new one arrives
+      if (n !== shotLast){ if (n >= 0 && shotLast >= 0){ shotBox.classList.add('is-swap'); clearTimeout(shotSwapT); shotSwapT = setTimeout(() => shotBox.classList.remove('is-swap'), 3000); } shotLast = n; }
+      shots.forEach(sh => { const on = +sh.getAttribute('data-ax-k-shot') === n; if (sh.classList.contains('is-active') !== on) sh.classList.toggle('is-active', on);
+        if (!on && !sh.style.transform) return; const el2 = sh.firstElementChild;
+        /* (30 Nov, mobile audit) no room for the collage under the copy (Foundation: its copy fills the card): it stays hidden instead of showing at full size under the step bar */
+        { const noRoom = on && (!bw || bh < (C.kShotMinH ?? 60)); if (sh.classList.contains('is-noroom') !== noRoom) sh.classList.toggle('is-noroom', noRoom); }
+        if (!on) return;   /* (2 Dec, Krispin: Foundation's diagram slid left when stepping 01 to 02) a collage that is leaving keeps the place it was fitted to; refitting it as it left put the diagram through the plain collage fit */
+        if (!el2 || !bw || !bh) return; const w = el2.offsetWidth, h = el2.offsetHeight; if (!w || !h) return;
+        const bl = +el2.getAttribute('data-kbleed') || 0, xR = (() => { const xb = frame && frame.querySelector('.ax-k-close'), v = xb ? parseFloat(getComputedStyle(xb).right) : NaN; return isFinite(v) && !mobile ? v : 16; })(), padR = Math.max(0, (parseFloat(getComputedStyle(frame || shotBox).getPropertyValue('--dpad')) || 80) - xR);   /* (1 Dec, Krispin) the Client View tag ends on the X button's right edge */   // (13 Nov) a tag may bleed past the collage's right edge into the card's right inset
+        // (24 Nov) Foundation diagram: split-card media column. Body band from the card's top inset (or the title, if higher)
+        // to 16 px above Learn more (Internal Tools' bottom edge); right edge on the card's right inset (the line Learn more sits on);
+        // scaled to fit, right-aligned, centred vertically in the band (so it centres against the copy)
+        let k, t; const tt = on && n === 0 && frame && ac && !mobile ? ac.querySelector('h3') : null;   /* (30 Nov, mobile audit) mobile: the diagram fits the shot area under the copy, as the other collages do (the split column ran it under the step bar) */   // (25 Nov) Learn more moved under the copy: the diagram now runs down to the card's bottom inset
+        if (tt && sh.offsetParent){ foundFitCopy(ac, frame, C.kFoundColMax ?? 0.55);   // (27 Nov) body copy at 100%: the copy column widens only as far as the copy needs to fit
+          const fr = BR(frame), pr = BR(sh.offsetParent), dp = parseFloat(getComputedStyle(frame).getPropertyValue('--dpad')) || 80,
+            dB = parseFloat(getComputedStyle(frame).getPropertyValue('--dpadB')) || dp,
+            T = Math.min(BR(tt).top, fr.top + dp), B = fr.bottom - dB, R = fr.right - dp, L = Math.max(pr.left, (C.kFoundTextR ?? 1) ? foundTextR(ac) : BR(ac).right) + (C.kFoundGapAdd ?? 24) / (1 - (C.kFoundGapCut ?? 0.125)),   // (25 Nov) +24 px between the copy and the diagram (net of the 12.5% cut)
+            hb = h;   // (24 Nov) fit height: down to the bottom row's boxes; the caption below them runs beside Learn more
+          k = Math.min((R - L) / w, (B - T) / hb);
+          const gx = (C.kFoundGapCut ?? 0.125) * Math.max(0, R - w * k - ((C.kFoundTextR ?? 1) ? foundTextR(ac) : BR(ac).right)),   // (24 Nov) text-to-diagram gap cut by 12.5%: the diagram moves left, off the X
+          // (4 Dec, Krispin) kFoundCentre: the diagram is centred in the free space between the text and the card's right inset
+            dx = ((C.kFoundCentre ?? 1) ? (L + R) / 2 : R - gx - w * k / 2) - (pr.left + pr.width / 2), dy = (T + B) / 2 - hb * k / 2 + h * k / 2 - (pr.top + pr.height / 2);
+          t = `translate(-50%, -50%) translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px) scale(${k.toFixed(4)})`; foundText(sh, k, C.kFoundLabelPx ?? 13); }
+        else { k = Math.min(bw / w, bh / h, bl ? (bw / 2 + padR) / (w / 2 + bl) : Infinity); t = `translate(-50%, -50%) scale(${k.toFixed(4)})`; }
+        if (sh.style.transform !== t){ sh.style.transform = t; sh.style.width = w + 'px'; sh.style.height = h + 'px'; sh.style.borderRadius = ((C.kShotR ?? 8) / k).toFixed(1) + 'px'; sh.style.setProperty('--axkr', sh.style.borderRadius); } }); }
+    // (11 Nov) the K card (J style): open while a capability's copy shows; takes the J card's frame (position, size, radius, shadow,
+    // inset), so both cards match on every screen; the counter shows the capability's number
+    if (!frame){ frame = document.querySelector('[data-ax=k-frame]');
+      if (frame){ const q = a => frame.querySelector(`[data-ax=${a}]`); fNow = q('k-step'); fPrev = q('k-prev'); fNext = q('k-next');
+        const close = () => { if (active < 0) return; active = -1; if (api.onPick) api.onPick(0); };
+        const cb = q('k-close'); if (cb) cb.addEventListener('click', e => { e.stopPropagation(); close(); });
+        if (fPrev) fPrev.addEventListener('click', e => { e.stopPropagation(); if (api.onStep) api.onStep(-1); });
+        if (fNext) fNext.addEventListener('click', e => { e.stopPropagation(); if (api.onStep) api.onStep(1); });
+        addEventListener('keydown', e => { if (e.key === 'Escape' && frame.classList.contains('is-open')) close(); }); } }
+    // (11 Nov) section title: in once the building stands, out while a card is open (the card covers it) and when K goes
+    if (!tEl) tEl = document.querySelector('[data-ax=k-title]');   // (title, and the Skip button below)
+    if (tEl){ const ca = C.kCardAt ?? 0.3, opC = fI >= 0 ? sm(Math.min(1, Math.max(0, (fc.x - ca) / Math.max(0.05, 1 - ca)))) : 0, to = v * sm((bk - 0.85) / 0.15) * (1 - opC) * (1 - sm(hovGone)) * (1 - sm(lw(0, 0.02))) * (mAOn ? 1 - sm(Math.min(1, Math.max(0, mA.x / 0.6))) : 1);   /* (19 Nov) mobile A: the title clears with the first scroll */   // (17 Nov) K's title stays out once L starts   // (12 Nov) the whole title block makes way for a hover preview; it returns only after kHovHold s without one, so moving between triggers does not blink it
+      const t = tEl.style; t.opacity = to.toFixed(3); t.visibility = to > 0.001 ? 'visible' : 'hidden';
+      // (25 Nov) Skip: through the whole of K (overview and open capabilities), gone as the move into who we serve starts
+      if (!skEl){ skEl = document.querySelector('[data-ax=k-skip]'); if (skEl) skEl.addEventListener('click', e2 => { e2.stopPropagation(); if (api.onSkip) api.onSkip(); }); }
+      if (skEl){ const so = lLen() ? v * sm((bk - 0.85) / 0.15) * (1 - sm(lw(0, 0.02))) : 0, s2 = skEl.style; s2.opacity = so.toFixed(3); s2.visibility = so > 0.001 ? 'visible' : 'hidden'; s2.pointerEvents = so > 0.5 ? 'auto' : 'none';
+        const nv = frame && frame.classList.contains('is-open') ? frame.querySelector('[data-ax=k-nav]') : null, nb = nv ? BR(nv).bottom : 0; s2.bottom = nb > 0 ? (innerHeight - nb).toFixed(1) + 'px' : ''; }
+      if (mAOn){ t.left = GXP(W2) + 'px'; t.right = GXP(W2) + 'px'; t.width = 'auto'; t.textAlign = 'left'; t.top = (C.heroHdrPx + (C.kMobTitleGap ?? 24)) + 'px'; }   /* (19 Nov) mobile A: full width, set left, under the header */
+      else { t.left = ''; t.width = ''; t.textAlign = ''; t.right = GXP(W2) + 'px'; t.top = (mobile ? C.heroHdrPx + 40 : 180 * Math.min(W2 / 1440, innerHeight / 900)) + 'px'; } }   /* (3 Dec) Figma: title top 180 */   // 40 px under the header band (vertical centring tried 11 Nov, reverted)
+    // (11 Nov) the card's opacity follows the camera's zoom (from kCardAt of the move to its end), so it fades in and out with the
+    // move itself instead of on a timer
+    if (frame){ const ca = C.kCardAt ?? 0.3, op = fI >= 0 ? sm(Math.min(1, Math.max(0, (fc.x - ca) / Math.max(0.05, 1 - ca)))) : 0;
+      frame.style.opacity = op.toFixed(3); frame.style.visibility = op > 0.001 ? 'visible' : 'hidden'; frame.style.pointerEvents = op > 0.5 && active >= 0 ? 'auto' : 'none';
+      const open = cards.some(c => c.classList.contains('is-active'));
+      if (frame.classList.contains('is-open') !== open){ frame.classList.toggle('is-open', open); frame.setAttribute('aria-hidden', open ? 'false' : 'true'); }
+      if (open || frame.style.width === ''){ const d = el.diff && el.diff.style, f = frame.style;
+        if (d){ f.left = d.left; f.top = d.top; f.width = d.width; f.height = d.height; f.borderRadius = d.borderRadius; f.boxShadow = d.boxShadow; f.setProperty('--dpad', d.getPropertyValue('--dpad')); f.setProperty('--dpadB', d.getPropertyValue('--dpadB')); f.setProperty('--cs', d.getPropertyValue('--cs')); } }
+      if (open && active >= 0){ const n = K_TOP[active] + 1, t = String(n).padStart(2, '0'); if (fNow && fNow.textContent !== t) fNow.textContent = t; if (fPrev) fPrev.disabled = n <= 1; } }
     // connector: draws out from the marker to the card's left edge as the card appears (kLinkT seconds), and back as it goes
     const lOn = !!(linkCard && linkCard.classList.contains('is-active')); linkK = Math.max(0, Math.min(1, linkK + (lOn ? 1 : -1.6) * dt / Math.max(0.05, C.kLinkT ?? 0.35)));
     if (!lOn && linkK <= 0) linkCard = null;
     kMat.uniforms.uKFillPx.value = C.kFillPx ?? 0.6; kMat.uniforms.uKFillB.value = C.kFillB ?? 0.7; kMat.uniforms.uKFillStag.value = C.kFillStag ?? 0.6;
     kMat.uniforms.uKEdgePx.value = C.kEdgePx ?? 0.7; kMat.uniforms.uKLandPx.value = C.kLandPx ?? 0.55; kMat.uniforms.uKLandB.value = C.kLandB ?? 0.55; kMat.uniforms.uKEdgeB.value = C.kEdgeB ?? 1.3;
     // camera: three-quarter view of the tower, eased towards the pointer
-    const ke = Math.min(1, dt * (C.kPtrEase ?? 3)); pt.x += ((cur.on > 0.01 ? cur.x : 0) - pt.x) * ke; pt.y += ((cur.on > 0.01 ? cur.y : 0) - pt.y) * ke;
+        const ke = Math.min(1, dt * (C.kPtrEase ?? 3)) * (1 - sm(ptHold)) * (kfOn ? 0 : 1);   // (13 Nov) the tilt holds still while a snippet is in focus
+        pt.x += ((cur.on > 0.01 ? cur.x : 0) - pt.x) * ke; pt.y += ((cur.on > 0.01 ? cur.y : 0) - pt.y) * ke;   // (12 Nov) the pointer tilt holds still only while the cursor is over the tower (onB, which covers the triggers); off the tower it follows at once
     // pose: overview (three-quarter view of the tower) blended with the focus pose (square on to the surface, close in)
-    const S = (C.kSize ?? 1) * 0.8, e = Math.min(1, Math.max(0, fc.x)), F = fI >= 0 ? faces[fI] : null, R = Math.PI / 180, tn = Math.tan(camera.fov * Math.PI / 360), pk = 1 - 0.6 * e;
+    const S = (C.kSize ?? 1) * 0.8, e = Math.min(1, Math.max(0, fc.x)), F = fI >= 0 ? faces[fI] : null, R = Math.PI / 180, tn = Math.tan(camera.fov * Math.PI / 360);
+    /* (1 Dec, QA 25: K to L hesitated) during L the camera pose stays on capability 06 (ep 1); only the card, fill and furniture release with
+       the scroll (e). Before, K's camera flew towards the overview while L's path blended in from close to the floor: out, back, then up */
+    const ep = lLeave ? 1 : e, pk = 1 - 0.6 * ep;
     const ly = (C.kLookY ?? 3.0) * S, dO = (C.kDist ?? 17) * S;
     let yaw = (C.kYaw ?? 32) * R, pit = (C.kPitch ?? 6) * R, dist = dO, aim = C.kAimX ?? 0; _lk.set(0, ly, 0);
-    if (F && e > 0){
+    { const ma = typeof kMA === 'function' && kMA(); spring(mA, ma && kStep.idx >= 1 ? 1 : 0, C.kMobAT ?? 0.9, dt); mAOn = ma;   /* (19 Nov) mobile A: arrival (title, smaller building) to the building view */
+      if (ma){ const a = Math.min(1, Math.max(0, mA.x)), mx = (u, w) => u + (w - u) * a; yaw = (C.kMobYaw ?? 30) * R; pit = (C.kMobPit ?? 4) * R; dist = mx(C.kMobDist1 ?? 62, C.kMobDist2 ?? 44) * S; aim = 0; _lk.set(0, mx(C.kMobY1 ?? 18, C.kMobY2 ?? 10.6) * S, 0); } }
+    if (F && ep > 0){
       const fill = Math.max(0.1, C.kFocusFill ?? 0.5), dF = F.floor ? F.dz + F.w / (2 * tn * Math.max(camera.aspect, 0.9) * Math.max(0.1, C.kFloorFocusFill ?? 0.7))   // floors: the front wall takes kFloorFocusFill of the screen width
         : Math.max(F.h / (2 * tn * fill), F.w / (2 * tn * camera.aspect * fill * 0.7));
-      yaw += (F.yaw - yaw) * e; pit += ((F.pit ?? (C.kFocusPitch ?? 2) * R) - pit) * e; dist += (dF - dist) * e; aim += ((F.floor ? (C.kFloorAimX ?? -0.06) : (C.kFocusAimX ?? -0.18)) - aim) * e; _lk.lerp(F.c, e);
+      { const k = 1 - Math.exp(-dt * 4.5); if (cfD == null) cfD = dF; cfD += (dF - cfD) * (ep < 0.999 ? 1 : k); }   /* (19 Nov) the focus distance glides with the focus point, so a change of distance between two stops (Foundation to the first floor) is not a jump */
+      yaw += (F.yaw - yaw) * ep; pit += ((F.pit ?? (C.kFocusPitch ?? 2) * R) - pit) * ep; dist += (cfD - dist) * ep; aim += ((F.floor ? (C.kFloorAimX ?? -0.06) : (C.kFocusAimX ?? -0.18)) - aim) * ep; if (!cf) cf = F.c.clone(); { const k = 1 - Math.exp(-dt * 4.5); cf.lerp(F.c, ep < 0.999 ? 1 : k); } _lk.lerp(cf, ep);   // (11 Nov) the focus point glides from floor to floor
     }
+    if (DEV && window.__axKCam){ const o = window.__axKCam; yaw = o.yaw * R; pit = o.pit * R; dist = o.dist * S; aim = 0; _lk.set((o.x || 0) * S, o.y * S, (o.z || 0) * S); }   /* (19 Nov) dev only: a test camera for screenshots */
     yaw += pt.x * (C.kPtrYaw ?? 6) * R * pk; pit += pt.y * (C.kPtrPitch ?? 3) * R * pk;
     const kc = sm(bk);   // the camera moves from the J framing to the K framing with the build
     // horizontal placement on screen (kAimX overview, kFocusAimX focused; share of the screen width; negative = left): the camera pans
@@ -1974,33 +2969,540 @@ const kObj = (() => {
     _lk.x += cy * pan; _lk.z -= sy * pan;
     // from the J framing: position and aim both travel (the aim from the point the J camera looks at), so the view never jumps
     camera.getWorldDirection(_hl); _hl.multiplyScalar(camera.position.distanceTo(U.uSphC.value)).add(camera.position);
-    camera.position.lerp(_m.set(_lk.x + sy * Math.cos(pit) * dist, _lk.y + Math.sin(pit) * dist, _lk.z + cy * Math.cos(pit) * dist), kc); camera.up.set(0, 1, 0);
-    _lk.lerpVectors(_hl, _lk, kc); camera.lookAt(_lk); camera.updateMatrixWorld();
+    _m.set(_lk.x + sy * Math.cos(pit) * dist, _lk.y + Math.sin(pit) * dist, _lk.z + cy * Math.cos(pit) * dist);
+    let lB = 0; if (lIsOn) lB = lCam(_m, _lk, lp, lw, S, dt);
+    camera.position.lerp(_m, kc); camera.up.set(0, 1, 0);
+    _lk.lerpVectors(_hl, _lk, kc); camera.lookAt(_lk);
+    { camera.updateMatrixWorld(); const r0 = BR(el.canvas), Hp = r0.height || innerHeight; _hc.set(0, 0, 0).project(camera); const y0 = _hc.y; _hc.set(0, G.N * G.H * S, 0).project(camera);
+      const hPx = Math.abs(_hc.y - y0) * Hp / 2, rf = Math.max(1, C.kBldRefPx ?? 500), k = Math.min(1, Math.max(C.kBldBMin ?? 0.4, Math.pow(hPx / rf, C.kBldBPow ?? 1.3)));   /* (19 Nov) shaft height on screen against the desktop overview's */
+      kMat.uniforms.uKBldB.value = k; if (DEV) window.__axKBld = [Math.round(hPx), +k.toFixed(3)]; }
+    if (DEV && window.__axRec) window.__axRec.push([+camera.position.x.toFixed(3), +camera.position.y.toFixed(3), +camera.position.z.toFixed(3)]);   /* (19 Nov) dev only: camera path recorder for tests */
+    // (17 Nov) the wider room lens: the wordmark is a plane on the camera, placed (this frame) for the base lens, so it is scaled
+    // and moved out by the same ratio, which keeps it in the header at its size
+    if (lB > 0){ const f0 = Math.tan(camera.fov * Math.PI / 360); camera.fov += ((C.lFov ?? 46) - camera.fov) * lB; camera.updateProjectionMatrix();
+      const fr = Math.tan(camera.fov * Math.PI / 360) / f0; for (const wm of [wmCol, wmDepth]){ wm.position.x *= fr; wm.position.y *= fr; wm.scale.x *= fr; wm.scale.y *= fr; } }
+    camera.updateMatrixWorld();
+    lFrame(v, lp, lw, lB, S, dt);
     // markers follow their faces on screen
-    wrap.style.visibility = bk > 0.85 ? 'visible' : 'hidden'; wrap.style.opacity = sm((bk - 0.85) / 0.15);
-    const r = el.canvas.getBoundingClientRect();
-    marks.forEach((m, i) => { _m.copy(m).project(camera); const b = btns[i].style; b.opacity = i === fI ? 1 : 1 - e; b.pointerEvents = i !== fI && e > 0.5 ? 'none' : '';
-      b.transform = `translate(${((_m.x * 0.5 + 0.5) * r.width).toFixed(1)}px, ${((0.5 - _m.y * 0.5) * r.height).toFixed(1)}px) translate(-50%, -50%)`;
+    wrap.style.visibility = bk > 0.85 && lp < 0.1 ? 'visible' : 'hidden'; wrap.style.opacity = sm((bk - 0.85) / 0.15) * (1 - sm(lp / 0.1));
+    const r = BR(el.canvas);
+    marks.forEach((m, i) => { _m.copy(m).project(camera); const b = btns[i].style, mv = mAOn ? sm(Math.min(1, Math.max(0, (mA.x - 0.4) / 0.6))) : 1; b.opacity = (1 - e) * mv; b.pointerEvents = e > 0.5 || mv < 0.5 ? 'none' : '';   /* (19 Nov) mobile A: no triggers on arrival */   // (11 Nov) markers hide while zoomed in (the card's counter takes over)
+      let sx = (_m.x * 0.5 + 0.5) * r.width; if (faces[i] && faces[i].pod && (C.kPodMarkAlign ?? 1)){ let ax2 = 0, an = 0; marks.forEach((m2, j) => { if (j !== i && !(faces[j] && faces[j].pod)){ _hc.copy(m2).project(camera); ax2 += (_hc.x * 0.5 + 0.5) * r.width; an++; } }); if (an) sx = ax2 / an; }   /* (19 Nov) the Foundation trigger takes the floor triggers' x on screen at every width (Krispin: aligned with the column) */
+      b.transform = `translate(${sx.toFixed(1)}px, ${((0.5 - _m.y * 0.5) * r.height).toFixed(1)}px) translate(-50%, -50%)`;
       if (i === fI && link){ const mx = (_m.x * 0.5 + 0.5) * r.width, my = (0.5 - _m.y * 0.5) * r.height;
-        if (linkCard && linkK > 0){ const cr = linkCard.getBoundingClientRect(), ex = cr.left - r.left, ey = cr.top - r.top + cr.height / 2;
+        if (false && linkCard && linkK > 0){   // (11 Nov) connector line off (J-style card) const cr = BR(linkCard), ex = cr.left - r.left, ey = cr.top - r.top + cr.height / 2;
           const dx = ex - mx, dy = ey - my, d = Math.hypot(dx, dy) || 1, rr = 20 / d, k = sm(linkK);   // starts at the ring's edge (20 px)
           const sx2 = mx + dx * rr, sy2 = my + dy * rr; link.setAttribute('x1', sx2.toFixed(1)); link.setAttribute('y1', sy2.toFixed(1));
           link.setAttribute('x2', (sx2 + (ex - sx2) * k).toFixed(1)); link.setAttribute('y2', (sy2 + (ey - sy2) * k).toFixed(1)); link.style.opacity = 1; }
         else link.style.opacity = 0; } });
     if (fI < 0 && link) link.style.opacity = 0;
+    // (12 Nov) cursor over the trigger face: its outline on screen, measured with this frame's camera like the markers, plus the
+    // trigger under the cursor. kPtrBldPad: extra margin in px (0)
+    /* (2 Dec, Krispin: the room's camera froze while the cursor moved) only in K, with the tower in view: in L the camera is inside the
+       tower, the trigger face projects from behind it and covered most of the screen, so the hold stopped the pointer tilt */
+    onB = false; if ((C.kPtrBldHold ?? 1) && cur.on > 0.01 && !lIsOn){ const cx2 = (cur.tx + 1) / 2 * innerWidth, cy2 = (1 - cur.ty) / 2 * innerHeight, pd = C.kPtrBldPad ?? 0;
+      const hull = P => { P.sort((a, b) => a[0] - b[0] || a[1] - b[1]); const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]), lo = [], up = [];
+        for (const q of P){ while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+        for (let i = P.length - 1; i >= 0; i--){ const q = P[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+        return lo.slice(0, -1).concat(up.slice(0, -1)); };
+      const inside = (H, x, y) => { let lo = Infinity, hi = -Infinity; for (let i = 0; i < H.length; i++){ const a = H[i], b = H[(i + 1) % H.length], ex = b[0] - a[0], ey = b[1] - a[1], L = Math.hypot(ex, ey) || 1, d = (ex * (y - a[1]) - ey * (x - a[0])) / L; lo = Math.min(lo, d); hi = Math.max(hi, d); }
+        return hi <= pd || lo >= -pd; };   // inside a convex outline: on the same side of every edge (pd: margin in px)
+      const boxH = (y0, y1, hw, hd) => { const P = []; for (const yy of [y0, y1]) for (const sx of [-1, 1]) for (const sz of [-1, 1]){ _hc.set(sx * hw * S, yy * S, sz * hd * S).project(camera); P.push([r.left + (_hc.x * 0.5 + 0.5) * r.width, r.top + (0.5 - _hc.y * 0.5) * r.height]); } return hull(P); };
+      // (12 Nov) only the face that carries the triggers (face B, +x; face A, +z, when kFaceB is off), shaft height, no crown
+      const fq = []; for (const yy of [0, G.N * G.H]) for (const t of [-1, 1]){ if (FB) _hc.set(G.W / 2 * S, yy * S, t * G.D / 2 * S); else _hc.set(t * G.W / 2 * S, yy * S, G.D / 2 * S); _hc.project(camera); fq.push([r.left + (_hc.x * 0.5 + 0.5) * r.width, r.top + (0.5 - _hc.y * 0.5) * r.height]); }
+      onB = hovI >= 0 || inside(hull(fq), cx2, cy2); if (DEV) window.__axKB = [Math.round(cx2), Math.round(cy2), onB]; }
+    // the hold eases in and out (kPtrHoldT seconds), so the view settles instead of stopping dead
+    ptHold = Math.max(0, Math.min(1, ptHold + (onB ? 1 : -1) * dt / Math.max(0.02, C.kPtrHoldT ?? 0.25)));
+    // (12 Nov) hover previews: each eases in and out over kHovT; the line draws first, the text follows
+    { const on = (C.kHovOn ?? 1) && hovFine && bk > 0.85 && e < 0.05 && lp < 0.01, T = Math.max(0.05, C.kHovT ?? 0.3), rg = C.kHovRing ?? 0.55, dg = C.kHovDiag ?? 40, fl = C.kHovFlat ?? 80, gp = C.kHovGap ?? 12, first = (C.kHovFirst ?? 0) ? 1 : -1;
+      hovMax = 0; const cnr = [[1, 1], [1, -1], [-1, 1], [-1, -1]], labOn = !!(C.kLabOn ?? 1);   /* (19 Nov) labels on every width; mobile shows them with the triggers (after the first swipe) */
+      hovs.forEach((hv, i) => { hv.k = Math.max(0, Math.min(1, hv.k + (on && i === hovI ? 1 : -1) * dt / T)); hovMax = Math.max(hovMax, sm(hv.k));
+        const b = btns[i]; b.style.setProperty('--hk', sm(hv.k).toFixed(3)); b.style.setProperty('--hkr', rg);
+        if (labOn){ hv.el.style.visibility = 'hidden'; return; }   /* (19 Nov) persistent labels replace the hover preview; the ring still grows */
+        const st = hv.el.style; if (hv.k <= 0.001){ if (st.visibility !== 'hidden') st.visibility = 'hidden'; return; } st.visibility = 'visible'; st.transform = b.style.transform.replace(' translate(-50%, -50%)', '');
+        const sd = (i % 2 === 0) ? first : -first, r0 = 20 * (1 + rg), c45 = Math.SQRT1_2, ax = sd * r0 * c45, ay = -r0 * c45, ex = sd * (r0 + dg) * c45, ey = -(r0 + dg) * c45;
+        // the text keeps the same distance from the building on both sides: the right-hand distance (trigger to text, less the
+        // building's right edge) is measured at this trigger's height, and the left-hand flat line runs on until the text sits that
+        // far from the building's left edge (the line is never shorter than kHovFlat)
+        const mx = parseFloat(b.style.transform.slice(10)) || 0; let xl = Infinity, xr = -Infinity;
+        for (const [cx, cz] of cnr){ _hc.set(cx * G.W / 2 * S, marks[i].y, cz * G.D / 2 * S).project(camera); const x = (_hc.x * 0.5 + 0.5) * r.width; xl = Math.min(xl, x); xr = Math.max(xr, x); }
+        const sp = (mx + Math.SQRT1_2 * (r0 + dg) + fl + gp) - xr, fx = sd > 0 ? ex + fl : Math.min(ex - fl, xl - sp + gp - mx), g = [sd, rg, dg, fx.toFixed(0), gp].join();
+        if (hv.geo !== g){ hv.geo = g; hv.path.setAttribute('d', `M${ax.toFixed(1)} ${ay.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}L${fx.toFixed(1)} ${ey.toFixed(1)}`); hv.len = dg + Math.abs(fx - ex); hv.path.style.strokeDasharray = hv.len;
+          hv.el.classList.toggle('is-l', sd < 0); { const mg = GXP(r.width), tx = mx + fx + sd * gp; hv.txt.style.maxWidth = Math.max(160, Math.min(380, sd < 0 ? tx - mg : r.width - mg - tx)).toFixed(0) + 'px'; }   // stays inside the page margins (logo and menu edges)
+          hv.txt.style.transform = `translate(${(fx + sd * gp).toFixed(1)}px, ${ey.toFixed(1)}px) translate(${sd < 0 ? '-100%' : '0'}, -50%)`; }
+        const lk = sm(Math.min(1, hv.k / 0.6)), tk = sm(Math.max(0, (hv.k - 0.45) / 0.55)); hv.path.style.strokeDashoffset = (hv.len * (1 - lk)).toFixed(1); hv.txt.style.opacity = tk.toFixed(3); });
+      // title block: out with the hover, back in only after kHovHold s with no hover, then over kHovT
+      if (labOn) hovMax = 0;   /* the title block stays while the labels are on */
+      // (19 Nov) label size: one line each, the type scaled down (--labk) until the longest label fits between the page margin and its
+      // trigger; worked out again when the width or the triggers' place on screen changes. Desktop keeps 1 where there is room
+      if (labOn && labs.length){ const xs = btns.map(b => { const m = /translate\(([-\d.]+)px/.exec(b.style.transform); return m ? Math.round(+m[1] / 8) : 0; }), lk = [W2, H2, mAOn ? Math.round(mA.x * 4) : 0, marks.length].join('|');   /* (19 Nov) sized once per width or view, at rest: the pointer turn no longer re-sizes the labels mid-move */
+        if (lk !== labKey) labPend = true;
+        if (labPend && xs.every(v => v !== 0) && Math.abs(pt.x) < 0.04 && Math.abs(pt.y) < 0.04 && (!mAOn || mA.x > 0.98 || mA.x < 0.02)){ labKey = lk; labPend = false; wrap.style.setProperty('--labk', '1'); wrap.classList.remove('is-2l'); labs.forEach(lb => { lb.el.style.maxWidth = ''; });
+          const mg = GXP(W2), gx0 = C.kLabGap ?? 40, av = labs.map((lb, i) => xs[i] * 8 - gx0 - mg), w = labs.map(lb => lb.el.offsetWidth); let k = 1;
+          labs.forEach((lb, i) => { if (w[i] > 0 && av[i] > 0) k = Math.min(k, av[i] / w[i]); });
+          // one line where it fits at a readable size (kLabKMin of the caption size); otherwise two lines: each label as wide as its room,
+          // the type scaled so the longest wraps to no more than two lines (half its one-line width, plus a margin for the break)
+          const two = k < (C.kLabKMin ?? 0.75); if (two){ k = 1; labs.forEach((lb, i) => { if (w[i] > 0 && av[i] > 0) k = Math.min(k, av[i] / (w[i] * (C.kLab2Share ?? 0.6))); }); wrap.classList.add('is-2l'); labs.forEach((lb, i) => { lb.el.style.maxWidth = Math.max(60, av[i]).toFixed(0) + 'px'; }); }
+          wrap.style.setProperty('--labk', Math.max(0.5, Math.min(1, k)).toFixed(3)); } }
+      // (1 Dec, QA 21; Krispin's log) the labels flew into place while fading in (the top one 90 px, Foundation up from below the screen)
+      // and crept a pixel or so as the camera settled. Now they stay hidden while the building still moves them on arrival; once they
+      // move less than kLabStillPx px a frame for kLabStillS s, they fade in where they are over kLabInS s. Shown, they behave as before
+      { if (!labOn){ labG.ok = false; labG.a = 0; labG.prev = null; labG.still = 0; }
+        else { const ys = btns.map(b => { const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(b.style.transform); return m ? [+m[1], +m[2]] : [0, 0]; });
+          let mvx = 0; if (labG.prev) ys.forEach((q, j) => { mvx = Math.max(mvx, Math.abs(q[0] - labG.prev[j][0]), Math.abs(q[1] - labG.prev[j][1])); }); else mvx = 1e9; labG.prev = ys;
+          if (!labG.ok){ labG.still = mvx < (C.kLabStillPx ?? 0.5) * Math.max(1, dt * 60) ? labG.still + dt : 0; if (labG.still >= (C.kLabStillS ?? 0.12)) labG.ok = true; }
+          labG.a = labG.ok ? Math.min(1, labG.a + dt / Math.max(0.05, C.kLabInS ?? 0.35)) : 0; } }
+      labs.forEach((lb, i) => { const b = btns[i], st = lb.el.style; if (!labOn){ st.visibility = 'hidden'; return; }
+        spring(lb.gy, on && hovI >= 0 && i !== hovI ? 1 : 0, C.kLabGreyT ?? 0.3, dt);
+        const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(b.style.transform), mx = m ? +m[1] : 0, my = m ? +m[2] : 0, gx = (C.kLabGap ?? 40);   /* (19 Nov) the hovered ring (20 px × 1.55 = 31 px) plus 9 px clear of the card */
+        st.visibility = e < 0.98 ? '' : 'hidden'; st.transform = `translate3d(${(mx - gx).toFixed(2)}px, ${my.toFixed(2)}px, 0) translate(-100%, -50%)`;   /* (1 Dec, K trembles) on its own layer (CSS) and moved by a GPU transform at fractional positions: the text is drawn once and slides with the card, instead of being redrawn and snapped to whole pixels at each sub-pixel step */
+        { const mv = mAOn ? sm(Math.min(1, Math.max(0, (mA.x - 0.4) / 0.6))) : 1; st.opacity = ((1 - e) * mv * sm(labG.a)).toFixed(3); if (mv < 0.5 || labG.a < 0.5) st.pointerEvents = 'none'; if (mv < 0.01 && i === 0){ labG.ok = false; labG.a = 0; labG.still = 0; } } lb.t.style.opacity = (1 - (1 - (C.kLabGreyTo ?? 0.4)) * Math.min(1, Math.max(0, lb.gy.x))).toFixed(3);   /* grey out: the text dims, the card stays, so the building never shows through */ if (!(mAOn && mA.x < 0.7)) st.pointerEvents = e > 0.5 ? 'none' : 'auto'; });
+      if (wrap) wrap.classList.toggle('is-dimf', !!(labOn && on && hovI >= 0 && K_TOP[hovI] !== 0));   // (3 Dec, Krispin) another label hovered: the Foundation pulse stops
+      // (1 Dec, QA 21) log only: the labels' place and strength each frame (first and last label y, their opacity, the type scale)
+      if (window.__axTRframe && labOn && labs.length){ const ly = b => { const m = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(b.style.transform); return m ? +m[2] : 0; }, L1 = labs.length - 1;
+        window.__axTRframe('Klab', performance.now(), 0, [ly(btns[0]), ly(btns[L1]), +(labs[0].el.style.opacity || 0), +(labs[L1].el.style.opacity || 0), +(wrap.style.getPropertyValue('--labk') || 1), camera.position.x * 1000, camera.position.y * 1000, camera.position.z * 1000, camera.rotation.x * 1e5, camera.rotation.y * 1e5, camera.rotation.z * 1e5, pt.x * 1000, pt.y * 1000, labG.a]); }
+      if (hovMax > 0.001){ hovHold = Math.max(0, C.kHovHold ?? 0.8); hovGone = Math.max(hovGone, hovMax); }
+      else if (hovHold > 0) hovHold -= dt; else hovGone = Math.max(0, hovGone - dt / T); }
     return true;
   }
-  function off(){ active = -1; if (cards) cards.forEach(c => { c.classList.remove('is-active'); c.setAttribute('aria-hidden', 'true'); }); if (pts) pts.visible = false; if (wrap) wrap.style.visibility = 'hidden'; }
+  // (17 Nov) L camera: the overview eases out a little (lZoomOut), then the camera rises around the tower to the top floor, level
+  // with the room and lMidDist out from the façade, then moves straight in through the glass to the room view. Returns the share
+  // of the move in (fov, glass)
+  const _lc = new THREE.Vector3(), _lt = new THREE.Vector3(), _ld = new THREE.Vector3();
+  const eio = (x, pw) => x < 0.5 ? 0.5 * Math.pow(2 * x, pw) : 1 - 0.5 * Math.pow(2 * (1 - x), pw);
+  function lPose(S, out, tgt){ const R = Math.PI / 180, ch = C.lCamH ?? 0.38, zp = [lZs[0].x, lZs[1].x], cz0 = C.lCamZ ?? 2.0, cx = zp[0] * lFw.x, cz = cz0 + (zp[1] - cz0) * lFw.x, L = (C.lCamZ ?? 2.0) - (C.lLookZ ?? -0.6);
+    const ph2 = 1 - Math.min(1, Math.max(0, lFd.x)), a = lTn.x * R + pt.x * (C.lPtrYaw ?? 2.5) * R * ph2 + lDrag.x * R, dy = (C.lLookH ?? 0.12) - ch + lDy.x + pt.y * Math.tan((C.lPtrPitch ?? 1.5) * R) * L * ph2;   /* (17 Nov) the pointer tilt holds while a zone is open (as K holds it on a focused snippet), so the text stays centred */
+    const sc = q => q.map(v2 => v2 * S), fpw = q => FB ? [q[2], q[1], -q[0]] : q;
+    out.fromArray(sc(fpw([cx, lY0 + ch, cz]))); tgt.fromArray(sc(fpw([cx + L * Math.sin(a), lY0 + ch + dy, cz - L * Math.cos(a)]))); }
+  // (17 Nov, v2; Krispin: no rotation) the path starts from K's last capability view (square on to its floor): a slight pull back
+  // out of that floor (lZoomOut), a straight rise up the façade to the top floor, then a straight move in through the glass. The
+  // yaw never changes. Over the first few per cent of L the camera blends in from wherever K left it
+  const _l0 = new THREE.Vector3(), _l1 = new THREE.Vector3();
+  function lCam(m, lk, lp, lw, S, dt){
+    // (17 Nov, v3) three overlapping, eased phases: a gentle pull back from capability 06's floor until the building takes lOutFill
+    // of the screen width (both sides in view), the rise to the top floor at that distance, the move in through the glass. Same
+    // direction throughout; K's own pose is not used once L starts, so nothing springs back to the overview
+    const Z = eio(lw(0, C.lOutB ?? 0.3), C.lOutPow ?? 2), A = eio(lw(C.lAscA ?? 0.2, C.lAscB ?? 0.74), C.lAscPow ?? 2), B = eio(lw(C.lInA ?? 0.64, 1), C.lInPow ?? 2);
+    lPose(S, _lc, _lt);
+    const F = faces[K_TOP.indexOf(K_TOP.length - 1)]; if (!F || !F.floor) return B;   /* (19 Nov) the face of the last K step */
+    const R = Math.PI / 180, tn = Math.tan(camera.fov * Math.PI / 360), ar = camera.aspect, d0 = F.dz + F.w / (2 * tn * Math.max(ar, 0.9) * Math.max(0.1, C.kFloorFocusFill ?? 0.7));
+    const dOut = Math.max(d0, F.dz + F.w / (2 * tn * ar * Math.max(0.2, C.lOutFill ?? 0.8))), d = d0 + (dOut - d0) * Z;
+    const pk = 0.4 * (1 - A), yw = F.yaw + pt.x * (C.kPtrYaw ?? 6) * R * pk, p2 = F.pit + pt.y * (C.kPtrPitch ?? 3) * R * pk, cy = Math.cos(yw), sy = Math.sin(yw);
+    const pan = -(C.kFloorAimX ?? -0.06) * 2 * tn * d * ar * (1 - Z);
+    _l1.copy(F.c); _l1.x += cy * pan; _l1.z -= sy * pan;
+    _l0.set(_l1.x + sy * Math.cos(p2) * d, _l1.y + Math.sin(p2) * d, _l1.z + cy * Math.cos(p2) * d);
+    _l0.y += (_lc.y - _l0.y) * A; _l1.y += (_lt.y - _l1.y) * A;
+    _l0.lerp(_lc, B); _l1.lerp(_lt, B);
+    // (25 Nov) after Skip the move starts from K's overview, not from capability 06: the blend from K's camera runs over the pull back
+    if (kSkipW && (lp > 0.995 || lp < 0.001)) kSkipW = 0;
+    { const w0 = sm(lw(0, kSkipW ? (C.kSkipBlend ?? 0.35) : (C.lBlendB ?? 0.06))); m.lerp(_l0, w0); lk.lerp(_l1, w0); }   // (17 Nov) blends in from wherever K's camera is (no jump if K was still settling)
+    return B; }
+  // (17 Nov) L room: zone brightness (hover or click lifts one zone, the others dim to lDim), glass, triggers and labels, title
+  // (19 Nov) the room's furniture shows from the start of the climb, on the same curve as the passing floors (lGen), not late (0.5 to 0.9)
+  // (19 Nov) mobile L, option B (Krispin): arrival shows the title over the room; each swipe pans to one zone, left to right (advisors,
+  // C-suite, operations), and opens its text in a card at the bottom (the J and K mobile card); the desktop text, lines and labels are off
+  const LMZ = [2, 0, 1], lMobOn = () => !!mobile && !!(C.lMobSteps ?? 1);
+  function lMobCard(on, lo){ if (!lMcard){ lMcard = document.createElement('div'); lMcard.className = 'ax-l-mcard'; lMcard.setAttribute('aria-live', 'polite');
+      lMcard.innerHTML = '<div class="ax-l-mc-zs">' + LMZ.map(z => { const src = document.querySelector(`[data-ax-l="${z}"]`), q = c2 => (src && src.querySelector(c2) ? src.querySelector(c2).textContent : '').replace(/[&<>]/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' })[ch]); return `<div class="ax-l-mc-z"><h3>${q('h3')}</h3><p>${q('.ax-l-line')}</p><p>${q('.ax-l-body')}</p></div>`; }).join('') + '</div><nav class="ax-diff-step ax-l-mc-nav" aria-label="Who we serve"><div class="ax-step-count"><span class="ax-step-now">01</span><span class="ax-step-total">&nbsp;/ 03</span></div><div class="ax-step-arrows"><button type="button" class="ax-step-btn" data-d="-1" aria-label="Previous"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3 7.5 6 4.5l3 3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="ax-step-btn" data-d="1" aria-label="Next"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></nav>';
+      (el.canvas.parentNode || document.body).appendChild(lMcard); lMcard.querySelectorAll('[data-d]').forEach(b => b.addEventListener('click', e2 => { e2.stopPropagation(); api.lMobStep(+b.getAttribute('data-d')); }));
+      // (19 Nov) arrival call to action (Krispin): opens the first zone, as a swipe does
+      lMcta = document.createElement('button'); lMcta.type = 'button'; lMcta.className = 'ax-cta-text ax-l-mcta'; lMcta.innerHTML = '<span class="ax-cta-label"></span><span class="ax-mouse" aria-hidden="true"></span>';   /* (19 Nov) the hero's call to action (label, underline on hover, mouse) */
+      lMcta.firstChild.textContent = C.lMobCta || 'See each perspective'; lMcta.addEventListener('click', e2 => { e2.stopPropagation(); api.lMobStep(1); }); (el.canvas.parentNode || document.body).appendChild(lMcta); }
+    if (on && lMS > 0 && lMcardN !== lMS){ lMcardN = lMS; const src = document.querySelector(`[data-ax-l="${LMZ[lMS - 1]}"]`), q = c2 => (src && src.querySelector(c2) ? src.querySelector(c2).textContent : '');
+      void src; void q; lMcard.querySelectorAll('.ax-l-mc-z').forEach((z, j) => z.classList.toggle('is-active', j === lMS - 1));   /* (19 Nov) all three zones' text sit in one grid cell, so the card keeps the tallest one's height */
+      lMcard.querySelector('.ax-step-now').textContent = String(lMS).padStart(2, '0'); const bs = lMcard.querySelectorAll('[data-d]'); bs[1].disabled = lMS >= 3; }
+    /* (30 Nov, mobile audit) the card and the arrival call to action leave as trust and security comes in, as the desktop zone text does */
+    lo *= 1 - (window.__axMHook ? Math.min(1, window.__axMHook.roomOut || 0) : 0);
+    { const kc = on && lMS === 0 ? lo * (1 - Math.min(1, Math.max(0, lFd.x))) : 0; lMcta.style.opacity = kc.toFixed(3); lMcta.style.visibility = kc > 0.01 ? 'visible' : 'hidden'; lMcta.style.pointerEvents = kc > 0.5 ? 'auto' : 'none'; }
+    const k = on && lMS > 0 ? lo * Math.min(1, Math.max(0, lFd.x)) : 0; lMcard.style.opacity = k.toFixed(3); lMcard.style.visibility = k > 0.01 ? 'visible' : 'hidden'; lMcard.style.pointerEvents = k > 0.5 ? 'auto' : 'none'; }
+  function lFrame(v, lp, lw, lB, S, dt){
+    if (!lRoomB){ if (lwrap) lwrap.style.visibility = 'hidden'; if (lMcard) lMcard.style.visibility = 'hidden'; if (lMcta) lMcta.style.visibility = 'hidden'; return; }
+    if (lMobOn()){ if (lp < 0.98) lMS = 0; lAct = lMS > 0 ? LMZ[lMS - 1] : -1; } else if (lMS){ lMS = 0; }
+    // (19 Nov) mobile: a sideways thumb drag turns the view (lMobDragDeg across the screen width, up to lMobDragMax either way), so the
+    // whole zone and its furniture can be seen; the turn holds until the zone changes, then eases back
+    if (!lDragS && el.canvas){ lDragS = { x:0, y:0, a:0, on:false };
+      el.canvas.addEventListener('touchstart', e2 => { const t = e2.touches[0]; if (!t) return; lDragS.x = t.clientX; lDragS.y = t.clientY; lDragS.a = lDragT; lDragS.on = false; }, { passive:true });
+      el.canvas.addEventListener('touchmove', e2 => { const t = e2.touches[0]; if (!t || !lMobOn() || !(api.lp > 0.98)) return; const dx = t.clientX - lDragS.x, dy = t.clientY - lDragS.y;
+        if (!lDragS.on && Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) lDragS.on = true; if (!lDragS.on) return;
+        const W4 = BR(el.canvas).width || innerWidth, mx2 = C.lMobDragMax ?? 40; lDragT = Math.max(-mx2, Math.min(mx2, lDragS.a - dx / W4 * (C.lMobDragDeg ?? 70))); }, { passive:true }); }
+    if (lDragMS !== lMS){ lDragMS = lMS; lDragT = 0; }
+    spring(lDrag, lMobOn() ? lDragT : 0, C.lMobDragT ?? 0.35, dt);
+    const show = sm(lw(C.lFurnA ?? 0.02, C.lFurnB ?? 0.22)), foc = lAct >= 0 ? lAct : lHov;
+    for (let i = 0; i < 3; i++) spring(lZ[i], foc < 0 || foc === i ? 1 : (C.lDim ?? 0.3), C.lHovT ?? 0.5, dt);
+    const u = kMat.uniforms; u.uLZ.value[0] = lZ[0].x * show; u.uLZ.value[1] = lZ[1].x * show; u.uLZ.value[2] = lZ[2].x * show; u.uLZ.value[3] = lZ[1].x * show * (C.lLinkB ?? 1.6); u.uLArch.value = show * (C.lArchB ?? 0.6);
+    u.uLCap.value = sm(lw(0, 0.06)); u.uLGen.value = sm(lw(0.02, 0.22)) * (C.lGenB ?? 0.8);
+    for (let i = 0; i < 6; i++) u.uKFurn.value[i] = Math.max(u.uKFurn.value[i], u.uLGen.value);   // the capability floors' own furniture shows on the way up too   // (17 Nov) close to the façade on the way up, the building keeps K's sharp (capped) particles
+    u.uLPx.value = C.lPx2 ?? 0.55; u.uLMin.value = C.lMin ?? 0.5; u.uLStill.value = C.lStill ?? 1;
+    u.uLIn.value = lB; u.uLGlass.value = C.lGlass ?? 0.8; u.uLOcc.value = lB * (C.lOcc ?? 0.95); u.uLFy.value = lY0 * S; u.uLCy.value = (lY0 + G.H) * S; u.uLBox.value.set(G.W / 2 * S, G.D / 2 * S);
+    if (lB > u.uKDimE.value){ u.uKDimE.value = lB; u.uKDimY.value = lY0 * S; }
+    // turn: a clicked zone turns the camera lTurn degrees towards it (the centre zone: a step in instead)
+    // (17 Nov) click: the camera turns so the opened text block sits in the middle of the screen. The trigger then sits beside the
+    // centre (text on its left: trigger right of centre, and the reverse); the turn is worked out from where the camera ends up
+    // (its move towards the zone) and the room lens, so it holds on any screen width
+    if (lAct >= 0 && lAp[lAct] && lZp[lAct] && ltr[lAct]){ const k = lAct === lMid ? (C.lFwdC ?? 0.47) : (C.lFwdS ?? 0.35)   /* (23 Nov) the centre zone steps in: C-suite (17 Nov order) or operations (20 Nov order) */, cz0 = C.lCamZ ?? 2.0, zp = lZp[lAct], ap = lAp[lAct];
+      const cx = zp[0] * k, cz = cz0 + (zp[1] - cz0) * k, aA = Math.atan2(ap[0] - cx, -(ap[1] - cz));
+      const sdT = ([C.lSideCx ?? C.lSideC ?? -1, C.lSideOx ?? C.lSideO ?? -1, C.lSideAx ?? -1][lAct]) >= 0 ? 1 : -1, rg2 = C.kHovRing ?? 0.55, dgI = (C.kHovDiag ?? 40) + (lAct === 1 ? (C.lOpsUp ?? 16) / Math.SQRT1_2 : 0);
+      const tw = ltr[lAct].tx.offsetWidth || Math.min(380, parseFloat(ltr[lAct].tx.style.maxWidth) || 380), off = tw / 2 + (C.kHovGap ?? 12) + (C.kHovFlat ?? 80) + (20 * (1 + rg2) + dgI) * Math.SQRT1_2;
+      const W3 = BR(el.canvas).width || innerWidth, nd = mobile ? 0 : -sdT * off / (W3 / 2), tH = Math.tan((C.lFov ?? 46) * Math.PI / 360) * camera.aspect;
+      lTnT = (aA - Math.atan(nd * tH)) * 180 / Math.PI;
+      // vertically: the text block is centred on its connector's flat line, so the trigger goes that far below the middle; the
+      // pitch that puts it there, from the trigger's height and its depth along the turned view
+      const H3 = BR(el.canvas).height || innerHeight, eyA = (20 * (1 + rg2) + dgI) * Math.SQRT1_2, q = mobile ? (1 - 2 * (C.lMobZoneY ?? 0.3)) * Math.tan((C.lFov ?? 46) * Math.PI / 360) : -(eyA / (H3 / 2)) * Math.tan((C.lFov ?? 46) * Math.PI / 360);   /* (19 Nov) mobile: the zone centred, lMobZoneY of the height from the top, above the card */
+      const ch = C.lCamH ?? 0.38, dh = ap[2] - ch, Dh = Math.hypot(ap[0] - cx, ap[1] - cz) * Math.cos(Math.atan(nd * tH)), tp = (dh - q * Dh) / (Dh + q * dh), Ld = cz0 - (C.lLookZ ?? -0.6);
+      lDyT = tp * Ld - ((C.lLookH ?? 0.12) - ch); }
+    if (lPend >= 0 && (lAct >= 0 || lp < 0.9)) lPend = -1;   // (24 Nov) a click or leaving the room drops a pending zone
+    if (lPend >= 0 && lAct < 0 && lFw.x < 0.02 && lFd.x < 0.05){ lAct = lPend; lPend = -1; }   // back at the overview: open the next zone
+    spring(lTn, lAct >= 0 || lDeskCam >= 0 ? lTnT : 0, C.lTurnT ?? 1.4, dt); spring(lDy, lAct >= 0 || lDeskCam >= 0 ? lDyT : 0, C.lTurnT ?? 1.4, dt);   // (25 Nov) lDeskCam: camera at a desk, desk closed
+    // (17 Nov) while a zone's text is open the room dims (lFadeTo), so the white text reads
+    spring(lFd, lAct >= 0 ? 1 : 0, C.lFadeT ?? 0.6, dt); kMat.uniforms.uBright.value = C.bright * (1 - (1 - (mobile ? (C.lMobFadeTo ?? 0.6) : (C.lFadeTo ?? 0.3))) * Math.min(1, Math.max(0, lFd.x)));
+    if (lAct >= 0) lLast = lAct;
+    // (25 Nov) desk to desk: the point the camera moves towards glides from one zone to the next (same time as the turn), so
+    // stepping between zones moves straight to the next desk without backing out; at the overview it takes the zone at once
+    { const zt = lZp[lLast] || [0, 0]; if (lFw.x < 0.02){ lZs[0].x = zt[0]; lZs[1].x = zt[1]; lZs[0].v = lZs[1].v = 0; } else { spring(lZs[0], zt[0], C.lTurnT ?? 1.4, dt); spring(lZs[1], zt[1], C.lTurnT ?? 1.4, dt); } }
+    // (17 Nov) click: the camera moves this share of the way towards the zone (C-suite lFwdC, sides lFwdS), 25% closer than the first draft
+    { const fz = lAct >= 0 ? lAct : lDeskCam; spring(lFw, fz < 0 ? 0 : fz === lMid ? (C.lFwdC ?? 0.47) : (C.lFwdS ?? 0.35), C.lTurnT ?? 1.4, dt); }
+    if (lRC){ [lFw, lTn, lDy, lFd, lDrag].forEach((o, i) => { o.x = lRC.v[i] * (1 - lRC.c); o.v = 0; }); kMat.uniforms.uBright.value = C.bright * (1 - (1 - (mobile ? (C.lMobFadeTo ?? 0.6) : (C.lFadeTo ?? 0.3))) * Math.min(1, Math.max(0, lFd.x))); }   // (5 Dec) the camera home on the way-back glide (lHomeTo)
+    if (!lwrap){ lwrap = document.createElement('div'); lwrap.className = 'ax-l-marks'; lwrap.setAttribute('data-ax', 'l-marks'); (el.canvas.parentNode || document.body).appendChild(lwrap);
+      lwrap.addEventListener('pointermove', ev => { cur.tx = ev.clientX / innerWidth * 2 - 1; cur.ty = 1 - ev.clientY / innerHeight * 2; cur.ton = 1; });
+      for (let i = 0; i < 3; i++){ const src = document.querySelector(`[data-ax-l="${i}"]`), q = c2 => (src && src.querySelector(c2) ? src.querySelector(c2).textContent : '');
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'ax-k-mark ax-l-mark'; b.setAttribute('aria-label', q('h3')); b.tabIndex = -1;
+        const h = document.createElement('div'); h.className = 'ax-k-hov ax-l-hov';
+        h.innerHTML = '<svg class="ax-k-hov-line" aria-hidden="true"><path d=""/></svg><div class="ax-k-hov-txt"><p class="ax-k-hov-t"></p><div class="ax-l-more"><div><p class="ax-k-hov-c"></p><p class="ax-l-b"></p></div></div></div>';
+        h.querySelector('.ax-k-hov-t').textContent = q('h3'); h.querySelector('.ax-k-hov-c').textContent = q('.ax-l-line'); h.querySelector('.ax-l-b').textContent = q('.ax-l-body');
+        lwrap.append(h, b); const tx = h.querySelector('.ax-k-hov-txt'), go = () => { if (lMobOn()){ const m = LMZ.indexOf(i) + 1; lMS = lMS === m ? 0 : m; return; } lAct = lAct === i ? -1 : i; };
+        for (const n of [b, tx]){ n.addEventListener('mouseenter', () => { lHov = i; }); n.addEventListener('mouseleave', () => { if (lHov === i) lHov = -1; }); n.addEventListener('click', e2 => { e2.stopPropagation(); go(); }); }
+        const lab = document.createElement('div'); lab.className = 'ax-k-lab ax-l-lab'; lab.setAttribute('aria-hidden', 'true'); lab.innerHTML = '<p class="ax-k-lab-t"></p>';   /* (19 Nov) persistent label, as on the K building */
+        { const tt = lab.firstChild, wds = q('h3').split(' '), last = wds.pop(), nw = document.createElement('span'); tt.textContent = wds.length ? wds.join(' ') + ' ' : ''; nw.className = 'ax-k-lab-nw'; nw.textContent = last;
+          if ((C.lLabBr ?? 1) && wds[wds.length - 1] === '/'){ tt.textContent = wds.join(' '); tt.appendChild(document.createElement('br')); }   /* (24 Nov) a long label breaks after its slash (Krispin: 25 px labels) */
+          nw.insertAdjacentHTML('beforeend', '<span class="ax-k-lab-arr" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>'); tt.appendChild(nw); }
+        lab.addEventListener('mouseenter', () => { lHov = i; }); lab.addEventListener('mouseleave', () => { if (lHov === i) lHov = -1; }); lab.addEventListener('click', e2 => { e2.stopPropagation(); go(); }); lwrap.appendChild(lab);
+        ltr.push({ b, h, tx, lab, gy:{ x:0, v:0 }, path:h.querySelector('path'), geo:'', len:0 }); }
+      el.canvas.addEventListener('click', () => { lPend = -1; lDeskCam = -1; if (lAct >= 0){ lAct = -1; lMS = 0; } }); addEventListener('keydown', e2 => { if (e2.key === 'Escape'){ lAct = -1; lMS = 0; } }); }
+    if (!lTitle) lTitle = document.querySelector('[data-ax=l-title]');
+    lTOut = Math.max(0, Math.min(1, lTOut + (lAct >= 0 ? 1 : -1) * dt / 0.35));   // (17 Nov) hover keeps the title; only a click makes way   // the title makes way while a zone's text is open (as K's title does for a hover preview)
+    // (30 Nov, Krispin, log) back from trust and security: the room's title waits while the camera is held at the last desk and
+    // only fades in as the camera arrives back at the overview (it showed at the desk, left with the camera's turn, then came back)
+    let lRh = 1; if (lDeskCam >= 0) lRh = 0; else if (lRet){ const k = 1 - Math.min(1, Math.max(Math.abs(lTn.x) / Math.max(0.05, Math.abs(lTnT)), lFw.x / 0.35)); lRh = sm(k); if (k > 0.995) lRet = 0; }
+    const to = v * sm(lw(C.lTitleA ?? 0.86, 1)) * (1 - sm(lTOut)) * (1 - (window.__axMHook ? window.__axMHook.titleOut || 0 : 0)) * lRh;   // (24 Nov) the room's title leaves as trust and security's comes in
+    // (25 Nov) L Skip: on the room's overview only (hidden while a zone is open); gone as trust and security begins
+    if (!lSkEl){ lSkEl = document.querySelector('[data-ax=l-skip]'); if (lSkEl) lSkEl.addEventListener('click', e2 => { e2.stopPropagation(); if (api.onLSkip) api.onLSkip(); }); }
+    if (lSkEl){ const mo = window.__axMHook ? Math.min(1, (window.__axMHook.roomOut || 0)) : 0, so = v * sm(lw(C.lTitleA ?? 0.86, 1)) * (1 - mo) * (1 - sm(lTOut)) * (lDeskCam >= 0 ? 0 : 1), s2 = lSkEl.style;   // (25 Nov) Krispin: only while no zone is open (the whole room in view)
+      s2.opacity = so.toFixed(3); s2.visibility = so > 0.001 ? 'visible' : 'hidden'; s2.pointerEvents = so > 0.5 ? 'auto' : 'none'; }
+    if (lTitle){ const t = lTitle.style; t.opacity = to.toFixed(3); t.visibility = to > 0.001 ? 'visible' : 'hidden';
+      // (17 Nov) centred, in the open space above the room: vertically centred between the header band and the top of the far wall
+      const r2 = BR(el.canvas), hz2 = (FB ? G.W : G.D) / 2, q = FB ? [-hz2, lY0 + G.H, 0] : [0, lY0 + G.H, -hz2];
+      _m.set(q[0] * S, q[1] * S, q[2] * S).project(camera); const wy = (0.5 - _m.y * 0.5) * r2.height, hd = C.heroHdrPx || 80, th = lTitle.offsetHeight || 0;
+      t.left = '50%'; t.right = 'auto'; t.transform = 'translateX(-50%)'; t.top = (mobile ? Math.max(hd + 8, Math.min((hd + wy) / 2 - th / 2, wy - 32 - th)) : 190 * Math.min(r2.width / 1440, r2.height / 900)).toFixed(0) + 'px'; }   /* (3 Dec) Figma: title top 190 */   // and at least 32 px clear of the wall
+    const lo = v * sm(lw(C.lTrigA ?? 0.9, 1)); lMobCard(lMobOn(), lo); lwrap.style.visibility = lo > 0.001 && !lMobOn() ? 'visible' : 'hidden';   /* (19 Nov) mobile: no triggers (Krispin) */ lwrap.style.opacity = (lo * (1 - (window.__axMHook ? window.__axMHook.roomOut || 0 : 0))).toFixed(3); lwrap.style.pointerEvents = 'none';   /* (24 Nov) fades out with the room into trust and security */
+    if (lo <= 0.001) return;
+    const r = BR(el.canvas), dg = C.kHovDiag ?? 40, fl2 = C.kHovFlat ?? 80, gp = C.kHovGap ?? 12, sides = [C.lSideC ?? -1, C.lSideO ?? -1, C.lSideA ?? 1], sidesX = [C.lSideCx ?? C.lSideC ?? -1, C.lSideOx ?? C.lSideO ?? -1, C.lSideAx ?? -1];   // (17 Nov) clicked: the side with room after the turn (advisors: left)
+    // (17 Nov, v3) K's trigger behaviour, the same driver as K's hover previews: each trigger eases its own k over kHovT; the ring
+    // grows with sm(k) (kHovRing); the line draws over the first 60% from the grown ring's edge (diagonal kHovDiag, flat kHovFlat);
+    // the text fades in over the last 55%. Text keeps inside the page margins. Room additions: hover shows the title only, a click
+    // opens the line and body below it; the clicked trigger keeps K's active fill
+    const T = Math.max(0.05, C.kHovT ?? 0.3), rg = C.kHovRing ?? 0.55;
+    ltr.forEach((t, i) => { _m.fromArray(lAnch[i]).multiplyScalar(S).project(camera); const bh = _m.z > 1, x = (_m.x * 0.5 + 0.5) * r.width, y = (0.5 - _m.y * 0.5) * r.height;
+      const tf = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`; t.b.style.transform = tf + ' translate(-50%, -50%)'; t.h.style.transform = tf;   /* (2 Dec, QA 26) fractional, on own layers (CSS): the trigger, line and text slide with the camera instead of being redrawn and snapped to whole pixels each frame */ t.b.style.visibility = bh ? 'hidden' : ''; t.h.style.visibility = bh || lMobOn() ? 'hidden' : '';
+      const on = i === lHov || i === lAct; t.k = Math.max(0, Math.min(1, (t.k || 0) + (on ? 1 : -1) * dt / T)); const hk = sm(t.k);
+      t.h.classList.toggle('is-x', i === lAct); t.b.classList.toggle('is-active', i === lAct);
+      { const hide = i !== (lAct >= 0 ? lAct : lLast) ? Math.min(1, Math.max(0, lFd.x)) : 0, op = (1 - hide).toFixed(3); t.b.style.opacity = op; t.h.style.opacity = op; t.b.style.pointerEvents = hide > 0.5 ? 'none' : ''; }   /* (17 Nov) while one zone is open the other triggers fade out (with the room dim) */
+      t.b.style.setProperty('--hk', hk.toFixed(3)); t.b.style.setProperty('--hkr', rg);
+      // the line starts on the ring's current edge (it grows with the ring), runs to the elbow at the grown ring's diagonal and then
+      // flat; rebuilt each frame while the ring is changing, so the line never leaves a gap to the ring
+      const lMk = (C.lMarkK ?? 1.25) * lMb(), c45 = Math.SQRT1_2, dgI = dg + (i === 1 ? (C.lOpsUp ?? 16) / c45 : 0), sd = (i === lAct ? sidesX[i] : sides[i]) >= 0 ? 1 : -1, rF = 20 * lMk * (1 + rg), rN = 20 * lMk * (1 + rg * hk), ax = sd * rN * c45, ay = -rN * c45, ex = sd * (rF + dgI) * c45, ey = -(rF + dgI) * c45, fx = ex + sd * fl2;   /* (17 Nov) operations: title lOpsUp px higher (longer diagonal), clear of the C-suite trigger */
+      const g = [sd, rg, dgI, fl2, gp, Math.round(x / 8), hk.toFixed(3)].join();
+      if (t.geo !== g){ const side = t.sd !== sd || t.gx !== Math.round(x / 8); t.geo = g; t.sd = sd; t.gx = Math.round(x / 8);
+        t.path.setAttribute('d', `M${ax.toFixed(1)} ${ay.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}L${fx.toFixed(1)} ${ey.toFixed(1)}`); t.len = (rF + dgI - rN) + fl2; t.path.style.strokeDasharray = t.len.toFixed(1);
+        if (side){ t.h.classList.toggle('is-l', sd < 0); const mg = GXP(r.width), tx2 = x + fx + sd * gp; const lw9 = mobile ? 380 : [484, 499, 484][i] * Math.min(r.width / 1440, r.height / 900); t.tx.style.maxWidth = (i === lAct ? lw9 : Math.max(160, Math.min(lw9, sd < 0 ? tx2 - mg : r.width - mg - tx2))).toFixed(0) + 'px';   /* (3 Dec) Figma persona widths: leadership 484, operations 499, advisors 484 */   /* (24 Nov) an opened zone keeps its final width while the camera turns: near the edge the width followed the trigger and the text re-wrapped as it rolled in (Advisors) */
+          t.mh = null; } t.txX = fx + sd * (mobile ? gp : (sd < 0 ? 21 : 28.5) * Math.min(r.width / 1440, r.height / 900)); t.txY = ey; t.txL = sd < 0; }   /* (3 Dec) Figma: text 21 px clear of the line's end on the left side, 28.5 on the right */
+      /* (2 Dec, QA 26: the text jumped up and down as it faded in) the body opened by a grid-row animation in whole pixels while the block
+         stayed centred on the line, so the title stepped up by half of each new pixel. Now the body has its full height from the start and
+         is revealed by a clip; the block's shift (half the opened height) is a sub-pixel transform on the same eased progress */
+      { const xo = i === lAct; t.xk = Math.max(0, Math.min(1, (t.xk || 0) + (xo ? 1 : -1) * dt / (xo ? 0.45 : 0.35))); const xp = t.xk * t.xk * (3 - 2 * t.xk);
+        if (!t.mh){ const mi = t.h.querySelector('.ax-l-more > div'), tt2 = t.h.querySelector('.ax-k-hov-t'); t.mi = mi; t.mh = { b: mi ? mi.offsetHeight : 0, t: tt2 ? tt2.offsetHeight + (parseFloat(getComputedStyle(tt2).marginBottom) || 0) : 0 }; }
+        const full = t.mh.t + t.mh.b, o9 = 66 * Math.min(r.width / 1440, r.height / 900), oy = mobile ? -(t.mh.t + t.mh.b * xp) / 2 : -(t.mh.t / 2 + (o9 - t.mh.t / 2) * xp);   /* (3 Dec) Figma: an open persona's name sits 66 px above the line (the gold line level with it) */
+        t.tx.style.transform = `translate3d(${t.txX.toFixed(2)}px, ${(t.txY + oy).toFixed(2)}px, 0) translate(${t.txL ? '-100%' : '0'}, 0)`;
+        if (t.mi){ const cb = (t.mh.b * (1 - xp)).toFixed(2); if (t.mcb !== cb){ t.mcb = cb; t.mi.style.clipPath = `inset(0 -40px ${cb}px -40px)`; } }
+        if (full !== t.mfull){ t.mfull = full; } }
+      const labOn = !!(C.lLabOn ?? 1), ka = labOn && i !== lAct ? 0 : t.k;   /* (19 Nov) labels on: hover only grows the ring; the line and text open on click */
+      { const ls = t.lab.style, lv = labOn ? 1 - Math.min(1, Math.max(0, lFd.x)) : 0; spring(t.gy, lAct < 0 && lHov >= 0 && i !== lHov ? 1 : 0, C.kLabGreyT ?? 0.3, dt);
+        ls.visibility = lv > 0.01 && !bh && !lMobOn() ? '' : 'hidden'; ls.opacity = lv.toFixed(3); ls.pointerEvents = lv > 0.5 ? 'auto' : 'none';
+        ls.transform = `translate3d(${(x - (C.kLabGap ?? 40) - 20 * ((C.lMarkK ?? 1.25) * lMb() - 1)).toFixed(2)}px, ${y.toFixed(2)}px, 0) translate(-100%, -50%)`; t.lab.firstChild.style.opacity = (1 - (1 - (C.kLabGreyTo ?? 0.4)) * Math.min(1, Math.max(0, t.gy.x))).toFixed(3); }
+      const lk = sm(Math.min(1, ka / 0.6)), tk = sm(Math.max(0, (ka - 0.45) / 0.55)); t.path.style.strokeDashoffset = (t.len * (1 - lk)).toFixed(1); t.tx.style.opacity = tk.toFixed(3); t.tx.style.pointerEvents = tk > 0.5 ? 'auto' : 'none'; });
+  }
+  function off(){ if (lwrap) lwrap.style.visibility = 'hidden'; if (lTitle){ lTitle.style.opacity = '0'; lTitle.style.visibility = 'hidden'; } if (tEl){ tEl.style.opacity = '0'; tEl.style.visibility = 'hidden'; } active = -1; if (cards) cards.forEach(c => { c.classList.remove('is-active'); c.setAttribute('aria-hidden', 'true'); }); if (pts) pts.visible = false; if (wrap) wrap.style.visibility = 'hidden'; }
   // dev only (sandbox tests): hold the fill of marker i at amount a (null releases)
   const devHold = (i, a) => { active = i; hold = a; };
   // scroll steps (6 Nov): step 0 is the overview, 1 to 6 the capabilities in card order (top block down to the base step)
   const step = i => { active = i <= 0 ? -1 : K_TOP.indexOf(i - 1); };
+  // (24 Nov) trust and security: screen positions of a sample of the room's particles (its zones, furniture, windows), where the
+  // room stands now, for tsec.js to start its dust from. Built positions (aTo), projected with the current camera; on screen only
+  /* (4 Dec, Krispin 21:52, L to M fresh build, lm.js) the room as it is drawn now, read from the room's own drawing code: each particle
+     writes its screen place, size and on-screen brightness into a data texture (two passes), read back. Nothing is recomputed outside
+     the shader, so hidden particles come back dark and dimmed ones dimmed. Returns only particles that give light */
+  window.__axLDbg = () => [lAct, lDeskCam, lMS, lFd.x, kMat && kMat.uniforms.uBright ? kMat.uniforms.uBright.value : -1, camera.position.x, camera.position.y, camera.position.z, pts && pts.visible ? 1 : 0];   /* (5 Dec, diagnostic) the room's view state per frame */
+  window.__axLHome = () => api.lHome(); window.__axLSig = () => api.lSig(); window.__axLBusy = () => !!api.lBusy() || Math.abs(lFd.x - (lAct >= 0 ? 1 : 0)) > 0.02;
+  window.__axRoomData = () => { if (!pts) return null; const t0 = performance.now(), g = pts.geometry, N = g.attributes.position.count, TW = 1024, TH = Math.ceil(N / TW);
+    const tail = `
+#ifdef AX_DATA
+      { vec4 cp = gl_Position; float ok = step(0.0001, cp.w) * step(uKCull, vB) * step(0.01, gl_PointSize);
+#if AX_DATA == 1
+        vD = vec4(cp.xy / max(cp.w, 1e-6), vB * ok, gl_PointSize);
+#else
+        vD = vec4(vCoreScale, cp.w, ok, aKind);
+#endif
+        float id = aIdx; gl_Position = vec4((mod(id, ${TW}.0) + 0.5) / ${TW}.0 * 2.0 - 1.0, (floor(id / ${TW}.0) + 0.5) / ${TH}.0 * 2.0 - 1.0, 0.0, 1.0); gl_PointSize = 1.0; }
+#endif
+    }`;
+    const vs = '#ifdef AX_DATA\nvarying vec4 vD; attribute float aIdx;\n#endif\n' + kMat.vertexShader.replace(/\}\s*$/, tail), fs = 'varying vec4 vD; void main(){ gl_FragColor = vD; }';
+    const rd = new THREE.WebGLRenderTarget(TW, TH, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }), out = [];
+    const tmp = new THREE.Scene(), bufs = []; if (!g.attributes.aIdx || g.attributes.aIdx.count !== N){ const ix = new Float32Array(N); for (let i = 0; i < N; i++) ix[i] = i; g.setAttribute('aIdx', new THREE.BufferAttribute(ix, 1)); }
+    const se = renderer.debug.onShaderError, cc0 = renderer.getClearColor(new THREE.Color()), ca0 = renderer.getClearAlpha(), rt0 = renderer.getRenderTarget(); let bad = false; renderer.debug.onShaderError = () => { bad = true; }; try {
+    for (const k of [1, 2]){ const m = new THREE.ShaderMaterial({ uniforms: kMat.uniforms, defines: { AX_DATA: k }, vertexShader: vs, fragmentShader: fs, blending: THREE.NoBlending, depthTest: false, depthWrite: false });
+      const p = new THREE.Points(g, m); p.frustumCulled = false; p.matrixAutoUpdate = false; p.matrix.copy(pts.matrixWorld); p.matrixWorld.copy(pts.matrixWorld); tmp.add(p);
+      renderer.setRenderTarget(rd); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(tmp, camera); tmp.remove(p); m.dispose();
+      const b = new Float32Array(TW * TH * 4); renderer.readRenderTargetPixels(rd, 0, 0, TW, TH, b); bufs.push(b); }
+    } catch (e) { bad = true; } finally { renderer.debug.onShaderError = se; renderer.setRenderTarget(rt0); renderer.setClearColor(cc0, ca0); rd.dispose(); }
+    if (bad) return null;
+    const [A, B] = bufs; let n = 0; for (let i = 0; i < N; i++) if (B[i * 4 + 2] > 0.5) n++;
+    const D = new Float32Array(n * 6), KD = new Float32Array(n), IX = new Int32Array(n); let j = 0, jk = 0;   // x, y (NDC), brightness, size (device px), core scale, depth; KD: particle type; IX: its index in the room
+    for (let i = 0; i < N; i++){ if (B[i * 4 + 2] <= 0.5) continue; D[j++] = A[i * 4]; D[j++] = A[i * 4 + 1]; D[j++] = A[i * 4 + 2]; D[j++] = A[i * 4 + 3]; D[j++] = B[i * 4]; D[j++] = B[i * 4 + 1]; IX[jk] = i; KD[jk++] = B[i * 4 + 3]; }
+    const u = kMat.uniforms; return { data: D, kind: KD, src: IX, n, N, ms: Math.round(performance.now() - t0), col: [u.uCoreCol.value.r, u.uCoreCol.value.g, u.uCoreCol.value.b], core: u.uCore.value, coreK: u.uCoreK.value, bright: u.uBright.value, cap: (C.goldCap ?? 1) ? 1 : 0 }; };
+  /* (5 Dec, Krispin 13:24, item 4) the same capture without stopping the page: both passes are drawn, then read from the graphics card in
+     the background (WebGL2 pixel buffer and fence); poll() returns null until the data is there, then the same object as __axRoomData.
+     null when WebGL2 or float targets are missing (lm.js then uses __axRoomData) */
+  window.__axRoomCapture = () => { if (!pts) return null; const gl = renderer.getContext(); if (!(typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext)) return null;
+    const t0 = performance.now(), g = pts.geometry, N = g.attributes.position.count, TW = 1024, TH = Math.ceil(N / TW);
+    const tail = `
+#ifdef AX_DATA
+      { vec4 cp = gl_Position; float ok = step(0.0001, cp.w) * step(uKCull, vB) * step(0.01, gl_PointSize);
+#if AX_DATA == 1
+        vD = vec4(cp.xy / max(cp.w, 1e-6), vB * ok, gl_PointSize);
+#else
+        vD = vec4(vCoreScale, cp.w, ok, aKind);
+#endif
+        float id = aIdx; gl_Position = vec4((mod(id, ${TW}.0) + 0.5) / ${TW}.0 * 2.0 - 1.0, (floor(id / ${TW}.0) + 0.5) / ${TH}.0 * 2.0 - 1.0, 0.0, 1.0); gl_PointSize = 1.0; }
+#endif
+    }`;
+    const vs = '#ifdef AX_DATA\nvarying vec4 vD; attribute float aIdx;\n#endif\n' + kMat.vertexShader.replace(/\}\s*$/, tail), fs = 'varying vec4 vD; void main(){ gl_FragColor = vD; }';
+    if (!g.attributes.aIdx || g.attributes.aIdx.count !== N){ const ix = new Float32Array(N); for (let i = 0; i < N; i++) ix[i] = i; g.setAttribute('aIdx', new THREE.BufferAttribute(ix, 1)); }
+    const se = renderer.debug.onShaderError, cc0 = renderer.getClearColor(new THREE.Color()), ca0 = renderer.getClearAlpha(), rt0 = renderer.getRenderTarget(), u = kMat.uniforms;
+    const rts = [], bufs = [], sz = TW * TH * 4; let bad = false, sync = null; renderer.debug.onShaderError = () => { bad = true; };
+    try { const tmp = new THREE.Scene();
+      for (const k of [1, 2]){ const rt = new THREE.WebGLRenderTarget(TW, TH, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false }); rts.push(rt);
+        const m = new THREE.ShaderMaterial({ uniforms: kMat.uniforms, defines: { AX_DATA: k }, vertexShader: vs, fragmentShader: fs, blending: THREE.NoBlending, depthTest: false, depthWrite: false });
+        const p = new THREE.Points(g, m); p.frustumCulled = false; p.matrixAutoUpdate = false; p.matrix.copy(pts.matrixWorld); p.matrixWorld.copy(pts.matrixWorld); tmp.add(p);
+        renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(tmp, camera); tmp.remove(p); m.dispose();
+        const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.bufferData(gl.PIXEL_PACK_BUFFER, sz * 4, gl.STREAM_READ); gl.readPixels(0, 0, TW, TH, gl.RGBA, gl.FLOAT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); }
+      sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+    } catch (e) { bad = true; } finally { renderer.debug.onShaderError = se; renderer.setRenderTarget(rt0); renderer.setClearColor(cc0, ca0); }
+    const meta = { col: [u.uCoreCol.value.r, u.uCoreCol.value.g, u.uCoreCol.value.b], core: u.uCore.value, coreK: u.uCoreK.value, bright: u.uBright.value, cap: (C.goldCap ?? 1) ? 1 : 0 };
+    const free = () => { bufs.forEach(b => gl.deleteBuffer(b)); rts.forEach(r => r.dispose()); if (sync) gl.deleteSync(sync); sync = null; };
+    if (bad || !sync){ free(); return null; }
+    let out = null, gone = false;
+    return { issueMs: Math.round(performance.now() - t0), poll(){ if (out || gone) return out; const st = gl.clientWaitSync(sync, 0, 0);
+        if (st === gl.WAIT_FAILED){ gone = true; free(); return null; } if (st === gl.TIMEOUT_EXPIRED) return null;
+        const r0 = performance.now(), A = new Float32Array(sz), B = new Float32Array(sz);
+        gl.bindBuffer(gl.PIXEL_PACK_BUFFER, bufs[0]); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, A); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, bufs[1]); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, B); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); free();
+        out = Object.assign({ raw: true, A, B, N, ms: Math.round(performance.now() - t0), readMs: Math.round(performance.now() - r0) }, meta); return out; },   // lm.js unpacks it in slices
+      get failed(){ return gone && !out; }, cancel(){ if (!out && !gone){ gone = true; free(); } } }; };
+
+  /* (6 Dec, Krispin: back from M the camera travels from Operations & Finance to the centre as one movement while the room forms) the room's
+     particles the L to M transition carries, drawn here each frame through the live camera into a small float target and read back in the
+     background (pixel buffer and fence, ready a frame later). lm.js aims the travelling particles at these live places, with their live
+     size and light, so a particle lands exactly where this layer then draws it. on(src, ts): src, the room index of each carried particle
+     (in the transition's order); ts, the M progress at which it lands. tick(): after each draw while on. off(): at the end of the way back */
+  const RL = { on: false, ready: false, data: null, stamp: 0, TW: 512, TH: 1, n: 0, minPx: 1, bright: 1, key: '' };
+  window.__axLLive = RL;
+  let rlG = null;
+  RL.free = () => { if (!rlG) return; const gl = renderer.getContext(); rlG.pb.forEach(b => { gl.deleteBuffer(b.buf); if (b.sync) gl.deleteSync(b.sync); }); rlG.rt.dispose(); rlG.m.dispose(); rlG.sg.dispose(); rlG = null; };
+  RL.set = (src, ts, key) => { RL.off(); if (!pts || !src || !src.length) return false; const gl = renderer.getContext();
+    if (!(typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext)) return false;
+    const g = pts.geometry, N = g.attributes.position.count, n = src.length, TW = RL.TW, TH = Math.max(1, Math.ceil(n / TW));
+    let F = g.attributes.aLMc, Tt = g.attributes.aLMt, Sl = g.attributes.aLSl;
+    if (!F || F.count !== N){ F = new THREE.BufferAttribute(new Float32Array(N), 1); g.setAttribute('aLMc', F); }
+    if (!Tt || Tt.count !== N){ Tt = new THREE.BufferAttribute(new Float32Array(N), 1); g.setAttribute('aLMt', Tt); }
+    if (!Sl || Sl.count !== N){ Sl = new THREE.BufferAttribute(new Float32Array(N), 1); g.setAttribute('aLSl', Sl); }
+    F.array.fill(0); Tt.array.fill(-1); Sl.array.fill(-1); const ix = new Uint32Array(n);
+    for (let j = 0; j < n; j++){ const i = src[j]; if (i < 0 || i >= N) return false; F.array[i] = 1; Tt.array[i] = ts[j]; Sl.array[i] = j; ix[j] = i; }
+    F.needsUpdate = Tt.needsUpdate = Sl.needsUpdate = true;
+    // each carried particle's place in the world (the room's furniture is held still), so lm.js projects it through this frame's camera
+    pts.updateMatrixWorld(true); const WP = new Float32Array(n * 3), wv = new THREE.Vector3(), P = g.attributes.position;
+    for (let j = 0; j < n; j++){ wv.set(P.getX(ix[j]), P.getY(ix[j]), P.getZ(ix[j])).applyMatrix4(pts.matrixWorld); WP[j * 3] = wv.x; WP[j * 3 + 1] = wv.y; WP[j * 3 + 2] = wv.z; }
+    const sg = new THREE.BufferGeometry(); for (const k in g.attributes) sg.setAttribute(k, g.attributes[k]); sg.setIndex(new THREE.BufferAttribute(ix, 1));
+    const tail = `
+      { vec4 cp = gl_Position; float ok = step(0.0001, cp.w) * step(uKCull, vB) * step(0.01, gl_PointSize);
+        vL = vec4(cp.xy / max(cp.w, 1e-6), vB * ok, gl_PointSize);
+        gl_Position = vec4((mod(aLSl, ${TW}.0) + 0.5) / ${TW}.0 * 2.0 - 1.0, (floor(aLSl / ${TW}.0) + 0.5) / ${TH}.0 * 2.0 - 1.0, 0.0, 1.0); gl_PointSize = 1.0; }
+    }`;
+    const vs = 'varying vec4 vL; attribute float aLSl;\n' + kMat.vertexShader.replace(/\}\s*$/, tail), fs = 'varying vec4 vL; void main(){ gl_FragColor = vL; }';
+    const m = new THREE.ShaderMaterial({ uniforms: kMat.uniforms, vertexShader: vs, fragmentShader: fs, blending: THREE.NoBlending, depthTest: false, depthWrite: false });
+    const p = new THREE.Points(sg, m); p.frustumCulled = false; p.matrixAutoUpdate = false; const sc = new THREE.Scene(); sc.add(p);
+    const rt = new THREE.WebGLRenderTarget(TW, TH, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+    const sz = TW * TH * 4, pb = [0, 1, 2].map(() => { const buf = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, sz * 4, gl.STREAM_READ); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); return { buf, sync: null }; });
+    rlG = { sg, m, p, sc, rt, pb, k: 0, sz }; RL.data = new Float32Array(sz); RL.TW = TW; RL.TH = TH; RL.n = n; RL.key = key || ''; RL.wpos = WP; RL.cam = camera; RL.seaHost = true; RL.ready = false; RL.stamp = 0; RL.on = true; return true; };
+  RL.off = () => { RL.on = false; RL.ready = false; RL.free(); };
+  RL.tick = () => { if (!RL.on || !rlG || !pts) return; const gl = renderer.getContext(), G = rlG, u = kMat.uniforms;
+    // collect the newest finished read (oldest first, so the newest wins)
+    for (let q = 1; q <= G.pb.length; q++){ const b = G.pb[(G.k + q) % G.pb.length]; if (!b.sync) continue; const st = gl.clientWaitSync(b.sync, 0, 0);
+      if (st === gl.WAIT_FAILED){ gl.deleteSync(b.sync); b.sync = null; continue; } if (st === gl.TIMEOUT_EXPIRED) continue;
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b.buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, RL.data); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteSync(b.sync); b.sync = null;
+      RL.minPx = b.minPx; RL.bright = b.bright; RL.stamp++; RL.ready = true; }
+    const b = G.pb[G.k]; if (b.sync){ gl.deleteSync(b.sync); b.sync = null; }   // still busy: this slot is reused (its read is dropped)
+    const rt0 = renderer.getRenderTarget(), cc0 = renderer.getClearColor(new THREE.Color()), ca0 = renderer.getClearAlpha();
+    G.p.matrixWorld.copy(pts.matrixWorld); renderer.setRenderTarget(G.rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(G.sc, camera);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b.buf); gl.readPixels(0, 0, RL.TW, RL.TH, gl.RGBA, gl.FLOAT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    b.sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+    // the room's smallest point size (its core scale is size / minPx, clamped 1 to 4) and the light, as they were for this read
+    b.minPx = u.uMinPx.value * u.uPR.value * 3.0 * u.uHk.value * 0.55 * u.uLMin.value; b.bright = u.uBright.value;
+    renderer.setRenderTarget(rt0); renderer.setClearColor(cc0, ca0); G.k = (G.k + 1) % G.pb.length; };
+  window.__axRoomPts = (n = 8000) => { if (!pts) return []; const g = pts.geometry, K = g.attributes.aKind, T = g.attributes.aTo; if (!K || !T) return [];
+    const r = BR(el.canvas), v = new THREE.Vector3(), out = [], idx = []; pts.updateMatrixWorld(true);
+    for (let i = 0; i < K.count; i++){ const k = K.getX(i); if ((k > 15.5 && k < 19.5) || k > 30.5) idx.push(i); }
+    for (let j = 0; j < idx.length && out.length < n; j += Math.max(1, Math.floor(idx.length / n))){ const i = idx[j]; v.set(T.getX(i), T.getY(i), T.getZ(i)).applyMatrix4(pts.matrixWorld).project(camera);
+      if (v.z < -1 || v.z > 1 || Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue; out.push([r.left + (v.x + 1) / 2 * r.width, r.top + (1 - v.y) / 2 * r.height]); }
+    return out; };
+  // (24 Nov) trust and security: give each particle on screen a place on a card. Targets come from tsec.js as screen points per
+  // card (order: SOC 2, row 1 left to right, row 2 left to right). The room's own particles go first, then the rest on screen, up
+  // to mPull; the top of the screen feeds the SOC 2 card, the middle row 1, the bottom row 2, left to right within each
+  /* (4 Dec) the morph's setup as a generator: start() runs it at once; the idle preparation in L runs it a few milliseconds at a time */
+  window.__axMorph = { start(T){ const g = this.gen(T); let r; do { r = g.next(); } while (!r.done); return r.value; }, *gen(T){ if (!pts || !T || !T.cards) return false; const g = pts.geometry, K = g.attributes.aKind, TO = g.attributes.aTo, P = g.attributes.position, MT = g.attributes.aMT, MD = g.attributes.aMD; if (!MT || !MD) return false;
+      const r = BR(el.canvas), W = r.width, H = r.height, v = new THREE.Vector3(); pts.updateMatrixWorld(true); camera.updateMatrixWorld(true);
+      const mvm = new THREE.Matrix4().multiplyMatrices(camera.matrixWorldInverse, pts.matrixWorld), room = [], rest = [];
+      // the room's centre view (where the way back lands): the camera lPose gives with no zone, no turn and no dim
+      let ovw = null; if (lRoomB){ const sv = [lFw.x, lTn.x, lDy.x, lFd.x, lDrag.x]; lFw.x = lTn.x = lDy.x = lFd.x = lDrag.x = 0; const oc = camera.clone(), S0 = (C.kSize ?? 1) * 0.8; lPose(S0, _lc, _lt); lFw.x = sv[0]; lTn.x = sv[1]; lDy.x = sv[2]; lFd.x = sv[3]; lDrag.x = sv[4];   /* (2 Dec, mobile) the centre view on mobile too (the thumb turn left out) */
+        oc.position.copy(_lc); oc.lookAt(_lt); oc.updateMatrixWorld(true); ovw = new THREE.Matrix4().multiplyMatrices(oc.matrixWorldInverse, pts.matrixWorld); ovw.pj = oc.projectionMatrix; }
+      const v2 = new THREE.Vector3(), inOv = (i, f) => { v2.set(f ? TO.getX(i) : P.getX(i), f ? TO.getY(i) : P.getY(i), f ? TO.getZ(i) : P.getZ(i)).applyMatrix4(ovw); if (-v2.z <= 0.05) return false; v2.applyMatrix4(ovw.pj); return Math.abs(v2.x) <= 1.1 && Math.abs(v2.y) <= 1.1; };
+      /* (4 Dec) to the sea, with the way down going home (lHomeFwd), the room is taken as the centre view shows it: the camera is on its way
+         there, and the setup no longer depends on the zone or desk the visitor is at, so it can be made ahead of time in L (mPrepHome) */
+      const useHome = !!(T.pts && ovw && (C.mHomeFwd ?? 1) && (C.mPrepHome ?? 1)), mvU = useHome ? ovw : mvm, pjU = useHome ? ovw.pj : camera.projectionMatrix;
+      for (let i = 0; i < K.count; i++){ if ((i & 32767) === 32767) yield 0; const k = K.getX(i); MD.setXYZW(i, -1, 0, 0, 0); const f = k > 1.5 && k < 2.5; v.set(f ? TO.getX(i) : P.getX(i), f ? TO.getY(i) : P.getY(i), f ? TO.getZ(i) : P.getZ(i)).applyMatrix4(mvU); const dz = -v.z; if (dz <= 0.05) continue;
+        v.applyMatrix4(pjU); const onS = !(Math.abs(v.x) > 1.3 || Math.abs(v.y) > 1.3);
+        // (2 Dec, Krispin: the Advisors area faded in on the way back) the way back lands on the room's centre view (lHome), which shows parts
+        // that were off screen from a desk: those take part too (they leave from and return to beyond the edge of this view)
+        if (!onS && !(ovw && inOv(i, f))) continue; ((k > 15.5 && k < 19.5) || k > 29.5 ? room : rest).push([i, Math.min(W * 1.15, Math.max(-W * 0.15, (v.x + 1) / 2 * W)), Math.min(H * 1.15, Math.max(-H * 0.15, (1 - v.y) / 2 * H)), dz]); }   // in view, a little past the edges too (plants cut by the frame)
+      // (2 Dec, QA 30, Krispin: the whole room turns into the slabs, both ways) before: only the top screen band of the room went to the
+      // SOC 2 slab and the building to the wall up to its places; about three quarters of what was on screen faded. Now every particle on
+      // screen gets a place, by where it stands: outside the slabs' footprint, to the wall blocks near it (as many as the wall holds);
+      // everything else to the slab under its spot once the screen is mapped onto the slabs' area (top band SOC 2, then the two rows,
+      // left, centre, right). Rows keep their drop: their particles land above the slab and fall in with it (aMD.z 1). Off screen fades
+      /* (3 Dec, Krispin: the sea formed section by section, with a hard edge) the sea (msea.js) gives one list of points [x, y, arrival]:
+         each room particle goes to a point near its own place on screen (both ordered by fine rows, then left to right) and leaves at
+         that point's own arrival, a soft mix of height, a slow noise field and chance, so the room dissolves into the surface evenly */
+      /* (4 Dec, Krispin 12:24, L to M fix A) to the sea every particle keeps its own brightness (mSeaKeepB 1): the slabs' rule lifted all
+         of them to uMBr, so the city and tower hidden in L (95k of 144k on screen) lit up mid-flight as the central pillar and the fog */
+      if (T.pts){ const all0 = room.concat(rest), tp = T.pts, nt = tp.length / 3; if (!nt || !all0.length) return false;
+        /* (3 Dec, Krispin's log 15:41) each room particle now goes to a sea point in its own screen cell (40 px), or the nearest cell that has
+           one, so every particle travels a short way and the room dissolves where it stands (the rank mapping pulled the room up the screen,
+           and its sort took 360 ms) */
+        const zs0 = all0.map(q => q[3]).sort((a, b) => a - b), D0 = zs0[Math.floor(zs0.length / 2)] || 5, th0 = Math.tan(camera.fov * Math.PI / 360), A0 = W / H;
+        const CS = 40, NX = Math.ceil(W / CS) + 1, NY = Math.ceil(H / CS) + 1, cell = Array.from({ length: NX * NY }, () => []);
+        for (let j = 0; j < nt; j++){ const cx = Math.min(NX - 1, Math.max(0, Math.floor(tp[j * 3] / CS))), cy = Math.min(NY - 1, Math.max(0, Math.floor(tp[j * 3 + 1] / CS))); cell[cy * NX + cx].push(j); }
+        const pick = (x, y) => { const cx = Math.min(NX - 1, Math.max(0, Math.floor(x / CS))), cy = Math.min(NY - 1, Math.max(0, Math.floor(y / CS)));
+          for (let r = 0; r < 8; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++){ if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; const X = cx + dx, Y = cy + dy; if (X < 0 || Y < 0 || X >= NX || Y >= NY) continue; const c = cell[Y * NX + X]; if (c.length) return c[Math.floor(Math.random() * c.length)]; }
+          return Math.floor(Math.random() * nt); };
+        /* (4 Dec, Krispin 12:37) as the slabs did: the screen is mapped onto the sea's whole area. The sea's points are split into mSeaBands
+           bands by height; the room's particles, ordered top to bottom, are split over the bands in proportion to each band's points; in a
+           band, both ordered left to right, each particle takes the point at its share. The room spreads over the screen into the waves,
+           so it leaves no outline (the 40 px cells kept every particle inside the room's outline). mSeaMap 0 brings the cells back */
+        let tgt = null;
+        if ((C.mSeaMap ?? 1) === 1){ const NB = Math.max(1, Math.round(C.mSeaBands ?? 24)), M = all0.length;
+          /* (4 Dec, Krispin's log: setup 395 ms, a 431 ms frame) no full sorts: the room's particles are ordered top to bottom by a counting
+             sort on whole pixels, the sea's points are dealt into bands; only each band is sorted left to right, on typed arrays */
+          const bandOf = new Int32Array(nt), bCnt = new Int32Array(NB); for (let j = 0; j < nt; j++){ const b = Math.min(NB - 1, Math.max(0, Math.floor(tp[j * 3 + 1] / H * NB))); bandOf[j] = b; bCnt[b]++; }
+          const bStart = new Int32Array(NB + 1); for (let b = 0; b < NB; b++) bStart[b + 1] = bStart[b] + bCnt[b];
+          const bPts = new Int32Array(nt), fill = bStart.slice(0, NB); for (let j = 0; j < nt; j++) bPts[fill[bandOf[j]]++] = j;
+          const Y0 = -0.15 * H, NYB = Math.ceil(1.3 * H) + 2, yCnt = new Int32Array(NYB + 1), yb = new Int32Array(M), xs = new Float32Array(M);
+          for (let n = 0; n < M; n++){ const q = all0[n]; xs[n] = q[1]; const b = Math.min(NYB - 1, Math.max(0, Math.floor(q[2] - Y0))); yb[n] = b; yCnt[b + 1]++; }
+          for (let b = 0; b < NYB; b++) yCnt[b + 1] += yCnt[b];
+          const ord = new Int32Array(M); for (let n = 0; n < M; n++) ord[yCnt[yb[n]]++] = n;
+          tgt = new Int32Array(M); let k = 0, acc = 0;
+          for (let b = 0; b < NB; b++){ const c0 = bStart[b], c1 = bStart[b + 1], nb = c1 - c0; if (!nb) continue; acc += nb; const end = b === NB - 1 ? M : Math.round(M * acc / nt); if (end <= k) continue;
+            const grp = ord.slice(k, end).sort((a1, b1) => xs[a1] - xs[b1]), bp = bPts.slice(c0, c1).sort((a1, b1) => tp[a1 * 3] - tp[b1 * 3]), ng = grp.length;
+            for (let g = 0; g < ng; g++) tgt[grp[g]] = bp[Math.min(nb - 1, nb >= ng ? Math.floor((g + 0.5) * nb / ng) : Math.floor((g + Math.random()) * nb / ng))];   /* (4 Dec, 19:36) its own point where the band has enough */
+            k = end; yield 0; } }
+        yield 0;
+        const asg = new Int32Array(all0.length);
+        for (let n = 0; n < all0.length; n++){ if ((n & 32767) === 32767) yield 0; const [i, x, y] = all0[n], j0 = tgt ? tgt[n] : pick(x, y), q = j0 * 3, nx = tp[q] / W * 2 - 1, ny = 1 - tp[q + 1] / H * 2; asg[n] = j0;
+          const Dz = (C.mSeaOwnZ ?? 0) ? Math.max(0.5, all0[n][3]) : D0; MT.setXYZ(i, nx * Dz * th0 * A0, ny * Dz * th0, -Dz); MD.setXYZW(i, tp[q + 2], (Math.random() * 2 - 1) * (C.mSeaCurve ?? 0), 0, 0); }   /* (4 Dec, Sara call item 5, A) straight paths to the sea (mSeaCurve 0): the sideways bend turned the outward paths into rings round the centre, the warp hole */
+        if (T.assign) T.assign(asg); window.__axMorphN = [room.length, rest.length, all0.length, 0, 'sea']; kMat.uniforms.uMKeep.value = (C.mSeaKeepB ?? 1) ? 1 : 0; kMat.uniforms.uMDis.value = C.mSeaDis ?? 0;   /* (4 Dec, Krispin 19:06) no fade: every room particle stays lit and becomes the waves, as with the slabs (1 = the dissolve of option A) */ kMat.uniforms.uMUpAll.value = (C.mSeaUpRule ?? 1) ? 1 : 0; MT.needsUpdate = true; MD.needsUpdate = true; kMat.uniforms.uMFall.value = 0; kMat.uniforms.uMLock.value = T.lock ?? 0.1; return true; }
+      kMat.uniforms.uMKeep.value = 0; kMat.uniforms.uMUpAll.value = 0; kMat.uniforms.uMDis.value = 0;
+      const all = room.concat(rest), CB = T.cards.map(c => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; if (c) for (let j = 0; j < c.length; j += 2){ x0 = Math.min(x0, c[j]); x1 = Math.max(x1, c[j]); y0 = Math.min(y0, c[j + 1]); y1 = Math.max(y1, c[j + 1]); } return [x0, y0, x1, y1]; });
+      const G0 = CB.reduce((g, b) => [Math.min(g[0], b[0]), Math.min(g[1], b[1]), Math.max(g[2], b[2]), Math.max(g[3], b[3])], [1e9, 1e9, -1e9, -1e9]), gpad = C.mAllPad ?? 24;
+      const inG = q => q[1] >= G0[0] - gpad && q[1] <= G0[2] + gpad && q[2] >= G0[1] - gpad && q[2] <= G0[3] + gpad;
+      const outs = [], ins = []; all.forEach(q => (inG(q) ? ins : outs).push(q));
+      const WT = T.wall || [], nt = WT.length / 3, toWall = outs.slice(0, Math.min(nt, outs.length)), toCards = ins.concat(outs.slice(toWall.length)); window.__axMorphW = 0;
+      if (toWall.length){ const D0 = (() => { const z = toWall.map(q => q[3]).sort((a, b) => a - b); return z[Math.floor(z.length / 2)] || 5; })(), th0 = Math.tan(camera.fov * Math.PI / 360), A0 = W / H;
+        const m = toWall.length, sp = toWall.slice(), tg = []; const stp = nt / m; for (let j = 0; j < m; j++){ const q = Math.floor(j * stp) * 3; tg.push([WT[q], WT[q + 1], WT[q + 2]]); }
+        const RB = 12, band = (y) => Math.min(RB - 1, Math.max(0, Math.floor(y / H * RB))), ord = (a, b) => (band(a[1]) - band(b[1])) || (a[0] - b[0]);
+        sp.sort((a, b) => ord([a[1], a[2]], [b[1], b[2]])); tg.sort(ord);
+        sp.forEach(([i], j) => { const [sx, sy, ar] = tg[j], nx = sx / W * 2 - 1, ny = 1 - sy / H * 2; MT.setXYZ(i, nx * D0 * th0 * A0, ny * D0 * th0, -D0); MD.setXYZW(i, ar, (Math.random() * 2 - 1) * (C.mCurve ?? 1), 0, 1); });
+        window.__axMorphW = m; }
+      // in proportion to the slabs' sizes, keeping the order on screen: top to bottom split into the slab rows (SOC 2, then the two rows),
+      // each row's share left to right split into its slabs
+      const per = T.cards.map(() => []), live = CB.map((b, c) => !!(T.cards[c] && T.cards[c].length)), nT = T.cards.map(c => c ? c.length / 2 : 0);
+      const ordC = CB.map((b, c) => c).filter(c => live[c]).sort((a, b) => (CB[a][1] + CB[a][3]) - (CB[b][1] + CB[b][3])), rows = [];
+      ordC.forEach(c => { const cy = (CB[c][1] + CB[c][3]) / 2, r = rows[rows.length - 1]; if (r && Math.abs(cy - r.cy) < (C.mAllRowTol ?? 40)) r.cs.push(c); else rows.push({ cy, cs: [c] }); });
+      rows.forEach(r => r.cs.sort((a, b) => CB[a][0] - CB[b][0]));
+      const totT = ordC.reduce((s2, c) => s2 + nT[c], 0) || 1, byY = toCards.slice().sort((a, b) => a[2] - b[2]); let o = 0;
+      rows.forEach((r, ri) => { const rT = r.cs.reduce((s2, c) => s2 + nT[c], 0), n = ri === rows.length - 1 ? byY.length - o : Math.round(byY.length * rT / totT), grp = byY.slice(o, o + n).sort((a, b) => a[1] - b[1]); o += n; let o2 = 0;
+        r.cs.forEach((c, ci) => { const m = ci === r.cs.length - 1 ? grp.length - o2 : Math.round(grp.length * nT[c] / (rT || 1)); per[c] = grp.slice(o2, o2 + m); o2 += m; }); });
+      const zs = toCards.map(q => q[3]).sort((a, b) => a - b), D = zs[Math.floor(zs.length / 2)] || 5, th = Math.tan(camera.fov * Math.PI / 360), A = W / H;
+      per.forEach((cs, k) => { const c = T.cards[k]; if (!c || !c.length || !cs.length) return; const tg = []; for (let j = 0; j < c.length; j += 2) tg.push([c[j], c[j + 1]]); tg.sort((a, b) => a[0] - b[0]); cs.sort((a, b) => a[1] - b[1]);
+        cs.forEach(([i], ri) => { const [sx, sy] = tg[Math.min(tg.length - 1, Math.floor((ri + Math.random() * 0.999) / cs.length * tg.length))], nx = sx / W * 2 - 1, ny = 1 - sy / H * 2;
+          MT.setXYZ(i, nx * D * th * A, ny * D * th, -D); MD.setXYZW(i, (T.a0 ?? 0.22) + k * (T.da ?? 0.06), (Math.random() * 2 - 1) * (C.mCurve ?? 1), k === 0 ? 0 : 1, 0); }); });
+      window.__axMorphN = [room.length, rest.length, toCards.length, toWall.length, per.map(x => x.length).join('/')];
+      MT.needsUpdate = true; MD.needsUpdate = true; kMat.uniforms.uMFall.value = (T.fallPx || 0) * 2 * D * th / H; kMat.uniforms.uMLock.value = T.lock ?? 0.1; return true; } };
   // warm-up (6 Nov): build the tower and compile its shader while the page is idle, so arriving in K never stalls the scroll
   const warm = () => { if (!pts || key !== keyOf()) build(); if (renderer){ const v0 = pts.visible; pts.visible = true; try { renderer.compile(scene, camera); } catch (e) {} pts.visible = v0; } };
-  const api = { build, update, off, devHold, step, warm, onPick:null, get count(){ return pts ? pts.geometry.attributes.position.count : 0; } };
+  const api = { build, update, off, devHold, step, warm, onPick:null, onStep:null, onSkip:null, onLSkip:null, lp:0, lZone(i){ lAct = i; }, get lMS(){ return lMS; }, lMobOn(){ return lMobOn(); },
+    lMobStep(d){ const n = lMS + d; if (n < 0 || n > 3) return false; lMS = n; return true; },
+    // (24 Nov) desktop (Sara's list): in the room each scroll opens the next zone, left to right (advisors, C-suite, operations);
+    // past the last one the page carries on, before the first it leaves the room. A click moves the position to the clicked zone
+    // (25 Nov) back from trust and security, the scroll down in reverse: the camera holds the last desk's view (as the morph began)
+    // with the desk closed (no trigger, no text, no dimming) while the slabs turn back into the room; once the room has formed
+    // (lCamOff, called at the end of M) the camera carries on back to the overview
+    lClose(){ if (lMobOn()) return; if (lAct >= 0){ lDeskCam = lAct; lRet = 1; } lAct = -1; lPend = -1; },
+    lCamOff(){ if (lDeskCam >= 0) lDeskCam = -1; },
+    lSig(){ return lAct + ',' + lDeskCam + ',' + lMS; },   // (4 Dec) the room's view state: a prepared morph is redone when it changes
+    // (2 Dec, QA 29, option A) back from trust and security while the room is held in the cards (off screen): the camera goes to the
+    // centre-back view at once, unseen, so the room forms straight around it (was: formed at the desk, then a 2.4 s turn)
+    /* (5 Dec, Krispin 20:50 to 20:54: scrolling up is the way down in reverse, landing in the centre, the camera moving on from Operations
+       & Finance without a stop) lSnap: the room's view as M starts down; lRestore: that view back as M starts up (the room is hidden
+       under the transition), so the reverse lands on the transition's first frame; lHomeTo(c): the camera from that view to the centre
+       on c 0 to 1, driven by the same glide as the reverse */
+    lSnap(){ return { a: lAct, dc: lDeskCam, ms: lMS, last: lLast, v: [lFw.x, lTn.x, lDy.x, lFd.x, lDrag.x], z: [lZs[0].x, lZs[1].x] }; },
+    lRestore(q){ if (!q) return; lAct = q.a; lPend = -1; lDeskCam = q.dc; lMS = q.ms; lLast = q.last; lRet = 0; lRF = null; lRB = null; lRC = null; lDragT = 0;
+      [lFw, lTn, lDy, lFd, lDrag].forEach((o, i) => { o.x = q.v[i]; o.v = 0; }); lZs[0].x = q.z[0]; lZs[1].x = q.z[1]; lZs[0].v = lZs[1].v = 0; },
+    lHomeTo(c){ if (!lRC){ lRC = { v: [lFw.x, lTn.x, lDy.x, lFd.x, lDrag.x], c: 0 }; lAct = -1; lPend = -1; lDeskCam = -1; lMS = 0; lRet = 0; lRF = null; lRB = null; }
+      lRC.c = Math.min(1, Math.max(0, c)); if (lRC.c >= 1){ [lFw, lTn, lDy, lFd, lDrag].forEach(o => { o.x = 0; o.v = 0; }); lRC = null; } },
+    lHome(){ lMS = 0; lDragT = 0; lDrag.x = 0; lDrag.v = 0; lAct = -1; lPend = -1; lDeskCam = -1; lRet = 0; for (const o of [lFw, lTn, lDy, lFd]){ o.x = 0; o.v = 0; } },
+    // (2 Dec, QA 29, Krispin: a turn-round before the cards had settled still went desk, then turn) the room is partly on screen, so
+    // the camera cannot jump: it travels from the desk to the centre view as the room forms, on the remaining progress (p0 to 0)
+    lHomeFrom(p0){ lMS = 0; lDragT = 0; lRB = { p0: Math.max(0.05, p0), v: [lFw.x, lTn.x, lDy.x, lFd.x] }; lAct = -1; lPend = -1; lDeskCam = -1; lRet = 0; },
+    /* (4 Dec, Krispin 13:10, option a) the way down starts as the way back does: the zone, the desk camera and the room's dimming are
+       dropped, and the camera eases from where it is to the centre view over the first mHomeP of the glide, so both directions dissolve
+       the same fully lit room from the same view */
+    lHomeFwd(){ lMS = 0; lDragT = 0; lRF = { v: [lFw.x, lTn.x, lDy.x, lFd.x, lDrag.x], pe: Math.max(0.02, C.mHomeP ?? 0.2) }; lRB = null; lAct = -1; lPend = -1; lDeskCam = -1; lRet = 0; },
+    lHomeStep(p, dir){ if (lRF){ const w = Math.min(1, Math.max(0, p / lRF.pe)), e = w * w * (3 - 2 * w);
+        [lFw, lTn, lDy, lFd, lDrag].forEach((o, i) => { o.x = lRF.v[i] * (1 - e); o.v = 0; }); if (w >= 0.999 || dir < 0) lRF = null; return; }
+      if (!lRB) return; if (dir > 0){ lRB = null; return; } const w = Math.min(1, Math.max(0, 1 - p / lRB.p0)), e = w * w * (3 - 2 * w);
+      [lFw, lTn, lDy, lFd].forEach((o, i) => { o.x = lRB.v[i] * (1 - e); o.v = 0; }); if (w >= 0.999) lRB = null; },
+    lAtLast(){ return !lMobOn() && lAct >= 0 && lAct === LMZ[LMZ.length - 1]; },
+    // (27 Nov, Krispin) K: a capability is still arriving while its card has not fully opened or its screenshots/snippets are still
+    // fading in (the CSS transitions on the shot and its pieces, delays included). Infinite loops inside a snippet do not count
+    kBusy(){ if (active < 0 || !cards || root.classList.contains('ax-mobile')) return false; const want = K_TOP[active], ac = cards.find(c => +c.getAttribute('data-ax-k') === want);
+      if (!ac || !ac.classList.contains('is-active') || fc.x < 0.99) return true;
+      const sh = shots && shots.find(x => +x.getAttribute('data-ax-k-shot') === want); if (!sh) return false; if (!sh.classList.contains('is-active')) return true;
+      return sh.getAnimations({ subtree: true }).some(an => (typeof CSSTransition !== 'undefined' && an instanceof CSSTransition) && an.playState !== 'finished' && an.playState !== 'idle'); },
+    lStep(d){ if (lMobOn()) return this.lMobStep(d); if (!(C.lScrollSteps ?? 1)) return false; const cur = lPend >= 0 ? lPend : lAct, n = (cur < 0 ? 0 : LMZ.indexOf(cur) + 1) + d; if (n < 0 || n > 3) return false;
+      // (24 Nov) Krispin: the open zone closes first (the camera steps back out and turns back), then the next opens, as a click out and a click on the next would
+      const nz = n ? LMZ[n - 1] : -1; lAct = nz; lPend = -1; lDeskCam = -1; return true; },   // (25 Nov) desk to desk directly (Krispin: no backing out into the office)
+    lBusy(){ if (lMobOn()) return false; const zt = lZp[lAct] || [0, 0]; return lPend >= 0 || (lAct >= 0 ? Math.abs(lFw.x - (lAct === lMid ? (C.lFwdC ?? 0.47) : (C.lFwdS ?? 0.35))) > 0.04 || Math.abs(lZs[0].x - zt[0]) + Math.abs(lZs[1].x - zt[1]) > 0.05 || Math.abs(lTn.x - lTnT) > 2 : lFw.x > 0.02); }, get lDbg(){ return { tn:lTn.x, tnT:lTnT, fw:lFw.x, act:lAct, tw:ltr[0] && ltr[0].tx.offsetWidth }; }, get pts(){ return pts; }, get count(){ return pts ? pts.geometry.attributes.position.count : 0; } };
   return api;
 })();
 
+if (DEV) window.__axK = () => ({ n: kObj.count, l: kObj.lDbg });
 function setStatics(){
 diffGraph.update();
 scene.background.set(C.colBg); drawWordmark();
@@ -2018,10 +3520,17 @@ U.uBrkSeg.value = C.hBrkSeg ?? 8; U.uBrkDrift.value = C.hBrkDrift ?? 0.6; U.uBrk
 U.uBrkLobe.value = C.hBrkLobe ?? 0.25; U.uBrkScatter.value = C.hBrkScatter ?? 1;
 U.uSolPer.value = C.iLoopsPer ?? 2; U.uSolTube.value = C.iTube ?? 1.1; U.uSolFlat.value = C.iFlat ?? 1; U.uSolTwist.value = (C.iTwist ?? 30) * Math.PI / 180;
 U.uSolYaw.value = (C.iYaw ?? 28) * Math.PI / 180; U.uSolPitch.value = (C.iPitch ?? 6) * Math.PI / 180; U.uSolSize.value = C.iSize ?? 1.15; U.uSolThick.value = C.iThick ?? 0.03;
-U.uSolFillB.value = C.iFill ?? 0.35; U.uSolDust.value = C.iDust ?? 0.6; U.uSolFlash.value = C.iFlash ?? 2; U.uSolDofFar.value = C.iDofFar ?? 0.6; U.uSolTimeVar.value = C.iTimeVar ?? 1; U.uSolPointR.value = C.iPointR ?? 0.035; U.uSolPointPx.value = C.iPointPx ?? 1; U.uSolKnotR.value = C.iKnotR ?? 0.3; U.uSolKnotW.value = C.iKnotW ?? 0.008; U.uSolLumpy.value = C.iLumpy ?? 1; U.uSolKnotLoose.value = C.iKnotLoose ?? 0.6; U.uSolKnotKick.value = C.iKnotKick ?? 2; U.uSolSurge.value = Math.max(0.2, C.iSurge ?? 1.8); U.uSolSettle.value = C.iSettle ?? 0.35; U.uSolCloudSize.value = C.iCloudSize ?? 0.85; U.uSolLeftPull.value = C.iLeftPull ?? 0.7; U.uSolCloud.value = C.iCloud ?? 0.8; U.uSolLeftB.value = C.iLeftB ?? 0.6; U.uSolKnotWind.value = C.iKnotWind ?? 3; U.uSolKnotTwist.value = C.iKnotTwist ?? 1; U.uSolKnotSpin.value = C.iKnotSpin ?? 0.15; U.uSolDrawLag.value = Math.max(0.02, C.iDrawLag ?? 0.25); U.uSolTip.value = C.iTip ?? 1.5;
-{ // the solution (I): settings iG... (approved 2 Nov)
-  U.uSolOrder.value = C.iGOrder ?? 0.5; U.uSolGrowDir.value = (C.iGDir ?? 1) >= 0 ? 1 : -1; U.uSolCoreLen.value = C.iGCoreLen ?? 0.1; U.uSolCorePx.value = C.iGCorePx ?? 0.8; U.uSolCoreB.value = C.iGCoreB ?? 0.6; U.uSolSuckR.value = C.iGReach ?? 2.5; U.uSolSuckK.value = C.iGSuck ?? 0.4; U.uSolCurl.value = (C.iGCurl ?? 40) * Math.PI / 180; U.uSolWob.value = C.iGWobble ?? 0.03; U.uSolStreak.value = C.iGStreak ?? 0.8; U.uSolCoreR.value = C.iGCoreR ?? 0.32; U.uSolCoreWind.value = C.iGCoreWind ?? 1.5; U.uSolCoreSoft.value = C.iGCoreSoft ?? 0.12; U.uSolLight.value = C.iGLight ?? 0.15; U.uSolLightR.value = C.iGLightR ?? 0.2; U.uSolLightB.value = C.iGLightB ?? 1.2; U.uSolSpiral.value = C.iGSpiral ?? 1.6; U.uSolReel.value = Math.min(0.5, C.iGReel ?? 0.15); U.uSolKTurn.value = C.iGKnotTurn ?? 2.5; U.uSolCoreKeep.value = C.iGCoreKeep ?? 1; U.uSolLeftIn.value = C.iGLeftIn ?? 1; U.uSolKOrb.value = C.iGKnotOrbit ?? 0.6; U.uSolKTilt.value = C.iGKnotTilt ?? 0.35; U.uSolKEcc.value = C.iGKnotUneven ?? 0; U.uSolKArc.value = Math.min(1, Math.max(0.1, C.iGKnotArc ?? 1)); U.uSolKTex.value = C.iGKnotTexture ?? 0; U.uSolKLoose.value = C.iGKnotLoosen ?? 0; U.uSolHeartGrow.value = C.iGHeartSpread ?? 0; U.uSolResuck.value = C.iGResuck ?? 0; U.uSolResuckLead.value = Math.max(0.03, C.iGResuckLead ?? 0.3); U.uSolJoin.value = C.iGJoin ?? 0; U.uSolUnify.value = C.iGUnify ?? 0;
-  { U.uSolSwirl.value = (C.iGSwirl ?? 0) * Math.PI / 180; U.uSolKnotRot.value = 0; U.uSolWhip.value = 0; U.uSolSweep.value = C.iGSweep ?? 0.2; U.uSolOrbit.value = C.iGOrbit ?? 0.2; U.uSolLeftKeep.value = C.iGLeftKeep ?? 0.35; U.uSolStag.value = C.iGStagger ?? 1.2; } }
+U.uSolFillB.value = C.iFill ?? 0.35; U.uSolDust.value = C.iDust ?? 0.6; U.uSolSwirl.value = (C.iSwirl ?? 180) * Math.PI / 180; U.uSolFlash.value = C.iFlash ?? 2; U.uSolStag.value = C.iStagger ?? 0.6; U.uSolDofFar.value = C.iDofFar ?? 0.6; U.uSolTimeVar.value = C.iTimeVar ?? 1; U.uSolPointR.value = C.iPointR ?? 0.035; U.uSolPointPx.value = C.iPointPx ?? 1; U.uSolKnotR.value = C.iKnotR ?? 0.3; U.uSolKnotW.value = C.iKnotW ?? 0.008; U.uSolLumpy.value = C.iLumpy ?? 1; U.uSolKnotRot.value = C.iKnotRot ?? 4; U.uSolKnotLoose.value = C.iKnotLoose ?? 0.6; U.uSolKnotKick.value = C.iKnotKick ?? 2; U.uSolSurge.value = Math.max(0.2, C.iSurge ?? 1.8); U.uSolWhip.value = C.iWhip ?? 0.12; U.uSolSettle.value = C.iSettle ?? 0.35; U.uSolSweep.value = C.iSweep ?? 1.2; U.uSolLeftKeep.value = C.iLeftKeep ?? 0.7; U.uSolCloudSize.value = C.iCloudSize ?? 0.85; U.uSolLeftPull.value = C.iLeftPull ?? 0.7; U.uSolCloud.value = C.iCloud ?? 0.8; U.uSolOrbit.value = C.iOrbit ?? 0.6; U.uSolLeftB.value = C.iLeftB ?? 0.6; U.uSolKnotWind.value = C.iKnotWind ?? 3; U.uSolKnotTwist.value = C.iKnotTwist ?? 1; U.uSolKnotSpin.value = C.iKnotSpin ?? 0.15; U.uSolDrawLag.value = Math.max(0.02, C.iDrawLag ?? 0.25); U.uSolTip.value = C.iTip ?? 1.5;
+{ const gm = (C.iMode ?? 0) >= 0.5; U.uSolMode.value = gm ? 1 : 0;   // Growth version (2 Nov): its own settings (iG...); the Knot version's settings stay as locked
+  U.uSolOrder.value = C.iGOrder ?? 0.5; U.uSolGrowDir.value = (C.iGDir ?? 1) >= 0 ? 1 : -1; U.uSolCoreLen.value = C.iGCoreLen ?? 0.1; U.uSolCorePx.value = C.iGCorePx ?? 0.8; U.uSolCoreB.value = C.iGCoreB ?? 0.6; U.uSolSuckR.value = C.iGReach ?? 2.5; U.uSolSuckK.value = C.iGSuck ?? 0.4; U.uSolCurl.value = (C.iGCurl ?? 40) * Math.PI / 180; U.uSolWob.value = C.iGWobble ?? 0.03; U.uSolStreak.value = C.iGStreak ?? 0.8; U.uSolCoreR.value = C.iGCoreR ?? 0.32; U.uSolCoreWind.value = C.iGCoreWind ?? 1.5; U.uSolCoreSoft.value = C.iGCoreSoft ?? 0.12; U.uSolLight.value = C.iGLight ?? 0.15; U.uSolLightR.value = C.iGLightR ?? 0.2; U.uSolLightB.value = C.iGLightB ?? 1.2; U.uSolSpiral.value = C.iGSpiral ?? 1.6; U.uSolReel.value = Math.min(0.5, C.iGReel ?? 0.15); U.uSolKTurn.value = C.iGKnotTurn ?? 2.5; U.uSolCoreKeep.value = C.iGCoreKeep ?? 1; U.uSolLeftIn.value = C.iGLeftIn ?? 1; U.uSolKOrb.value = C.iGKnotOrbit ?? 0.6; U.uSolKTilt.value = C.iGKnotTilt ?? 0.35; U.uSolKEcc.value = C.iGKnotUneven ?? 0; U.uSolKArc.value = Math.min(1, Math.max(0.1, C.iGKnotArc ?? 1)); U.uSolKTex.value = C.iGKnotTexture ?? 0; U.uSolKLoose.value = C.iGKnotLoosen ?? 0; U.uSolHeartGrow.value = C.iGHeartSpread ?? 0; U.uSolResuck.value = C.iGResuck ?? 0; U.uSolResuckLead.value = Math.max(0.03, C.iGResuckLead ?? 0.3); U.uSolJoin.value = (C.iMode ?? 0) >= 0.5 ? (C.iGJoin ?? 0) : 0; U.uSolUnify.value = C.iGUnify ?? 0;
+  // (3 Dec, Krispin) organic sprouting (iGRand 1): loops keep their order round the ring (iGOrder), each start is placed in its own
+  // slot with a random offset (iGStartJit, share of a slot), and each loop grows at its own speed (iGDurVar: up to that share slower)
+  { const nL = Math.max(1, Math.round(C.insChains)) * Math.max(1, Math.round(C.iLoopsPer ?? 2)), on = (C.iGRand ?? 0) ? 1 : 0; U.uSolGRand.value = on; U.uSolGSet.value = Math.min(1, Math.max(0, C.iGSettle ?? 1)); U.uSolGSetP.value = Math.max(1, C.iGSettleP ?? 4);
+    if (on){ let sd = (C.iGSeed ?? 7) * 2654435761 >>> 0; const rnd = () => { sd = (sd + 0x6D2B79F5) >>> 0; let t = sd; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+      const o = C.iGOrder ?? 0.5, key = [], jit = Math.min(1.9, Math.max(0, C.iGStartJit ?? 0.8)), dv = Math.min(0.8, Math.max(0, C.iGDurVar ?? 0.45));
+      for (let i = 0; i < nL; i++) key.push({ i, k: rnd() * (1 - o) + ((i + 0.5) / nL) * o });
+      key.sort((a, b) => a.k - b.k).forEach((e, r) => { const st = Math.min(1, Math.max(0, (r + 0.5 + jit * (rnd() - 0.5)) / nL)); U.uSolGSt.value[e.i].set(st, 1 - dv * rnd()); }); } }
+  if (gm){ U.uSolSwirl.value = (C.iGSwirl ?? 0) * Math.PI / 180; U.uSolKnotRot.value = 0; U.uSolWhip.value = 0; U.uSolSweep.value = C.iGSweep ?? 0.2; U.uSolOrbit.value = C.iGOrbit ?? 0.2; U.uSolLeftKeep.value = C.iGLeftKeep ?? 0.35; U.uSolStag.value = C.iGStagger ?? 1.2; } }
 U.uSolMaskC.value.set(C.iMaskX ?? 0.4, C.iMaskY ?? 0.3); U.uSolMaskR.value = C.iMaskR ?? 0.5; U.uSolMaskF.value = Math.max(0.01, C.iMaskFeather ?? 0.8); U.uSolMaskA.value = Math.max(0.1, C.iMaskAspect ?? 1); U.uSolMaskAng.value = (C.iMaskAngle ?? 0) * Math.PI / 180;
 U.uSolFlowVar.value = C.iFlowVar ?? 0.3; U.uSolLoose.value = C.iLoose ?? 0.3; U.uSolLooseR.value = C.iLooseR ?? 0.03; U.uSolLooseB.value = C.iLooseB ?? 0.6; U.uSolWander.value = C.iWander ?? 0.5;
 U.uBrkKeep.value = C.hBrkKeep ?? 0.5; U.uBrkStyle.value = C.hBrkStyle ?? 0; U.uBrkDust.value = C.hBrkDust ?? 0.75; U.uBrkGap.value = C.hBrkGap ?? 0.35;
@@ -2031,7 +3540,12 @@ setStatics();
 // ---------- Copy blocks and geodesic organisation ----------
 const cbStartPx = i => C.cb1Px + i * (C.cbFadePx + C.cbHoldPx);
 let copyPos = 0;   // 0 to 1 over the copy scroll past keyframe E
-const cbTarget = i => { const k = clamp01((copyPos * C.copyPx - cbStartPx(i)) / Math.max(1, C.cbFadePx)); return smoother(k); };
+// (20 Nov) E steps: E1 at the start of the copy stretch, then E2, E3 and E4 every eStepPx; each item (and its projector) builds over
+// the whole step, so a triggered step plays the change from start to end
+const eStepPx = () => Math.max(100, C.eStepPx ?? 1000), eOn = () => (C.eStepsOn ?? 1) && !isStatic;
+let eFitK = 0, eFitA = 0, eFz = null, eSz = null;   // eFz: (25 Nov) the fit frozen at the start of F   // (24 Nov) E fit: screen px per world unit along the camera right, and the screen x of sphX 0 (last frame)
+const cbTarget = i => { if (eOn()) return smoother(clamp01((copyPos * C.copyPx - i * eStepPx()) / eStepPx()));
+  const k = clamp01((copyPos * C.copyPx - cbStartPx(i)) / Math.max(1, C.cbFadePx)); return smoother(k); };
 const cbE = [0, 0, 0], geoE = [0, 0, 0], geoV = [0, 0, 0];
 let geoUnwind = 0;
 const GEO_POLES = [[0.42, 0.80, 0.43], [-0.85, 0.05, 0.52], [0.40, -0.50, 0.77]].map(a => new THREE.Vector3(...a).normalize());
@@ -2065,9 +3579,11 @@ function stepCb(dt){
 }
 
 // ---------- Result claims and sphere turn ----------
-const claimsPx = () => (sx() - 1) * C.scrollLen - C.copyPx - C.fPx;   // scroll px past the move into the sphere
+const claimsPx = () => (sx() - 1) * C.scrollLen - C.copyPx - C.fPx;
+const claimsPxT = () => (warp(seq.target) - 1) * C.scrollLen - C.copyPx - C.fPx;   // (5 Dec) the same from the page's own scroll (not the scene's smoothed scroll, which trails it)   // scroll px past the move into the sphere
 const sphTurn = { th:0 };
-const sphTurnTarget = () => { const W = Math.max(1, C.clFadePx + C.clHoldPx), px0 = claimsPx(); let a = 0;
+const sphTurnTarget = () => { if (!(C.claimsOn ?? 1)){ const T = Math.max(1, C.fPx + (C.gPx || 0)); return clamp01((claimsPx() + C.fPx) / T) * (C.fgTurn ?? 360) * Math.PI / 180; }   // (20 Nov) one turn over the whole E4 to G move. (1 Dec) linear in the scroll: the glide's own ease shapes it (the extra smoothstep held it near still for the first 0.5 s)
+  const W = Math.max(1, C.clFadePx + C.clHoldPx), px0 = claimsPx(); let a = 0;
   for (let i = 0; i < 3; i++) a += sm((px0 - i * clLen()) / W); return a * C.clTurn * Math.PI / 180; };
 // G spin (28 Oct): the pull back drives a spin about the sphere's vertical axis. Scrolling through the pull back spins the sphere up
 // (gTurn degrees of drive over the whole pull back, at the speed of the scroll); it then coasts and slows with friction (gSpinCoast:
@@ -2080,7 +3596,10 @@ function stepSpin(dt){
   if (spin.prev === null) spin.prev = drive;
   const v = dt > 0 ? (drive - spin.prev) / dt : 0; spin.prev = drive;
   const mx = Math.max(0.1, C.gSpinMax ?? 6), vt = Math.max(-mx, Math.min(mx, v * (C.gSpinGain ?? 1)));
-  if (Math.abs(vt) > Math.abs(spin.w) || (vt * spin.w < 0 && Math.abs(vt) > 0.01)) spin.w += (vt - spin.w) * (1 - Math.exp(-dt / 0.25));   // spin up with the scroll
+  // (1 Dec) QA: going back from G, the reverse drive dragged the still-coasting spin through zero (a stop of about 0.3 s, then the
+  // turn back). A drive against the coasting spin now brakes it within about 0.1 s; the spin-up in the new direction follows
+  if (v * spin.w < 0 && Math.abs(v) > 0.01) spin.w *= Math.exp(-dt / 0.04);
+  else if (Math.abs(vt) > Math.abs(spin.w)) spin.w += (vt - spin.w) * (1 - Math.exp(-dt / 0.25));   // spin up with the scroll
   spin.w *= Math.exp(-dt / Math.max(0.1, C.gSpinCoast ?? 3));   // friction
   if (Math.abs(spin.w) < 1e-4) spin.w = 0;
   spin.th += spin.w * dt;
@@ -2092,16 +3611,22 @@ function stepSpin(dt){
 function heroGeo(scroll){
   const H = VH(), hh = heroGroupHeight();
   const D = Math.max(1, heroMY * H - hh / 2 - C.heroHdrPx), rate = D / Math.max(1e-4, C.heroSlideTo);
-  const off = scroll * rate, dockOff = Math.max(0, heroY * H - C.heroHdrPx / 2), dockAt = dockOff / rate;
-  return { H, off, m: clamp01((scroll - dockAt) / Math.max(1e-4, C.heroMorph)) };
+  const dockOff = Math.max(0, heroY * H - C.heroHdrPx / 2), dockAt = dockOff / rate;
+  // (3 Dec, Krispin) front-loaded: the hero runs on an ease-out curve of the scroll up to the end of its move to the header (rise,
+  // then slide), quick at the start and settling into the header; past that end the scroll maps one to one (continuous there)
+  const hE = dockAt + Math.max(1e-4, C.heroMorph), q = scroll < hE ? hE * (1 - Math.pow(1 - Math.max(0, scroll) / hE, C.heroEaseP ?? 2)) : scroll;
+  return { H, off: q * rate, m: clamp01((q - dockAt) / Math.max(1e-4, C.heroMorph)) };
 }
 function placeWordmark(scroll){
   const dist = Math.max(0.2, Math.max(0.05, P.dist) - C.wmDepth);
   const hH = Math.tan(camera.fov * Math.PI / 360) * dist, hW = hH * camera.aspect;
   const asp = camera.aspect, ratio = WM_H / WM_W;
   const bw = wmHeroW, big = { left:(1 - bw) / 2, width:bw };
-  const hdr = { left:C.wmHdrX, width:C.wmHdrH / ratio / asp };
-  const g = heroGeo(scroll), now = performance.now(), dt = wmSm.t ? Math.min(0.1, (now - wmSm.t) / 1000) : 1; wmSm.t = now;
+  const hdr = { left:GXP(VW()) / Math.max(1, VW()), width:C.wmHdrH / ratio / asp };
+  // (3 Dec, Krispin) the hero follows the page's own scroll position (not the scene's smoothed scroll, which trails it by about
+  // 0.4 s in the A to E glide); the logo keeps its own smoothing (wmEase), so the motion stays soft
+  const rawU = (st && !isStatic && typeof unitPx === 'function') ? Math.max(0, (scrollY - st.start) / Math.max(1, unitPx())) : scroll;
+  const g = heroGeo(rawU), now = performance.now(), dt = wmSm.t ? Math.min(0.1, (now - wmSm.t) / 1000) : 1; wmSm.t = now;
   const a = ease(Math.min(1, Math.max(0.01, C.wmEase)), dt);
   wmSm.off = wmSm.off === null ? g.off : wmSm.off + (g.off - wmSm.off) * a; wmSm.m = wmSm.m === null ? g.m : wmSm.m + (g.m - wmSm.m) * a;
   const lo = Math.min(wmSm.off, Math.max(0, heroY * g.H - C.heroHdrPx / 2));
@@ -2115,6 +3640,181 @@ function placeWordmark(scroll){
   logoRect.x = L2 * Wp * k; logoRect.w = W2 * Wp * k; logoRect.h = logoRect.w * ratio; logoRect.y = (cy * Hp) * k - logoRect.h / 2;
 }
 
+// ---------- E2 to E4 projectors (20 Nov) ----------
+// One projector per item. The newest is large (pjW); earlier ones are small (pjSW), stacked top right in the column; hovering a
+// small one makes it large and the newest small until the pointer leaves. Sizes are px at 1440 x 900 and scale with the screen.
+// Each projector keeps its line to the sphere (placeholder for the particle strands)
+const pj = { cur: null, hov: -1, sph: { x: 0, y: 0, r: 0 } };
+// hover: a small projector under the pointer becomes large. It stays large while the pointer is over it or over the place it was
+// hovered from (the layout moves under a still pointer, so the swap never flips back and forth); off all projectors, the step's own
+// layout returns
+window.__axPj = () => { const W = VW(), H = VH(), sc = v => { const q = v.clone().project(camera); return [Math.round((q.x + 1) / 2 * W), Math.round((1 - q.y) / 2 * H)]; };
+  return JSON.stringify({ D: U.uPjD.value.map(d => [d.x, d.y, d.z].map(x => +x.toFixed(2))), bul: U.uPjBul.value, P: U.uPjP.value.map(sc), dir: U.uPjDir.value.map(d => d.toArray().map(x => +x.toFixed(2))), out: U.uPjOut.value.map(d => d.toArray().map(x => +x.toFixed(2))), use: U.uPjUse.value, cap: U.uPjCap.value }); };
+const pjIn = (r, x, y, m = 0) => r && x >= r.x - m && x <= r.x + r.w + m && y >= r.y - m && y <= r.y + r.h + m;
+addEventListener('pointermove', e => { if (e.pointerType === 'touch' || !pj.cur || !pj.n){ pj.hov = -1; return; }
+  const k = vpScale(), x = e.clientX / k, y = e.clientY / k, big = pj.hov >= 0 ? pj.hov : pj.n - 1;
+  if (pj.hov >= 0 && (pjIn(pj.slot, x, y) || pjIn(pj.cur[pj.hov], x, y))) return;
+  for (let j = 0; j < pj.n; j++){ if (j === big || !pjIn(pj.cur[j], x, y)) continue; pj.hov = j === pj.n - 1 ? -1 : j; pj.slot = { ...pj.cur[j] }; return; }
+  if (!pjIn(pj.cur[big], x, y)) pj.hov = -1; }, { passive:true });
+addEventListener('pointerleave', () => { pj.hov = -1; });
+function pjLayout(W, H, n, act){
+  // (20 Nov) one column in item order: the large one (newest, or hovered) at the column's left edge, small ones right aligned,
+  // so a hovered projector enlarges in its own place in the order; the stack is centred in the space below the header
+  const k = Math.min(W / 1440, H / 900), gap = ((C.pjGap ?? 24) + 2 * (C.pjPad ?? 8)) * k;
+  // (20 Nov) the column starts pjColGap after the copy column and runs to pjSphGap before the sphere; the large projector takes
+  // that width (between pjWMin and pjWMax), the small ones pjSW
+  const cR = el.copy ? el.copy.offsetLeft + el.copy.offsetWidth : (C.pjX ?? 0.472) * W, x0 = cR + (C.pjColGap ?? 56) * k;
+  const sL = pj.sph.r > 0 ? pj.sph.x - pj.sph.r : W * 0.8, pw = Math.min((C.pjWMax ?? 560) * k, Math.max((C.pjWMin ?? 320) * k, sL - (C.pjSphGap ?? 60) * k - x0)), sw = (C.pjSW ?? 200) * k;   // gap: clear space between the frames
+  const top0 = C.heroHdrPx + 16, out = [], hs = [];
+  for (let j = 0; j < n; j++){ const N = el.pjI[j], w = j === act ? pw : sw; hs[j] = { w, h: w * (+N.dataset.h) / (+N.dataset.w) }; }
+  // a stack taller than the space below the header shrinks as one (projectors and gaps), so it never runs off the screen
+  const T0 = hs.reduce((a, q) => a + q.h, 0) + gap * Math.max(0, n - 1), avail = H - top0 - safeB(), f = T0 > avail ? avail / T0 : 1, T = T0 * f;
+  let y = Math.min(Math.max(top0, (H - T) / 2), Math.max(top0, H - safeB() - T));
+  for (let j = 0; j < n; j++){ const w = hs[j].w * f, h = hs[j].h * f; out[j] = { x: x0 + pw - w, y, w, h }; y += h + gap * f; }   // all right aligned on the sphere side
+  return out; }
+// Strands: each projector is drawn by particle strands that leave the sphere, run to the frame and split round it. Build g (the
+// item's step progress): the connector grows out of the sphere first, then the two halves trace the frame and meet on the far side,
+// then the snippet fades in. The strands are bundles of fine particles with a loose haze, in the sphere's colour
+const pjStr = (() => {
+  const NP = 3, CON = C.pjConN ?? 1, CONP = C.pjConP ?? 700, FR = C.pjFrN ?? 1, FRP = C.pjFrP ?? 1100, DUST = C.pjDustN ?? 120;
+  const per = CON * CONP + 2 * FR * FRP + DUST, N = NP * per;
+  const pos = new Float32Array(N * 3), bri = new Float32Array(N), siz = new Float32Array(N), seed = new Float32Array(N), kind = new Uint8Array(N), lane = new Float32Array(N), sArr = new Float32Array(N);
+  let i = 0;
+  for (let p = 0; p < NP; p++){
+    for (let l = 0; l < CON; l++) for (let q = 0; q < CONP; q++, i++){ kind[i] = 0; lane[i] = l - (CON - 1) / 2; sArr[i] = (q + Math.random()) / CONP; }
+    for (let b = 0; b < 2; b++) for (let l = 0; l < FR; l++) for (let q = 0; q < FRP; q++, i++){ kind[i] = 1 + b; lane[i] = l - (FR - 1) / 2; sArr[i] = (q + Math.random()) / FRP; }
+    for (let q = 0; q < DUST; q++, i++){ kind[i] = 3; lane[i] = (Math.random() * 2 - 1); sArr[i] = Math.random(); }
+  }
+  for (let k = 0; k < N; k++){ seed[k] = Math.random(); siz[k] = kind[k] === 3 ? 0.8 + Math.random() * 1.6 : 0.9 + Math.random() * 0.9; }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('aB', new THREE.BufferAttribute(bri, 1).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('aS', new THREE.BufferAttribute(siz, 1));
+  const mat = new THREE.ShaderMaterial({ uniforms:{ uPR:U.uPR, uCoreCol:U.uCoreCol, uPx:{ value:1.6 }, uGain:{ value:1 } },
+    transparent:true, depthTest:false, depthWrite:false, blending:THREE.AdditiveBlending,
+    vertexShader:`attribute float aB; attribute float aS; uniform float uPR, uPx; varying float vB;
+      void main(){ vB = aB; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = max(1.0, aS * uPx * uPR); if (aB < 0.002) gl_PointSize = 0.0; }`,
+    fragmentShader:`uniform vec3 uCoreCol; uniform float uGain; varying float vB;
+      void main(){ vec2 c = gl_PointCoord - 0.5; float r = length(c) * 2.0; if (r > 1.0) discard; float core = exp(-r * r * 3.0); gl_FragColor = vec4(uCoreCol * core * vB * uGain, 1.0); }` });
+  const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; pts.visible = false; pjScene.add(pts);
+  const st = [null, null, null];
+  // polyline helpers: sample a path into points with cumulative length; point and normal at a fraction of the length
+  const poly = () => ({ x: [], y: [], L: [0] });
+  const push = (P, x, y) => { const n = P.x.length; if (n){ P.L.push(P.L[n - 1] + Math.hypot(x - P.x[n - 1], y - P.y[n - 1])); } P.x.push(x); P.y.push(y); };
+  const at = (P, f, o) => { const tot = P.L[P.L.length - 1], d = clamp01(f) * tot; let lo = 0, hi = P.L.length - 1; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (P.L[m] < d) lo = m; else hi = m; }
+    const seg = Math.max(1e-6, P.L[hi] - P.L[lo]), t = (d - P.L[lo]) / seg, x = P.x[lo] + (P.x[hi] - P.x[lo]) * t, y = P.y[lo] + (P.y[hi] - P.y[lo]) * t;
+    const tx = (P.x[hi] - P.x[lo]) / seg, ty = (P.y[hi] - P.y[lo]) / seg; o.x = x; o.y = y; o.nx = -ty; o.ny = tx; o.len = tot; return o; };
+  const o = {};
+  function paths(v){
+    // (20 Nov) K and L look: straight runs and sharp corners. The connector leaves the frame's right edge level, turns once, and
+    // runs straight to the sphere, meeting its surface square on (radial), so the sphere looks to have grown it
+    const { r, pad, S } = v, x0 = r.x - pad, y0 = r.y - pad, w = r.w + 2 * pad, h = r.h + 2 * pad, rad = Math.min(C.pjRad ?? 3, h / 2, w / 2);
+    // (20 Nov) the strand is one of the sphere's own: it runs along the sphere's rim (pjArc degrees, fading in from behind), reaches
+    // its fixed point (pjAnch: degrees from the sphere's left, up negative; E2 upper, E3 centre, E4 lower), and leaves it in one
+    // straight run to the middle of the frame's right edge, where it splits round the frame. Two sharp corners, no curves in the air
+    const ex = x0 + w, ey = y0 + h / 2, rr = S.r;
+    const an = [C.pjAnch1 ?? -32, C.pjAnch2 ?? 0, C.pjAnch3 ?? 32][v.j], sg = an <= 0 ? -1 : 1, arc = C.pjArc ?? 40;
+    const rim = deg => { const t = deg * Math.PI / 180; return [S.x - Math.cos(t) * rr, S.y + Math.sin(t) * rr]; };
+    const con = poly(); for (let k = 0; k <= 16; k++){ const [px, py] = rim(an + sg * arc * (1 - k / 16)); push(con, px, py); }
+    const arcL = con.L[con.L.length - 1]; push(con, ex, ey); v.rootF = arcL * (C.pjArcFade ?? 0.6) / Math.max(1, con.L[con.L.length - 1]);
+    // the two halves of the frame: from the right edge's middle, one over the top and one under the bottom, to the left edge's middle
+    const half = dir => { const P = poly(), arc = (cx, cy, a0, a1) => { for (let k = 0; k <= 8; k++){ const t = a0 + (a1 - a0) * k / 8; push(P, cx + rad * Math.cos(t), cy + rad * Math.sin(t)); } };
+      const yT = dir < 0 ? y0 : y0 + h, s1 = dir < 0 ? -1 : 1;
+      push(P, ex, ey); push(P, ex, yT - s1 * rad); arc(ex - rad, yT - s1 * rad, 0, s1 * Math.PI / 2); push(P, x0 + rad, yT); arc(x0 + rad, yT - s1 * rad, s1 * Math.PI / 2, s1 * Math.PI); push(P, x0, ey); return P; };
+    return { con, up: half(-1), dn: half(1) }; }
+  return {
+    pts,
+    set(j, v){ st[j] = v; },
+    draw(W, H){
+      if (!(C.pjOverlay ?? 0)){ pts.visible = false; pjUniforms(st, W, H); return; }
+      if (pjCam.right !== W || pjCam.bottom !== -H){ pjCam.right = W; pjCam.bottom = -H; pjCam.updateProjectionMatrix(); }
+      const t = U.uTime.value, gain = C.pjB ?? 1, px = C.pjPx ?? 1.6, spread = C.pjSpread ?? 2.2, haze = C.pjHaze ?? 9; let any = false;
+      mat.uniforms.uPx.value = px; mat.uniforms.uGain.value = gain;
+      for (let p = 0; p < NP; p++){
+        const v = st[p], base = p * per;
+        if (!v){ for (let k = base; k < base + per; k++) bri[k] = 0; continue; }
+        any = true; const P = paths(v), g = v.g;
+        // build: connector out of the sphere, then the frame halves, each led by a brighter front
+        const fc = sm(g / Math.max(0.05, C.pjConEnd ?? 0.4)), ff = sm((g - (C.pjFrFrom ?? 0.3)) / Math.max(0.05, (C.pjFrEnd ?? 0.85) - (C.pjFrFrom ?? 0.3)));
+        for (let k = base; k < base + per; k++){
+          const kd = kind[k], sd = seed[k]; let pth, f;
+          if (kd === 0){ pth = P.con; f = sArr[k] * fc; }
+          else if (kd === 3){ const r0 = sd * 3; if (r0 < 1){ pth = P.con; f = sArr[k] * fc; } else { pth = r0 < 2 ? P.up : P.dn; f = sArr[k] * ff; } }
+          else { pth = kd === 1 ? P.up : P.dn; f = sArr[k] * ff; }
+          at(pth, f, o);
+          // tight lanes (pjSpread px apart), no sway; only the growing front is a little loose; a faint haze (pjDustB) hugs the line
+          const front = kd === 0 ? fc : ff, near = (1 - clamp01((front - f) * 30)) * (1 - sm((front - 0.9) / 0.1)), jit = Math.sin(t * (0.9 + sd) + sd * 40);
+          const off = kd === 3 ? lane[k] * haze : lane[k] * spread + jit * (C.pjJit ?? 0.25) + jit * 2.5 * near;
+          pos[k * 3] = o.x + o.nx * off; pos[k * 3 + 1] = -(o.y + o.ny * off); pos[k * 3 + 2] = 0;
+          const tw = 0.85 + 0.15 * Math.sin(t * (1.3 + 2 * sd) + sd * 60), grown = front > 0.001 ? 1 : 0;
+          // the root at the sphere is a little brighter, so the line reads as coming out of the surface
+          const rf = v.rootF || 0, root = kd === 0 && sArr[k] < rf ? sm(sArr[k] / Math.max(1e-4, rf)) : 1;   // inside the surface the strand fades in, so it emerges from the sphere
+          bri[k] = grown * v.vis * tw * root * (kd === 3 ? (C.pjDustB ?? 0.12) : 0.9) * (1 + 1.2 * near);
+        }
+      }
+      pts.visible = any; if (any){ geo.attributes.position.needsUpdate = true; geo.attributes.aB.needsUpdate = true; } }
+  }; })();
+// (20 Nov) projectors from the sphere's own particles: the frame and connector points (screen px) go to world space on the plane
+// through the sphere centre facing the camera; the shader moves the selected strand particles onto them
+const _pjV = new THREE.Vector3(), _pjS = new THREE.Vector3();
+function pjUniforms(st, W, H){
+  const P = U.uPjP.value, D = U.uPjD.value, zc = _pjV.copy(U.uSphC.value).project(camera).z, R = P_sphR();
+  const wp = (i, x, y) => P[i].set(x / W * 2 - 1, 1 - y / H * 2, zc).unproject(camera);
+  const only = C.pjOnly ?? -1; let any = false;
+  for (let j = 0; j < 3; j++){ const v = st[j], b = j * 7;
+    if (!v || (only >= 0 && j !== only)){ D[j].set(1, 1, -10); U.uPjBul.value[j] = 0; continue; } any = true;
+    const { r, pad } = v, x0 = r.x - pad, y0 = r.y - pad, w = r.w + 2 * pad, h = r.h + 2 * pad, ey = y0 + h / 2;
+    // anchor direction in the screen plane (up negative), the sprout grows out along it; its tip starts the connector
+    const an = [C.pjAnch1 ?? -32, C.pjAnch2 ?? 0, C.pjAnch3 ?? 32][j] * Math.PI / 180, dir = U.uPjDir.value[j];
+    dir.copy(_cr).multiplyScalar(-Math.cos(an)).addScaledVector(_cu, -Math.sin(an)).normalize();
+    const g = v.g * v.vis, gb = sm(g / Math.max(0.05, C.pjBulEnd ?? 0.25)), hb = (C.pjBul ?? 0.12) * R * gb;
+    U.uPjBul.value[j] = hb;
+    wp(b + 1, x0 + w, ey);
+    // the surface point, then the line's direction from it to the frame; the drawn-out surface ends at the tip on that line
+    const surf = _pjS.copy(U.uSphC.value).addScaledVector(dir, R * (C.pjTipR ?? 1.0)), out = U.uPjOut.value[j].copy(P[b + 1]).sub(surf).normalize();
+    P[b].copy(surf).addScaledVector(out, hb);
+    // (20 Nov) connectors and bulges off (pjConOn 0): the frame builds from its own right edge
+    if (!(C.pjConOn ?? 1)){ U.uPjBul.value[j] = 0; P[b].copy(P[b + 1]); }
+    wp(b + 2, x0 + w, y0); wp(b + 3, x0, y0); wp(b + 4, x0, ey); wp(b + 5, x0 + w, y0 + h); wp(b + 6, x0, y0 + h);
+    const pxW = P[b + 2].distanceTo(P[b + 3]) / Math.max(1, w), rad = Math.min(((C.pjSnipRad ?? 12) * r.w / (+el.pjI[j].dataset.w) + pad) * pxW, P[b + 2].distanceTo(P[b + 1]) * 0.9);
+    U.uPjRad.value[j] = rad; U.uPjUse.value[j] = Math.min(Math.floor(pjSlots / 6), Math.round((C.pjDens ?? 0.55) * (w + h - (4 - Math.PI) * rad / pxW))); U.uPjV.value = (C.pjFlowPx ?? 14) * (C.pjPxW ?? 0.0052);   // use: half frame length in px x particles per px
+    const Lc = P[b].distanceTo(P[b + 1]), Lh = P[b + 1].distanceTo(P[b + 2]) + P[b + 2].distanceTo(P[b + 3]) + P[b + 3].distanceTo(P[b + 4]) - 4 * rad + Math.PI * rad;
+    const f0 = C.pjLineFrom ?? 0.2, f1 = C.pjBuildEnd ?? 0.85;
+    D[j].set(Lc, Lh, sm((g - f0) / Math.max(0.05, f1 - f0)) * (Lc + Lh) * 1.07); }
+  U.uPjT.value = U.uTime.value; U.uPjWob.value = C.pjWob ?? 1; U.uPjOn.value = any ? 1 : 0; U.uPjN.value = Math.max(2, Math.floor(pjSlots / 3));
+  U.uPjSharp.value = C.pjSharp ?? 1; U.uPjPx.value = C.pjPtPx ?? 0.75; U.uPjB.value = C.pjPtB ?? 0.7;
+  U.uPjCap.value = Math.cos((C.pjCapDeg ?? 14) * Math.PI / 180); U.uPjNarrow.value = C.pjNarrow ?? 0.8; U.uPjFlow.value = C.pjFlow ?? 1; U.uPjW.value = (C.pjW3 ?? 0.012) * R; U.uPjRootW.value = C.pjRootW ?? 6; U.uPjFrW.value = C.pjFrW ?? 0.3; U.uPjPx.value = C.pjFrPx ?? 0.6; }
+const P_sphR = () => P.sphR;
+function stepPj(W, H, vis){
+  { const now = performance.now(); pj.dt = pj.tLast ? Math.min(0.1, (now - pj.tLast) / 1000) : 0.016; pj.tLast = now; }
+  if (!el.pj || !el.pjI || !el.pjI.length) return;
+  // (23 Nov) E concept C: an external hook (eexp.js) owns the product screens; the particle frames are off
+  if (window.__axEHook && window.__axEHook.on && window.__axEHook.on()){ el.pj.style.visibility = eOn() && !mobile && vis > 0.001 ? 'visible' : 'hidden'; if (pjStr.pts) pjStr.pts.visible = false; U.uPjOn.value = 0; return; }
+  const on = eOn() && !mobile && vis > 0.001;
+  el.pj.style.visibility = on ? 'visible' : 'hidden'; if (!on){ pj.cur = null; pj.n = 0; pj.hov = -1; if (pjStr.pts) pjStr.pts.visible = false; U.uPjOn.value = 0; return; }
+  // step progress t: 0 at E1, 3 at E4; between steps the layouts of the two steps blend
+  const t = cbE[0] + cbE[1] + cbE[2], n0 = Math.min(3, Math.floor(t + 1e-4)), f = clamp01(t - n0);
+  const settled = f < 0.002 || f > 0.998, nn = f > 0.998 ? Math.min(3, n0 + 1) : n0, hov = settled && pj.hov >= 0 && pj.hov < nn ? pj.hov : -1;
+  pj.n = settled ? nn : 0; if (!settled) pj.hov = -1;
+  let tgt;
+  if (settled){ tgt = pjLayout(W, H, nn, hov >= 0 ? hov : nn - 1); }
+  else { const A = pjLayout(W, H, n0, n0 - 1), B = pjLayout(W, H, n0 + 1, n0); tgt = [];
+    for (let j = 0; j <= n0; j++){ const a = A[j] || B[j], b = B[j]; tgt[j] = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, w: a.w + (b.w - a.w) * f, h: a.h + (b.h - a.h) * f }; } }
+  // hover changes ease in; scroll changes follow the scroll directly
+  if (!pj.cur) pj.cur = [];
+  const kE = hov >= 0 || pj.wasHov ? 1 - Math.exp(-(pj.dt || 0.016) / Math.max(0.02, C.pjHoverT ?? 0.28)) : 1; pj.wasHov = hov >= 0 || (pj.wasHov && pj.cur.some((c, j) => tgt[j] && c && Math.abs(c.w - tgt[j].w) > 0.5));
+  const lines = []; const S = pj.sph, pad = (C.pjPad ?? 8) * Math.min(W / 1440, H / 900);
+  el.pjI.forEach((N, j) => {
+    const g = tgt[j], op = clamp01(cbE[j]) * vis;
+    if (!g || op < 0.002){ N.style.visibility = 'hidden'; N.style.opacity = 0; pj.cur[j] = g ? { ...g } : null; pjStr.set(j, null); return; }
+    const c = pj.cur[j] ? pj.cur[j] : { ...g }; for (const q of ['x', 'y', 'w', 'h']) c[q] += (g[q] - c[q]) * kE; pj.cur[j] = c;
+    const sOp = sm((clamp01(cbE[j]) - (C.pjSnipAt ?? 0.62)) / Math.max(0.05, 1 - (C.pjSnipAt ?? 0.62))) * vis; N.style.visibility = sOp > 0.002 ? 'visible' : 'hidden'; N.style.opacity = sOp.toFixed(3); 
+    N.style.transform = `translate(${c.x.toFixed(1)}px,${c.y.toFixed(1)}px)`; N.style.width = c.w.toFixed(1) + 'px'; N.style.height = c.h.toFixed(1) + 'px';
+    N.style.setProperty('--pjpad', pad.toFixed(1) + 'px');
+    const sc = N.firstElementChild.nextElementSibling; sc.style.transform = `scale(${(c.w / (+N.dataset.w)).toFixed(4)})`;
+    pjStr.set(j, { j, r: c, pad, g: clamp01(cbE[j]), vis, S }); });
+  pjStr.draw(W, H); }
+
 // ---------- Text per frame ----------
 function stepText(scroll, fProg){
   const W = VW(), H = VH();
@@ -2127,10 +3827,27 @@ function stepText(scroll, fProg){
   { const g = sm((scroll - C.heroOutFrom) / Math.max(1e-4, C.heroOutTo - C.heroOutFrom));
     setHeroFont(heroFontPx, heroCtaPx);
     const logoBottom = heroY * H + 0.5 * wmHeroW * W * (WM_H / WM_W);
-    const top = C.heroStack ? heroMY * H - el.statement.offsetHeight / 2 : logoBottom + 109 * (W / 1440) * (heroMsgSize / C.heroMsgSize);
-    for (const e of [el.statement, el.cta]){ if (!e) continue; e.style.opacity = 1 - g; e.style.visibility = g > 0.98 ? 'hidden' : 'visible'; e.style.filter = blur(g); }
+    /* (3 Dec, Krispin) A scroll: title, subheader and button rise with the logo (its smoothed offset), keeping their gaps and size, as
+       one scrolled block; once the logo starts its move to the header they keep rising and fade out over that move (no blur). Scroll
+       back is the same motion reversed. "Scroll to explore" keeps its own early fade. */
+    const hSh = wmSm.off ?? 0, hFo = clamp01(wmSm.m ?? 0);
+    const top = (C.heroStack ? heroMY * H - el.statement.offsetHeight / 2 : logoBottom + 109 * (W / 1440) * (heroMsgSize / C.heroMsgSize)) - hSh;
+    // (27 Nov) "Scroll to explore" back (Sara, 23 Nov; Krispin: bottom centre, docked): 26 Oct text CTA spec, 40/70 of the statement
+    if (el.scue){ el.scue.style.fontSize = '16px'; { const ms = el.scue.querySelector('.ax-mouse'); if (ms) ms.style.fontSize = (heroCtaPx || 0.5714 * heroFontPx).toFixed(1) + 'px'; }   /* (27 Nov, Krispin) label 16 px; the mouse cue keeps the pre-20 Nov size (0.5714 x Display 2, shrinking with the hero) */ el.scue.style.top = (H - el.scue.offsetHeight - (C.scueBottom ?? 32)) + 'px'; }
+    if (el.scue){ el.scue.style.opacity = 1 - g; el.scue.style.visibility = g > 0.98 ? 'hidden' : 'visible'; el.scue.style.filter = blur(g); }
+    for (const e of [el.statement, el.sub, el.cta]){ if (!e) continue; e.style.opacity = 1 - hFo; e.style.visibility = hFo > 0.98 ? 'hidden' : 'visible'; e.style.filter = 'none'; }
     el.statement.style.top = top + 'px';
-    if (el.cta) el.cta.style.top = (ctaDocked() ? H - el.cta.offsetHeight - C.ctaBottom : (C.heroStack ? (C.ctaY ?? 0.73) * H : top + el.statement.offsetHeight + ctaGap())) + 'px'; }
+    // (20 Nov) A: subheader under the title, the button under it (Krispin: twice the mock-up gap, 64 px); a docked button (mobile) stays docked
+    if (el.sub){ const sTop = top + el.statement.offsetHeight + (heroFig ? 20 * heroFig : (C.heroSubGap ?? 20)); el.sub.style.top = sTop + 'px';
+      if (el.cta && !ctaDocked()) el.cta.style.top = (heroFig ? sTop + 85 * heroFig : sTop + el.sub.offsetHeight + (mobile ? (C.heroBtnGapM ?? 40) : (C.heroBtnGap ?? 64))) + 'px'; /* (3 Dec) Figma: subheader box 35, then 50 */ else if (el.cta) el.cta.style.top = (H - el.cta.offsetHeight - C.ctaBottom - hSh) + 'px'; }
+    else if (el.cta) el.cta.style.top = (ctaDocked() ? H - el.cta.offsetHeight - C.ctaBottom - hSh : (C.heroStack ? (C.ctaY ?? 0.73) * H - hSh : top + el.statement.offsetHeight + ctaGap())) + 'px'; 
+    /* (3 Dec, Krispin) the logo's lower edge is the screen's top edge for the hero block: each element is masked from the logo's
+       bottom (live, as it rises, slides and shrinks) to 16 px below it, so the text scrolls out under the logo's line and is never
+       seen behind or above it */
+    { const k9 = vpScale() || 1, bT = (logoRect.y + logoRect.h) / k9, bB = bT + 16;
+      for (const x of [el.statement, el.sub, el.cta]){ if (!x) continue; const t9 = parseFloat(x.style.top) || 0;
+        const m9 = t9 < bB ? `linear-gradient(to bottom, transparent ${(bT - t9).toFixed(1)}px, #000 ${(bB - t9).toFixed(1)}px)` : 'none';
+        x.style.maskImage = m9; x.style.webkitMaskImage = m9; } } }
   // question, centred in the area below the header band
   { const top0 = C.heroHdrPx + 16, avail = H - top0 - safeB();
     const hq = el.question.offsetHeight;   // (3 Nov) mobile: centred on the whole screen, inside the header and safe-area limits
@@ -2150,8 +3867,8 @@ function stepText(scroll, fProg){
     const out = iLen() ? clamp01(iCg / Math.max(0.05, C.iTextOut ?? 0.85)) : 0, v2 = k * (1 - out);   // I: fades out as the strings collapse into the knot
     el.problem.style.opacity = v2; el.problem.style.filter = blur(Math.max(1 - k, out)); el.problem.style.visibility = v2 > 0.001 ? 'visible' : 'hidden'; }
   // solution (I): comes in once the new shape has formed (from iTextAt of the stretch), centred on the screen
-  if (el.solution){ const at = Math.min(0.95, C.iTextAt ?? 0.75), k = iLen() ? sm((iProg - at) / (1 - at)) : 0, top0 = C.heroHdrPx + 16, hs = el.solution.offsetHeight;
-    el.solution.style.top = Math.min(Math.max(top0, H / 2 - hs / 2), Math.max(top0, H - safeB() - hs)) + 'px'; el.solution.style.left = (VW() / 2) + 'px';
+  if (el.solution){ const at = Math.min(0.95, C.iTextAt ?? 0.75), k = iLen() ? sm((iProg - at) / ((1 - at) * (C.iTextDur ?? 0.875))) : 0, top0 = C.heroHdrPx + 16, hs = el.solution.offsetHeight;
+    el.solution.style.top = Math.min(Math.max(top0, H / 2 - hs / 2 + (mobile ? 0 : 14 * Math.min(W / 1440, H / 900))), Math.max(top0, H - safeB() - hs)) + 'px';   /* (3 Dec) Figma: I block centred 14 below the middle */ el.solution.style.left = (VW() / 2) + 'px';
     const jo = jLen() ? sm(jProg / Math.max(0.05, C.jTextOut ?? 0.5)) : 0, ks = k * (1 - jo);   // (4 Nov) fades as the card arrives
     el.solution.style.opacity = ks; el.solution.style.filter = blur(Math.max(1 - k, jo)); el.solution.style.visibility = ks > 0.001 ? 'visible' : 'hidden'; }
   // differentiators card (J, 4 Nov): margin jCardM (mobile jCardMM) from the sides and bottom, the same gap below the header band
@@ -2160,11 +3877,13 @@ function stepText(scroll, fProg){
     const d = el.diff.style, on = jLen() && jProg > 0.0005;
     // (4 Nov) desktop: the sides line up with the header (left edge of the docked logo, right edge of the menu icon), so the card
     // keeps the header's proportions on wide screens; the bottom gap is its own value (jCardB). Mobile keeps the margin all round.
-    const sx = (!mobile && (C.jCardAlign ?? 1)) ? C.wmHdrX * W2 : m, mb = mobile ? m : (C.jCardB ?? m);
+    const sx = (!mobile && (C.jCardAlign ?? 1)) ? GX(W2) : m, mb = mobile ? m : (C.jCardB ?? m);
     d.left = sx + 'px'; d.top = top + 'px'; d.width = Math.max(0, W2 - 2 * sx) + 'px'; d.height = Math.max(0, H - top - mb) + 'px';
     d.borderRadius = (C.jCardR ?? 24) + 'px';
     // (4 Nov) content inset: left inset of the text block and top inset of the title (desktop jPadX/jPadT, mobile jPadXM/jPadTM)
-    d.setProperty('--dpad', (mobile ? (C.jPadXM ?? 8) : (C.jPadX ?? 80)) + 'px'); d.setProperty('--dpadT', (mobile ? (C.jPadTM ?? 8) : (C.jPadT ?? 80)) + 'px');
+    { const sh = mobile ? 1 : Math.max(0.5, Math.min(1, H / (C.typeRefH || 900)));   // (13 Nov) short screens: vertical insets and the counter shrink with the height (floor 50%)
+      d.setProperty('--dpad', (mobile ? (C.jPadXM ?? 8) : (C.jPadX ?? 80)) + 'px'); d.setProperty('--dpadT', (mobile ? (C.jPadTM ?? 8) : (C.jPadT ?? 80) * sh) + 'px');
+      d.setProperty('--dpadB', (mobile ? (C.jPadXM ?? 8) : (C.jPadX ?? 80) * sh) + 'px'); d.setProperty('--cs', sh.toFixed(3)); }
     // title: desktop jTitlePx; mobile keeps the same relationship to Display 3 (jTitlePx x tD3M / tD3), both following the type scale
     d.setProperty('--dtitle', ((C.jTitlePx ?? 28) * (mobile ? (C.tD3M ?? 38) / Math.max(1, C.tD3 ?? 58) : 1)) * Math.min(1, levelPx('D3') / Math.max(1, mobile ? (C.tD3M ?? 38) : (C.tD3 ?? 58))) + 'px');
     d.setProperty('--vgap', (mobile ? (C.jVisGapM ?? 16) : (C.jVisGap ?? 80)) + 'px');   // (4 Nov) desktop card title size (px at the tuning size), scales with the type scale
@@ -2178,16 +3897,37 @@ function stepText(scroll, fProg){
   { const tk = Math.min(1, fProg / Math.max(0.01, C.fTextOut)), tf = tk * tk * (3 - 2 * tk), m2 = el.copy;
     m2.style.opacity = v * (1 - tf); m2.style.filter = blur(tf);
     m2.style.transformOrigin = '50% 50%'; m2.style.transform = tf > 0 ? `scale(${(1 + (C.fTextScale - 1) * tf).toFixed(4)})` : 'none';
-    m2.style.left = (mobile ? Math.max(16, C.wmHdrX * W) : C.wmHdrX * W) + 'px';
+    m2.style.left = (mobile ? Math.max(16, C.wmHdrX * W) : GXP(W)) + 'px';
     const top0 = C.heroHdrPx + 16, avail = H - top0 - safeB(), h2 = m2.offsetHeight;
     const y0 = sphereAtE !== null ? sphereAtE - h2 / 2 : top0 + Math.max(0, (avail - h2) / 2);
-    m2.style.top = Math.min(Math.max(top0, y0 + C.copyShift * H), Math.max(top0, H - safeB() - h2)) + 'px';   // (3 Nov) shift applied inside the safe area
+    { const tTop = Math.min(Math.max(top0, y0 + C.copyShift * H), Math.max(top0, H - safeB() - h2));
+      // (20 Nov) from E2 the column keeps the top it had at E1, so the column switch never moves the title
+      const hold = eOn() && !mobile && cbE[0] > 0.002 && pj.copyTop != null && pj.copyH === H; if (!hold){ pj.copyTop = tTop; pj.copyH = H; }
+      m2.style.top = (hold ? pj.copyTop : tTop) + 'px'; }   // (3 Nov) shift applied inside the safe area
     if (el.title){ el.title.style.opacity = f; el.title.style.filter = f < 0.999 ? `blur(${(C.msg2Blur * (1 - f)).toFixed(2)}px)` : 'none'; }
     el.blocks.forEach((b, i) => { const e = clamp01(cbE[i]); b.style.opacity = e; b.style.transform = `translateY(${((1 - e) * C.cbRise).toFixed(1)}px)`;
-      b.style.filter = e < 0.999 ? `blur(${(C.msg2Blur * 0.6 * (1 - e)).toFixed(2)}px)` : 'none'; }); }
+      b.style.filter = e < 0.999 ? `blur(${(C.msg2Blur * 0.6 * (1 - e)).toFixed(2)}px)` : 'none'; });
+    // (20 Nov) E2 onwards: the title shrinks (eTitleK) and the column narrows (eColK, in Display 3 units) as the first item comes in,
+    // which gives the projectors more width
+    // the title keeps its E1 line breaks and scales as one image (no reflow); the items move up by what the title gives back; the
+    // narrower column switches in one go while the first item is still invisible
+    { const e0 = eOn() && !mobile ? clamp01(cbE[0]) : 0, e1 = sm(e0), ts = 1 - (1 - (C.eTitleK ?? 0.72)) * e1;
+      m2.style.setProperty('--ets', ts.toFixed(4)); m2.style.setProperty('--ecw', e0 > 0.002 ? String(C.eColK ?? 8.1) : '10');
+      const th = el.title ? el.title.offsetHeight + parseFloat(getComputedStyle(el.title).marginBottom || 0) : 0; m2.style.setProperty('--etd', (-th * (1 - ts)).toFixed(2) + 'px'); }
+    stepPj(W, H, v * (1 - tf));
+    if (!mobile && P.sphR > 0.01){ const c = _pjV.copy(U.uSphC.value).project(camera), e = _pjS.copy(U.uSphC.value).addScaledVector(_cr, P.sphR).project(camera);
+      const sx = (c.x * 0.5 + 0.5) * W, k = Math.abs((e.x * 0.5 + 0.5) * W - sx) / P.sphR; if (isFinite(k) && k > 0){ eFitK = k; eFitA = sx - k * P.sphX; } }
+    if (window.__axEHook && window.__axEHook.on && window.__axEHook.on() && eOn() && !mobile){ try {
+      const c = _pjV.copy(U.uSphC.value).project(camera), e = _pjS.copy(U.uSphC.value).addScaledVector(_cr, P.sphR).project(camera);
+      let sx = (c.x * 0.5 + 0.5) * W, sy = (0.5 - c.y * 0.5) * H, sr = Math.abs((e.x * 0.5 + 0.5) * W - sx);
+      // (25 Nov) from the start of the move into the sphere the screens keep the sphere's place and size on screen as at E4, so
+      // they fade out where they are (before: they followed the sphere's growing size on screen and swelled and shook as they faded)
+      if (fProg > 0.0005 && eSz && eSz.W === W && eSz.H === H){ sx = eSz.x; sy = eSz.y; sr = eSz.r; } else if (fProg <= 0.0005) eSz = { x: sx, y: sy, r: sr, W, H };
+      window.__axEHook.step({ t: cbE[0] + cbE[1] + cbE[2], cbE: [cbE[0], cbE[1], cbE[2]], W, H, vis: v * (1 - tf), nodes: el.pjI, blocks: el.blocks, copy: el.copy, title: el.title, sph: { x: sx, y: sy, r: sr } });
+    } catch (err){ console.error('eexp', err); } } }
   // result claims: each fades in and stays, counting up from 0; the note comes in last as a fourth step (noteLast), or with claim one
   { const px0 = claimsPx(), Fd = Math.max(1, C.clFadePx), gOut = gLen() ? sm(gProg / Math.max(0.01, C.gTextOut ?? 0.5)) : 0;   // claims fade out with the pull back (G)
-    el.claims.style.visibility = gOut > 0.999 ? 'hidden' : '';
+    el.claims.style.visibility = gOut > 0.999 || !(C.claimsOn ?? 1) ? 'hidden' : '';
     if (el.note) el.note.style.opacity = sm((px0 - (C.noteLast ? 3 * clLen() : 0)) / Fd) * (1 - gOut);
     el.claim.forEach((cl, i) => {
       const lp = px0 - i * clLen(), kin = clamp01(lp / Fd), on = lp > 0;
@@ -2200,16 +3940,23 @@ function stepText(scroll, fProg){
 
 // ---------- Scroll (GSAP ScrollTrigger: pin and progress) ----------
 try { history.scrollRestoration = 'manual'; } catch (e) {}
+// (12 Nov) the page always opens at the top (keyframe A): a reload, a restored tab or a back/forward visit used to land wherever the
+// browser left the scroll (often in J or K). A link to an anchor (#...) still goes to its anchor
+{ const top0 = () => { if (!location.hash || location.hash === '#home') window.scrollTo(0, 0); }; top0(); addEventListener('pageshow', top0); addEventListener('load', top0); }
 st = window.ScrollTrigger.create({
   trigger:root, start:'top top', end:() => '+=' + Math.round(seqMax() * unitPx()),
   pin:true, pinSpacing:true, invalidateOnRefresh:true,
   onUpdate:self => { seq.target = self.progress * seqMax(); }
 });
-const targetAt = id => { const xs = kfPos(), h = kfHolds(), i = KF.indexOf(id); return unwarp(xs[i]) + (h[i] || 0) / 2; };
+// (25 Nov) B, C and D: their place in the A to E pass (panel Go to)
+const targetAt = id => { const xs = kfPos(), h = kfHolds(), i = id === 'E' ? xs.length - 1 : (xs.length === 5 && 'ABCD'.includes(id) ? 'ABCD'.indexOf(id) : KF.indexOf(id)); return unwarp(xs[i]) + (h[i] || 0) / 2; };
+if (el.scue) el.scue.addEventListener('click', () => { if (isStatic || !st) return; if (C.aTrigOn ?? 1){ snapStop(); kGlide(Math.round(st.start + aStop() * unitPx()), (C.aTrigS ?? 3.2) * 1000); } else scrollTo({ top: st.start + targetAt('E') * unitPx(), behavior:'smooth' }); });   // (27 Nov) plays the wave into the sphere, as a swipe does
 if (el.cta) el.cta.addEventListener('click', () => {
   // scrolls to the middle of the hold at the target keyframe (data-ax-target)
   if (isStatic){ el.question.scrollIntoView({ behavior:'smooth' }); return; }
   const id = el.cta.getAttribute('data-ax-target') || 'C';
+  if (!'ABCDE'.includes(id) && window.axHero){ window.axHero.goTo(id); return; }   /* (2 Dec, Krispin) "Explore the Foundation": goes to the differentiators (J), as the footer links go to their sections */
+  if (id === 'E' && (C.aTrigOn ?? 1)){ snapStop(); kGlide(Math.round(st.start + aStop() * unitPx()), (C.aTrigS ?? 3.2) * 1000); return; }   /* (20 Nov) the button plays the wave-to-sphere transition */
   scrollTo({ top: st.start + targetAt(id) * unitPx(), behavior:'smooth' });
 });
 
@@ -2219,6 +3966,16 @@ if (el.cta) el.cta.addEventListener('click', () => {
 // between snapMinS and snapMaxS seconds, and still passes through the scrub smoothing, so the change never jumps. It goes the way the
 // user was scrolling once they are snapBias into the stretch. Any wheel, touch or key input stops it.
 const snap = { timer:0, dir:1, last:0, anim:0, own:false, trig:0, touch:false, ty:0, tdec:false };
+// (12 Nov) keep the place in the sequence across a resize (full page in the sandbox, full screen, a window or tab resize): scroll
+// distances scale with the screen height, so the same pixel offset meant another keyframe after a resize. The place is kept in
+// sequence units (scroll offset / unit size at the last layout) and restored once ScrollTrigger has re-measured
+{ let posU = 0, unitAt = unitPx(), frozen = false;
+  const save = () => { if (!frozen && st) posU = (scrollY - st.start) / Math.max(1, unitAt); };
+  addEventListener('scroll', save, { passive:true });
+  addEventListener('resize', () => { frozen = true; }, { passive:true });
+  window.ScrollTrigger.addEventListener('refresh', () => { unitAt = unitPx();
+    if (frozen && st){ const y = Math.round(st.start + posU * unitAt); if (Math.abs(scrollY - y) >= 1){ snapStop(); snap.own = true; window.scrollTo(0, y); setTimeout(() => { snap.own = false; snap.last = scrollY; }, 80); } }
+    frozen = false; }); }
 function snapPoints(){ const L = Math.max(1, C.scrollLen), b = 1 + holdH() + (C.copyPx + C.fPx + clSteps() * clLen()) / L;
   const h1 = b + (gLen() + hLen()) / L; return [b, b + gLen() / L, h1, h1 + iLen() / L, h1 + (iLen() + jLen()) / L, h1 + (iLen() + jLen() + kLen()) / L]; }
 // (6 Nov) K steps: scroll moves one capability at a time, the same as a marker click. A wheel, swipe or key press in the steps
@@ -2226,13 +3983,21 @@ function snapPoints(){ const L = Math.max(1, C.scrollLen), b = 1 + holdH() + (C.
 // kStepQuiet ms, or as soon as a new swipe starts inside the last one's momentum (its speed rises again; momentum only fades).
 // Fast wheel spins at an even speed stay one step. Up from the overview plays the J to K transition back
 // (kTrigS); down from the last capability leaves the sequence.
-const kStep = { idx:0, ty:0, tdir:0, lastIn:0, hist:[], hdir:0 };
-const kStopY = i => st.start + (seqMax() - (kStepsLen() - i * Math.max(50, C.kStepPx ?? 600)) / Math.max(1, C.scrollLen)) * unitPx();
+const kStep = { idx:0, ty:0, tdir:0, lastIn:0, hist:[], hdir:0, t:0 };
+const kStopY = i => st.start + (seqMax() - (kStepsLen() + lLen() + mLen() + nLen() + oLen() - i * Math.max(50, C.kStepPx ?? 600)) / Math.max(1, C.scrollLen)) * unitPx();   // (24 Nov) + M after L
 function kStepAt(){ if (!st || !kStepsLen()) return -1; const d = kStopY(1) - kStopY(0), y = scrollY;
-  if (y < kStopY(0) - 2 || y > kStopY(kN()) + d * 0.5) return -1; return Math.max(0, Math.min(kN(), Math.round((y - kStopY(0)) / d))); }
+  if (y < kStopY(0) - 2 || y > kStopY(kN()) + (lLen() ? Math.min(d * 0.5, 40) : d * 0.5)) return -1; return Math.max(0, Math.min(kN(), Math.round((y - kStopY(0)) / d))); }
 // (10 Nov) touch: while a glide runs the page's own scrolling is switched off, which also ends any momentum still running
 let mLockOn = false, jLock = false;
-const ovfApply = () => { const h = document.documentElement.style, on = jLock || mLockOn; h.overflow = on ? 'hidden' : ''; h.overscrollBehavior = on ? 'none' : ''; };
+const drag = { on:false, bar:false, inT:0, idle:0, quiet:600, boot:performance.now() + 4000 };
+const dragX = { cov:false, i0:0, wake:null, cross:() => {}, idx:() => 0 };   // (3 Dec, QA 8 B) drag cover (set up with axHero)   // (3 Dec, QA 8) scrollbar drag state (see dragSeen)
+/* (3 Dec, QA 8) the J lock keeps the page scrollbar on desktop: wheel, keys and touch are already held by their own listeners;
+   hiding the overflow only stays for coarse pointers (phones, tablets) */
+const coarseMQ = matchMedia('(pointer: coarse)');
+/* (3 Dec, Krispin 14:53) the page scrollbar is hidden, as on Lusion; wheel, touch and keys scroll as before. The QA 8 drag handling
+   (glide on release, cover and reveal on long drags) stays in the build: set scrollbarHide 0 to bring the scrollbar back */
+if (C.scrollbarHide ?? 1) document.documentElement.classList.add('ax-nobar');
+const ovfApply = () => { const h = document.documentElement.style, on = (jLock && coarseMQ.matches) || mLockOn; h.overflow = on ? 'hidden' : ''; h.overscrollBehavior = (jLock || mLockOn) ? 'none' : ''; };
 const mLock = on => { mLockOn = on && ('ontouchstart' in window); ovfApply(); };
 // (10 Nov) J lock: while the card rests on J the page does not scroll at all (wheel, touch, keys, momentum); every gesture is one
 // step. Past the last step the card glides out to K, before the first it glides out to I. Nothing else moves the page meanwhile.
@@ -2240,22 +4005,207 @@ const jLockSet = on => { if (jLock === on) return; jLock = on; ovfApply(); };
 // (11 Nov) without K (handoff build, sequence ends after J): past the last step the lock lets go and the page scrolls on (jFree);
 // it holds again once the scroll has left J and comes back to it
 let jFree = false;
-window.__axJLock = landed => { if (jFree && !jAt()) jFree = false; if (landed && !snap.anim && jAt() && !jFree){ if (!jLock){ jPin(); jLockSet(true); } } else if (jLock && !snap.anim) jLockSet(false); };
+window.__axJLock = landed => { if (drag.on){ if (jLock) jLockSet(false); return; } if (jFree && !jAt()) jFree = false; if (landed && !snap.anim && jAt() && !jFree){ if (!jLock){ jPin(); jLockSet(true); } } else if (jLock && !snap.anim) jLockSet(false); };
 function jExit(dir){ const pts = snapPoints(), u = unitPx(); jLockSet(false); if (dir > 0 && !kLen()){ jFree = true; return; }
   if (dir > 0) kGlide(st.start + pts[5] * unitPx(), Math.max(0.3, C.kTrigS ?? 3) * 1000);
-  else kGlide(st.start + pts[3] * u, Math.max(0.3, C.jTrigS ?? 1.1) * 1000); }
-function kGlide(y1, dur, onEnd){ snapStop(); mLock(true);
+  else kGlide(st.start + pts[3] * u, Math.max(0.3, C.jTrigS ?? 1.1) * 1000);
+  snap.hold = true; }   // (27 Nov, log) the swipe's momentum is held for the whole glide
+function kGlide(y1, dur, onEnd){ snapStop(); mLock(true); gateT.j = gateT.k = 0;
   const y0 = scrollY, d = Math.round(y1) - y0, t0 = performance.now(); snap.own = true; snap.trig = Math.sign(d) || 1;
   const f = now => { const k = Math.min(1, (now - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; window.scrollTo(0, y0 + d * e);
     if (k < 1) snap.anim = requestAnimationFrame(f); else { snap.anim = 0; snap.trig = 0; mLock(false); if (onEnd) onEnd(); setTimeout(() => { snap.own = false; snap.last = scrollY; }, 50); } };
   snap.anim = requestAnimationFrame(f); }
-function kGo(i){ kStep.idx = i; kObj.step(kSel(i)); kGlide(kStopY(i), Math.max(0.1, C.kStepS ?? 0.6) * 1000); }
+if (DEV) window.__axGate = () => ({ k: kStep.idx, kb: !!(kObj.kBusy && kObj.kBusy()), j: diffSteps ? diffSteps.get() : 0, jb: !!(diffSteps && diffSteps.busy()) });   // (27 Nov) dev: J/K gate state
+// (27 Nov) J/K gate: held while the step's animation runs, timed from when it was first seen running (any way in: a step, the arrival
+// from J, the return from L). The cap (jkGateMaxMs) only guards against an animation that never reports done
+const gateT = { j: 0, k: 0 };
+function gateHeld(w, busy){ const n = performance.now(); if (!busy){ gateT[w] = 0; return false; } if (!gateT[w]) gateT[w] = n; return n - gateT[w] < (C.jkGateMaxMs ?? 5000); }
+function kGo(i){ kStep.idx = i; kStep.t = performance.now(); kObj.step(kSel(i)); kGlide(kStopY(i), Math.max(0.1, C.kStepS ?? 0.6) * 1000); }
 // back from the overview: the J to K transition plays in reverse, as its trigger does
-function kBack(){ const pts = snapPoints(), y1 = st.start + pts[4] * unitPx(); kGlide(y1, Math.max(0.3, C.kTrigS ?? 3) * 1000); }
+function kBack(){ const pts = snapPoints(), y1 = st.start + pts[4] * unitPx(); kGlide(y1, Math.max(0.3, C.kTrigS ?? 3) * 1000); snap.hold = true; }
 // returns true when the input belongs to the steps (the caller then blocks the native scroll). gap: ms since the previous input
 function kInput(dir, gap, fresh){ if (isStatic || menu.open || !(C.kStepsOn ?? 1)) return false; const i = kStepAt(); if (i < 0) return false;
   if (snap.anim || (gap < (C.kStepQuiet ?? 200) && !fresh)) return true;   // a glide is running (a stopped glide never leaves a lock behind)
-  const tg = i + dir; if (tg > kN()) return false; if (tg < 0){ kBack(); return true; } kGo(tg); return true; }
+  if (gateHeld('k', kObj.kBusy && kObj.kBusy())) return true;   // (27 Nov, Krispin) no step until the card is open and its screenshots have faded in; a swipe meanwhile is ignored
+  const tg = i + dir; if (tg > kN()){ if (lLen()){ lGo(1); return true; } return false; } if (tg < 0){ kBack(); return true; } kGo(tg); return true; }
+// (17 Nov) K to L, one triggered move: past K's last capability one gesture glides the whole L stretch (lGlideS seconds) and ends in
+// the room at rest (title and triggers in); one gesture up from the room glides back to K's last capability. Inside L the scroll
+// never stops part-way, and the momentum of the gesture that started a glide is held (lHoldMs) so it cannot carry on past the room
+let lHoldT = 0;
+if (DEV) window.__axL = () => ({ y: scrollY, a: kStopY(kN()), e: lEndY(), ks: kStepAt(), hold: lHoldT - performance.now(), busy: kObj.lBusy && kObj.lBusy(), snap: !!snap.anim, max: document.documentElement.scrollHeight - innerHeight, mLen: mLen(), seq: seqMax(), mp: mW.p });
+const lEndY = () => st.start + (seqMax() - (mLen() + nLen() + oLen()) / Math.max(1, C.scrollLen)) * unitPx();   // (24 Nov) the end of who we serve (M follows)
+// the K card's leaving and return follow the L progress (see kObj), so the trigger only sets the step
+// (17 Nov) cinematic pace: the glide's speed follows the camera's phases. Time per unit of L progress is weighted: the pull back
+// (lWOut) and the move in (lWIn) take longer, the rise (lWAsc) goes faster, with soft blends between them and a gentle start and
+// stop at the ends. The weights are integrated into a time-to-progress curve; the scroll follows it (the hold at the end of L is
+// reached at the last frame). Back from the room plays the same curve in reverse
+function lPace(){ const N = 240, wO = C.lWOut ?? 1.3, wA = C.lWAsc ?? 0.8, wI = C.lWIn ?? 1.35, ss = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  const T = [0]; for (let i = 1; i <= N; i++){ const u = (i - 0.5) / N; let w = wO + (wA - wO) * ss((u - 0.24) / 0.1); w += (wI - wA) * ss((u - 0.6) / 0.1);
+    w *= 1 + (C.lWEnds ?? 1) * (1 - ss(u / 0.08)) + (C.lWEnds ?? 1) * ss((u - 0.92) / 0.08); T.push(T[i - 1] + w / N); }
+  const tot = T[N]; return k => { const t = Math.min(1, Math.max(0, k)) * tot; let lo = 0, hi = N; while (hi - lo > 1){ const m = (lo + hi) >> 1; if (T[m] < t) lo = m; else hi = m; } const f = (t - T[lo]) / Math.max(1e-9, T[hi] - T[lo]); return (lo + f) / N; }; }
+function lGlide(dir, onEnd){ snapStop(); mLock(true); gateT.j = gateT.k = 0; const a = kStopY(kN()), e = lEndY(), dl0 = (e - a) * Math.max(0.05, 1 - Math.max(0, C.lHoldPx ?? 300) / Math.max(1, C.lPx ?? 1800)), P = lPace();
+  // (30 Nov, log) back from the room's end: the curve stops short of the end by the hold (lHoldPx), so the way back jumped that far
+  // (411 px) on its first frame; it now starts where the page is
+  const dl = dir < 0 ? Math.max(dl0, scrollY - a) : dl0;
+  // (27 Nov, full-page log) the glide starts where the page is: it used to start from K's stop (forward) or play the curve forward from
+  // K's stop (back), so a glide that restarted mid-way or went back jumped 2000 px and ran the wrong way (the K to L bounce)
+  const q0 = Math.min(1, Math.max(0, (scrollY - a) / Math.max(1, dl))), inv = q => { let lo = 0, hi = 1; for (let i = 0; i < 30; i++){ const m = (lo + hi) / 2; if (P(m) < q) lo = m; else hi = m; } return (lo + hi) / 2; };
+  const ks = dir > 0 ? inv(q0) : 1 - inv(q0), dur = Math.max(0.3, C.lGlideS ?? 3) * 1000, t0 = performance.now() - ks * dur;
+  snap.own = true; snap.trig = dir;
+  const f = now => { const k = Math.min(1, (now - t0) / dur), q = dir > 0 ? P(k) : P(1 - k); window.scrollTo(0, k >= 1 ? (dir > 0 ? e : a) : a + q * dl);
+    if (k < 1) snap.anim = requestAnimationFrame(f); else { snap.anim = 0; snap.trig = 0; mLock(false); if (onEnd) onEnd(); setTimeout(() => { snap.own = false; snap.last = scrollY; }, 50); } };
+  snap.anim = requestAnimationFrame(f); }
+// (25 Nov) Skip (Krispin): from anywhere in K straight into who we serve, no capability opened on the way: the open one closes and
+// the move into the room plays from K's overview
+let kSkipW = 0;
+function kSkip(){ if (!lLen() || snap.anim) return; kStep.idx = kN(); kObj.step(0); kSkipW = 1; lGo(1); }
+kObj.onSkip = kSkip;
+// (25 Nov) L Skip (Krispin): from the room straight into trust and security, without stepping through the three zones. An open zone's
+// text closes and the camera keeps that zone's view (so the scroll back returns to it, desk closed); from the overview, the whole room
+// goes into the cards
+function lSkip(){ if (!mLen() || snap.anim) return; if (kObj.lClose) kObj.lClose(); mGlide(1); }
+kObj.onLSkip = lSkip;
+function lGo(dir){ if (dir > 0){ lGlide(1, () => { lHoldT = performance.now() + (C.lHoldMs ?? 900); }); }
+  else { kStep.idx = kN(); kObj.step(kSel(kN())); lGlide(-1, () => { lHoldT = performance.now() + (C.lHoldMs ?? 900); }); } }   // back: the capability is set at once; its card and focus return with the camera (L progress)
+// (24 Nov) trust and security (M) plays as one timed move, as K to L does (Krispin: the morph read as instant on a free scroll):
+// past the room's last zone one gesture glides the whole of M over mGlideS seconds; one gesture up from M glides back into the room.
+// Input is held while it plays, so it always runs in full
+const mEndY = () => st.start + (seqMax() - (nLen() + oLen()) / Math.max(1, C.scrollLen)) * unitPx();   // (26 Nov) N follows
+// (25 Nov) Sara: back into the room, not the back office desk (Krispin: the next scroll up leaves the room)
+/* (5 Dec, Krispin 13:24, item 5) the glide waits until the transition for the room as it is now is ready (lm.js builds it in the background
+   while the page rests); meanwhile the room holds exactly as it is. One wait at a time; it gives up if the page has moved off L or M */
+/* (5 Dec, Krispin 20:54: one continuous smooth movement, no stop at Operations & Finance) the way back as one glide: one curve (power pw)
+   over the reverse and the camera's way home. Its first part scrolls the page to the room (M p 1 to 0: the way-down transition in reverse),
+   the rest moves the camera from the zone view to the centre (lHomeTo). Both parts share the curve, so the move carries straight on */
+let mLeft = null; window.__axMLeftOK = () => !!mLeft;
+/* (6 Dec, Krispin 13:48 prototype log: scrolling up the moment M lands, the room jumped) the way back started 8 ms after the way down
+   landed; the way down's tidy-up 50 ms later then ran inside the way back: it switched the live hand-over off and gave M's progress back
+   to the scroll smoothing. Each M glide has a number; a glide's tidy-up runs only if no newer M glide has started */
+let mGlideId = 0, mNavWait = 0;
+/* (5 Dec, Krispin 21:06: it still stopped at Operations & Finance, then jumped to the centre) the curve was the glide's ease-out, so the
+   reverse slowed almost to rest at the hand-over (30% of its start speed) and the camera's part then ran in a short burst. Now one ease in
+   and out (power mBackPow) over the whole way back, with the hand-over at mBackQ of it, where the curve runs at its fastest: the reverse
+   arrives at speed and the camera carries on at the same pace, slowing only as it lands in the centre */
+function mBackRun(y0, to, scrollMs, camMs, pw, onEnd){ const T = scrollMs + camMs, q = Math.min(0.9, Math.max(0.1, C.mBackQ ?? 0.55)), pe = Math.max(1, C.mBackPow ?? 2), t0 = performance.now();
+  const f = now => { const k = Math.min(1, (now - t0) / T), E = k < 0.5 ? 0.5 * Math.pow(2 * k, pe) : 1 - 0.5 * Math.pow(2 * (1 - k), pe);
+    window.scrollTo(0, E >= q ? to : y0 + (to - y0) * (E / q));
+    if (E >= q && kObj.lHomeTo) kObj.lHomeTo((E - q) / Math.max(1e-6, 1 - q));
+    if (k < 1) snap.anim = requestAnimationFrame(f); else { snap.anim = 0; snap.zAdapt = null; if (kObj.lHomeTo) kObj.lHomeTo(1); onEnd(); } };
+  snap.tEnd = t0 + T; snap.anim = requestAnimationFrame(f); }
+/* (6 Dec, Krispin: back from M the room forms and the camera travels on from Operations & Finance to the centre as one seamless movement,
+   no stop, no jump) the way back as one glide over mBackS seconds on one ease in and out (power mBackPow). The page scrolls back through M
+   on it (the way-down transition in reverse) and, from mBackCam0 of the curve, the camera travels to the centre on the same curve, while the
+   room is still forming: the travelling particles aim at the room as the moving camera sees it (__axLLive), so the picture never comes to rest
+   until both arrive together. The camera's share starts at zero speed (x^2 (2 - x)) and ends with the glide's own ease out */
+function mOvRun(y0, to, T, onEnd){ const e0 = Math.min(0.9, Math.max(0, C.mBackCam0 ?? 0.4)), pe = Math.max(1, C.mBackPow ?? 2), t0 = performance.now();
+  const f = now => { const k = Math.min(1, (now - t0) / T), E = k < 0.5 ? 0.5 * Math.pow(2 * k, pe) : 1 - 0.5 * Math.pow(2 * (1 - k), pe);
+    window.scrollTo(0, y0 + (to - y0) * E);
+    const x = Math.min(1, Math.max(0, (E - e0) / Math.max(1e-6, 1 - e0))); if (x > 0 && kObj.lHomeTo) kObj.lHomeTo(x * x * (2 - x));
+    if (k < 1) snap.anim = requestAnimationFrame(f); else { snap.anim = 0; snap.zAdapt = null; if (kObj.lHomeTo) kObj.lHomeTo(1); onEnd(); } };
+  snap.tEnd = t0 + T; snap.anim = requestAnimationFrame(f); }
+function mGlide(dir){ if (window.__axLMGate && window.__axLMGate(dir, mW.p ?? 0)){ if (!mGate){ mGate = dir; if (TR) TR.mark('M glide waits for the transition', dir); const t0 = performance.now();
+      const w = () => { if (!mGate) return; const at = window.__axAt(); if ((mGate > 0 && !at.L) || (mGate < 0 && !at.M)){ mGate = 0; return; }
+        if (window.__axLMGate(mGate, mW.p ?? 0)){ requestAnimationFrame(w); return; } const d = mGate; mGate = 0; if (TR) TR.mark('M glide wait done', Math.round(performance.now() - t0) + ' ms'); mGlide(d); };
+      requestAnimationFrame(w); } return; }
+  /* (6 Dec, Krispin 13:56 log: a link into M, then up at once: the way back started at M p 0.92, while the link's scroll was still
+     arriving, so it took the old turn-round route and the room jumped) a glide asked for while a link's jump is still arriving waits
+     until the jump has landed, as a reverse swipe waits for a glide to land (locked rule 2); it then runs from M at rest */
+  if (snap.goDone){ if (!mNavWait){ mNavWait = dir; const t0 = performance.now(); const w = () => { if (snap.goDone && performance.now() - t0 < 4500){ requestAnimationFrame(w); return; } const d = mNavWait; mNavWait = 0; if (snap.goDone) snap.goDone(); if (TR) TR.mark('M glide waited for the link to land', Math.round(performance.now() - t0) + ' ms'); mGlide(d); }; requestAnimationFrame(w); } return; }
+  mGlideId++;
+  if (TR) TR.mark('M glide start', dir); snapStop(); zIn.acc = dir; mLock(true); const mRev = dir < 0 && (C.mRevOn ?? 1) && mLeft && (mW.p ?? 0) > 0.97 && window.__axLMRevOK && window.__axLMRevOK(); let mOv = false; if (window.__axLLive) window.__axLLive.off();
+  if (dir < 0){ if (mRev) kObj.lRestore(mLeft); else if ((mW.p ?? 0) > 0.97 && kObj.lHome) kObj.lHome(); else if (kObj.lHomeFrom) kObj.lHomeFrom(mW.p ?? 0);
+    /* (6 Dec, Krispin 12:06: arriving in M from the nav bar or the footer, with no way down before it, the way back still jumped) every way
+       back from M at rest runs the same way: the transition it plays (the way down in reverse, or the way-back one made for the room's
+       centre view while M rests) aims its particles at the room as drawn live, each particle handed to the room's layer as it lands */
+    if ((C.mBackOv ?? 1) && (mW.p ?? 0) > 0.97 && window.__axLMSrc && window.__axLLive){ const S = window.__axLMSrc(!!mRev); mOv = !!(S && window.__axLLive.set(S.src, S.ts, S.key)); }
+    if (TR && dir < 0) TR.mark('M way back', (mRev ? 'reverse' : 'no reverse') + ', ' + (mOv ? 'live' : 'not live') + ', view kept ' + (mLeft ? 1 : 0) + ', revOK ' + (window.__axLMRevOK && window.__axLMRevOK() ? 1 : 0) + ', key ' + ((window.__axLM && window.__axLM.LM.downKey) || '-')); } else if ((mW.p ?? 0) < 0.03){ mLeft = kObj.lSnap ? kObj.lSnap() : null; window.__axLSigPre = kObj.lSig ? kObj.lSig() : '';   /* (5 Dec, Krispin: L to M starts from the zone in view) the room's view before it is sent home, for lm.js */ if ((C.mHomeFwd ?? 1) && kObj.lHomeFwd) kObj.lHomeFwd();
+    /* (4 Dec) the morph is set up here, before the glide's clock starts, so its long frame (about 400 ms on Krispin's screen) falls while
+       nothing moves instead of making the first move jump */
+    if (!mMorph && mGen && (((C.mHomeFwd ?? 1) && (C.mPrepHome ?? 1)) || mGenSig === (kObj.lSig ? kObj.lSig() : ''))){ let r; do { r = mGen.next(); } while (!r.done); mGen = null; mMorph = !!r.value; mPrep = mMorph; }
+    if (!mMorph && window.__axMHook && window.__axMorph){ mGen = null; const T = window.__axMHook.targets && window.__axMHook.targets(); mMorph = !!(T && window.__axMorph.start(T)); mPrep = mMorph; mPrepSig = kObj.lSig ? kObj.lSig() : ''; } }   /* (2 Dec, QA 29) from the cards: straight to the centre view (lHome); a turn-round mid-glide: the camera travels to it as the room forms (lHomeFrom) */ const a = lEndY(), e = mEndY(), dur = Math.max(0.3, C.mGlideS ?? 4.5) * (dir < 0 ? (C.mBackK ?? 0.75) : 1) * 1000, t0 = performance.now(), y0 = scrollY;
+  // (25 Nov) Krispin: closer to the earlier sections and responsive: 4.5 s (was 6), moving from the first frame and landing softly (was ease in-out);
+  // the way back about 25% quicker (mBackK 0.75, so 3.4 s)
+  snap.own = true; snap.trig = dir; { const pw = C.mGlidePow ?? 2.2, to = dir > 0 ? e : a, dd = zDur(to - y0, dur, pw, C.mMinS ?? 2.2); if (TR) TR.mark('M glide length', Math.round(dd) + ' ms, hand ' + Math.round(Math.abs(zIn.v || 0)) + ' px/s');
+    (mOv ? (fn => mOvRun(y0, to, Math.max(0.5, C.mBackS ?? 3.2) * 1000, fn)) : mRev ? (fn => mBackRun(y0, to, dd, Math.max(0.2, C.mBackCamS ?? 2.0) * 1000, pw, fn)) : (fn => zRun(y0, to, dd, pw, fn)))(() => { snap.trig = 0; mLock(false); lHoldT = dir < 0 ? 0 : performance.now() + (C.lHoldMs ?? 900); if (TR) TR.mark('M glide end');   /* (26 Nov, log 2) back in the room: no hold, the next swipe goes on at once */ const gid = mGlideId; setTimeout(() => { if (gid !== mGlideId) return; if (window.__axLLive) window.__axLLive.off(); snap.own = false; snap.last = scrollY; zDone(); }, 50); }); } }
+// (26 Nov, option A; Krispin, from the Magic Mouse log) M, N and O move in timed steps, the same both ways: one swipe glides to the
+// next resting point (end of L, end of M, end of N, end of O) and plays that section in full, as M does. Every wheel event in this
+// zone is taken from the first one, so the browser never starts a free scroll there (once it has, Chrome lets its momentum run on and
+// it cannot be stopped). A swipe's momentum (about 2 s on the Magic Mouse) is not a new step; a new swipe late in a glide (last
+// zQueueMs) is kept and plays when the glide lands; a swipe the other way turns the glide round at once
+const nEndY = () => st.start + (seqMax() - oLen() / Math.max(1, C.scrollLen)) * unitPx();
+const zEndY = () => st.start + seqMax() * unitPx();
+// (26 Nov) P: the footer after the pinned page; its rest is the bottom of the page (one swipe from the end of O, and back)
+const footEl = document.querySelector('[data-ax="footer"]');
+const pEndY = () => Math.max(zEndY(), document.documentElement.scrollHeight - innerHeight);
+const zRests = () => [lEndY(), mEndY()].concat(nLen() ? [nEndY()] : [], oLen() ? [zEndY()] : [], oLen() && footEl && pEndY() > zEndY() + 4 ? [pEndY()] : []);
+const zQ = { dir: 0 }, zIn = { armed: true, peak: 0, prevA: 0, prevDir: 0, ign: 0, a: 0, gap: 0, acc: 0 };
+/* (4 Dec, Krispin 14:16, option A) M, N, O and the footer glide as E to G does: from the hand's speed. The curve keeps its shape (moves
+   from the first frame, lands softly; power pw, start speed pw x the average); its length is set so it starts at the hand's speed,
+   between zMinS (mMinS for M) and the set length. A swipe that speeds up in the first zAdaptMs re-times the rest from where it is.
+   zSpeedOn 0 brings back the fixed lengths */
+function zDur(dist, durMax, pw, minS){ if (!(C.zSpeedOn ?? 1)) return durMax; const v = performance.now() - (zIn.vT || 0) < 150 ? Math.abs(zIn.v || 0) : 0;
+  if (v < 1) return durMax; return Math.min(durMax, Math.max(minS * 1000, pw * Math.abs(dist) / v * 1000)); }
+function zRun(y0, to, dur, pw, onEnd){ const t0 = performance.now(); let g = { y0, to, dur, t0, pw };
+  snap.zAdapt = (dir) => { const now = performance.now(); if (now - g.t0 > (C.zAdaptMs ?? 350) || !(C.zSpeedOn ?? 1)) return; const v = Math.abs(zIn.v || 0), k = Math.min(1, (now - g.t0) / g.dur),
+      cur = g.pw * Math.pow(1 - k, g.pw - 1) * (g.to - g.y0) / g.dur * 1000, rem = g.to - scrollY;
+    if (v > Math.abs(cur) * 1.15 && Math.abs(rem) > 20){ const nd = Math.max((C.zMinS ?? 1.2) * 1000 * Math.abs(rem / (g.to - g.y0)), g.pw * Math.abs(rem) / v * 1000);
+      if (nd < g.dur - (now - g.t0)){ g = { y0: scrollY, to: g.to, dur: nd, t0: now, pw: g.pw }; snap.tEnd = now + nd; } } };
+  const f = now => { const k = Math.min(1, (now - g.t0) / g.dur); window.scrollTo(0, k >= 1 ? g.to : g.y0 + (g.to - g.y0) * (1 - Math.pow(1 - k, g.pw)));
+    if (k < 1) snap.anim = requestAnimationFrame(f); else { snap.anim = 0; snap.zAdapt = null; onEnd(); } };
+  snap.tEnd = t0 + dur; snap.anim = requestAnimationFrame(f); }
+function zGlide(to, durS, dir, name){ if (TR) TR.mark(name + ' glide start', dir); snapStop(); const y0 = scrollY, pw = 2.2, dur = zDur(to - y0, Math.max(0.3, durS) * 1000, pw, C.zMinS ?? 1.2);
+  if (TR) TR.mark(name + ' glide length', Math.round(dur) + ' ms, hand ' + Math.round(Math.abs(zIn.v || 0)) + ' px/s');
+  snap.own = true; snap.trig = dir;
+  zRun(y0, to, dur, pw, () => { snap.trig = 0; if (TR) TR.mark(name + ' glide end'); setTimeout(() => { snap.own = false; snap.last = scrollY; zDone(); }, 50); }); }
+// one step from where the page is: to the next resting point that way (from between two, the one ahead)
+function zStep(dir){ const y = scrollY, Rr = zRests(); let k = -1; zIn.acc = dir;
+  if (dir > 0){ for (let i = 0; i < Rr.length; i++) if (Rr[i] > y + 2){ k = i; break; } } else { for (let i = Rr.length - 1; i >= 0; i--) if (Rr[i] < y - 2){ k = i; break; } }
+  if (k < 0) return T('zone: end', true);
+  const seg = dir > 0 ? k - 1 : k;   // 0: M, 1: N, 2: O, 3: P (footer)
+  if (seg === 0){ mGlide(dir); return T(dir > 0 ? 'M: glide on' : 'M: glide back', true); }
+  const nm = ['M', 'N', 'O', 'P'][seg], fw = seg === 1 ? (C.nGlideS ?? 3.5) : seg === 2 ? (C.oGlideS ?? 4.5) : (C.pGlideS ?? 1.4), back = seg === 1 ? (C.nBackK ?? 1) : seg === 2 ? (C.oBackK ?? 1) : (C.pBackK ?? 1);
+  zGlide(Rr[k], fw * (dir < 0 ? back : 1), dir, nm); return T(nm + (dir > 0 ? ': glide on' : ': glide back'), true); }
+function zDone(){ const d = zQ.dir; zQ.dir = 0; if (d && !snap.anim){ if (TR) TR.mark('queued step', d); if (d < 0 && scrollY <= lEndY() + 2) lInput(-1, 1e9, true); else zStep(d); } }
+// (26 Nov) dev only: scroll log for M to O (Krispin: decide the scroll model from real data). Every wheel event: its size and timing,
+// whether it was held, and the rule that decided; plus the glides, the stop at the end of N and the state ten times a second
+const TR = DEV && (/[?&]ax-log/.test(location.search) || (() => { try { return !!(window.parent !== window && window.parent.axSandbox); } catch (e) { return false; } })()) ? {   // (26 Nov) the sandbox panel only (or ?ax-log): never in the prototype viewer
+   r: '', on: false, t0: 0, ev: [], st: [], mark(k, x){ if (this.on) this.ev.push(['*', Math.round(performance.now() - this.t0), k, Math.round(scrollY), x ?? '']); } } : null;
+const T = (r, v) => { if (TR) TR.r = r; return v; };
+window.__axTRmark = (k, x) => { if (TR) TR.mark(k, x); };
+/* (5 Dec, Krispin 13:24, items 1, 3, 5) where the page rests, for lm.js: in L, in M (not N), and whether a glide is playing or waiting */
+window.__axAt = () => ({ L: Math.abs(scrollY - lEndY()) < 2, M: Math.abs(scrollY - mEndY()) < 2, anim: !!snap.anim, wait: mGate });
+let mGate = 0; window.__axTRon = () => !!(TR && TR.on);
+// (1 Dec) J1 to J2 "steps like frames": the log records each J diagram frame (time, gap since the last, draw ms, progress) and
+// the page's frame gaps, so dropped frames show apart from the motion
+window.__axTRframe = (k, now, ms, a) => { if (!TR || !TR.on) return; const t = Math.round(now - TR.t0); if (Array.isArray(a)){ TR.fr.push([k, t, Math.round(now - (TR.lf[k] || now))].concat(a.map(v => +(+v).toFixed(2)))); TR.lf[k] = now; return; } TR.fr.push([k, t, Math.round(now - (TR.lf[k] || now)), +ms.toFixed(1), +(a.L ?? 0).toFixed(3), +(a.G ?? 0).toFixed(3), +(a.P ?? 0).toFixed(3), +(a.B ?? 0).toFixed(3)]); TR.lf[k] = now; };   /* (30 Nov) timings for the M entry hitch, from tsec.js too (log only) */
+function lInput(dir, gap, fresh){ if (isStatic || menu.open || !st || !lLen()) return false; const y = scrollY, a = kStopY(kN()), e = lEndY();
+  if (mLen() && y > e + 2){   // (26 Nov) M, N and O: timed steps (option A)
+    // (26 Nov, log 2) a new swipe: after a pause, or a rise after the last one had died down (a bump inside one swipe is not a new one).
+    // A change of direction straight out of a running swipe (under zFlipMs, the last event still above zFlipA) is not the user: the
+    // Magic Mouse sent such streams by itself after down swipes; that stream is ignored until it pauses
+    const quiet = gap >= (C.zQuiet ?? 250), flip = zIn.prevDir && dir !== zIn.prevDir;
+    if (zIn.ign && (dir !== zIn.ign || quiet)) zIn.ign = 0;
+    if (zIn.ign) return T('ignored: stray reverse stream', true);
+    const acc = snap.anim ? snap.trig : zIn.acc;   // (27 Nov, full-page log) the way the page is going: a stream that way is never stray (it was, and the footer could not be reached)
+    if (flip && dir !== acc && !quiet && gap < (C.zFlipMs ?? 80) && zIn.prevA > (C.zFlipA ?? 8)){ zIn.ign = dir; return T('ignored: stray reverse stream', true); }
+    if (quiet) zIn.armed = true;
+    let isNew = quiet || flip || (fresh && zIn.armed);
+    if (isNew){ zIn.armed = false; zIn.peak = 0; }   // one swipe, one step: the next one needs its own start
+    zIn.peak = Math.max(zIn.peak, zIn.a);
+    if (!zIn.armed && zIn.a <= 2 && zIn.peak >= 6 && (gap >= 18 || zIn.prevA <= 2)) zIn.armed = true;   // the swipe has died down (a tail, not a dip inside it)
+    if (snap.anim && dir === snap.trig && snap.zAdapt) snap.zAdapt(dir);   // (4 Dec) the swipe speeds up: the glide follows
+    if (snap.anim){ if (!isNew) return T('glide playing', true);
+      if (dir !== snap.trig){ if (C.zRevWait ?? 1) return T('glide playing: reverse waits', true); zQ.dir = 0; snapStop(); return zStep(dir); }   // (5 Dec, Krispin 20:03: a transition finishes before anything else; a reverse swipe waits too) zRevWait 0: turn round at once
+      if (snap.tEnd && snap.tEnd - performance.now() < (C.zQueueMs ?? 100000)){ zQ.dir = dir; return T('glide playing: next step queued', true); }   // (log 2) kept from any point of the step
+      return T('glide playing', true); }
+    if (!isNew) return T('same gesture', true);
+    return zStep(dir); }
+  if (y <= a + 2 || y > e + 2) return false;   // only inside L (after K's last stop, up to the room)
+  if (snap.anim || performance.now() < lHoldT || (gap < (C.kStepQuiet ?? 200) && !fresh)) return true;
+  if (y >= e - 2 && kObj.lBusy && kObj.lBusy() && !(dir > 0 && mLen() && kObj.lAtLast && kObj.lAtLast())) return true;   // (24 Nov) desktop: no step while the camera is still moving; (25 Nov) except on from the last desk into trust and security
+  if (y >= e - 2 && kObj.lStep && kObj.lStep(dir)){ lHoldT = performance.now() + (kObj.lMobOn && kObj.lMobOn() ? (C.lMobStepMs ?? 700) : (C.lDeskStepMs ?? 1200)); return true; }   /* (19 Nov) mobile: the room's zone steps first */
+  if (dir > 0){ if (y >= e - 2){ if (mLen()){ mGlide(1); return true; } return false; } lGo(1); return true; }   // in the room, down carries on with the page (24 Nov: into M, as one move)
+  lGo(-1); return true; }
 // (6 Nov) J steps: once the J card has landed (the scroll rests at the end of J), scroll moves the card through its built steps one
 // at a time, with the same one-gesture-one-step rule; only after the last step does the scroll go on to K, and only from the first
 // does it go back to I. The scroll position does not move while stepping.
@@ -2269,8 +4219,9 @@ const jPin = () => { const y = Math.round(jStopY()); if (Math.abs(scrollY - y) >
 function jInput(dir, isNew){ if (isStatic || menu.open || !(C.jStepsOn ?? 1) || !jAt()) return false; if (jFree){ if (dir > 0) return false; jFree = false; jLockSet(true); }
   if (!snap.anim) jPin();
   if (snap.anim || !isNew || !diffSteps.isLanded() || performance.now() < jHold) return true;   // a glide, the last gesture's momentum, a card still landing or a step still playing: held
-  if (!diffSteps.step(dir)){ jExit(dir); jHold = performance.now() + (C.jStepHold ?? 700); return !jFree; } jHold = performance.now() + (C.jStepHold ?? 700); return true; }
-let jHold = 0;
+  if (gateHeld('j', diffSteps.busy())) return true;   // (27 Nov, Krispin) no step until the graph has finished morphing; a swipe meanwhile is ignored
+  if (!diffSteps.step(dir)){ jExit(dir); jHold = performance.now() + (C.jStepHold ?? 700); return !jFree; } jHold = performance.now() + (C.jStepHold ?? 700); jStepT = performance.now(); gateT.j = 0; return true; }
+let jHold = 0, jStepT = 0;
 addEventListener('wheel', e => { const was = jLock, pd = () => { if (e.cancelable) e.preventDefault(); }; if (Math.abs(e.deltaY) < 1){ if (jLock) pd(); return; } const now = performance.now(), gap = now - kStep.lastIn; kStep.lastIn = now;
   // speed history of this direction: a new swipe shows as the last 3 events clearly faster than the 5 before them
   const a = Math.abs(e.deltaY), dir = Math.sign(e.deltaY), H = kStep.hist;
@@ -2279,15 +4230,58 @@ addEventListener('wheel', e => { const was = jLock, pd = () => { if (e.cancelabl
   if (dir !== kStep.hdir || gap > 300){ H.length = 0; kStep.hdir = dir; } H.push(a); if (H.length > 8) H.shift();
   const avg = (s, n) => s.reduce((x, y) => x + y, 0) / n, fresh = flip || (H.length === 8 && avg(H.slice(5), 3) > avg(H.slice(0, 5), 5) * (C.kStepRise ?? 1.6) && a > 3);
   // (10 Nov) while the card glides onto J, more scroll the same way is held, so the glide ends exactly on the J stop
+  if (snap.anim && snap.trig && dir !== snap.trig && (C.zRevWait ?? 1)){ pd(); if (TR && TR.on) TR.ev.push([Math.round(now - TR.t0), Math.round(e.deltaY * 10) / 10, e.deltaMode, 1, 'reverse waits for the landing', Math.round(scrollY), Math.round(gap), fresh ? 1 : 0]); return; }   // (5 Dec, Krispin 20:03) every triggered transition lands before a swipe the other way counts
   if (snap.anim && snap.toJ && dir === snap.trig){ e.preventDefault(); return; }
-  const used = jInput(dir, fresh || gap >= (C.kStepQuiet ?? 200)) || kInput(dir, gap, fresh); if (used || jLock) pd(); else if (was && jFree) window.scrollBy(0, e.deltaY); }, { passive:false });   // (11 Nov) the wheel that releases J (no K) scrolls on
+  // (27 Nov, log) J to K and K to J: the glide crosses ground no rule owns; unheld, Chrome let the rest of the gesture scroll natively
+  // (it cannot be stopped once one event of a gesture goes through), so the momentum ran on past K's first card. Held now
+  if (snap.anim && snap.hold && dir === snap.trig){ e.preventDefault(); if (TR && TR.on) TR.ev.push([Math.round(now - TR.t0), Math.round(e.deltaY * 10) / 10, e.deltaMode, 1, 'J/K glide: held', Math.round(scrollY), Math.round(gap), fresh ? 1 : 0]); return; }
+  zIn.prevA = kStep.za || 0; zIn.prevDir = kStep.zd || 0; zIn.a = a; zIn.gap = gap; kStep.za = a; kStep.zd = dir;
+  { const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1), v = gap > 0 && gap < 120 ? px / gap * 1000 : 0; zIn.v = gap < 120 ? (zIn.v || 0) * 0.5 + v * 0.5 : v; zIn.vT = now; }   // (4 Dec) the hand's speed (px/s, signed) for the M to O glides   // (26 Nov, log 2) for M to O: the event before this one
+  if (TR) TR.r = ''; const used = jInput(dir, fresh || gap >= (C.kStepQuiet ?? 200)) || kInput(dir, gap, fresh) || lInput(dir, gap, fresh); if (used || jLock) pd();
+  // (27 Nov, full-page log 2) free scroll: a reverse burst straight out of a forward swipe (the Magic Mouse sends these by itself) scrolled
+  // the page back about 70 px; it is held until it pauses or the direction turns back
+  if (!used && !jLock && !snap.anim && (C.freeFlipOn ?? 1)){ if (kStep.fIgn && (dir !== kStep.fIgn || gap >= (C.zQuiet ?? 250))) kStep.fIgn = 0;
+    if (!kStep.fIgn && zIn.prevDir && dir !== zIn.prevDir && gap < (C.zFlipMs ?? 80) && zIn.prevA > (C.snapFlipA ?? 3)) kStep.fIgn = dir;
+    if (kStep.fIgn){ pd(); if (TR) TR.r = 'ignored: stray reverse (free scroll)'; } }
+  if (TR && TR.on) TR.ev.push([Math.round(now - TR.t0), Math.round(e.deltaY * 10) / 10, e.deltaMode, e.defaultPrevented ? 1 : 0, TR.r || (used ? 'other rule' : 'free'), Math.round(scrollY), Math.round(gap), fresh ? 1 : 0]); else if (was && jFree) window.scrollBy(0, e.deltaY); }, { passive:false });   // (11 Nov) the wheel that releases J (no K) scrolls on
 addEventListener('touchstart', e => { kStep.ty = e.touches[0] ? e.touches[0].clientY : 0; kStep.tdir = 0; }, { passive:true });
 addEventListener('touchmove', e => { if (!e.touches[0]) return; const dy = kStep.ty - e.touches[0].clientY; if (Math.abs(dy) < 8) return;
   const dir = Math.sign(dy), i = kStepAt(); if (i < 0) return;
-  if (snap.anim || i + dir <= kN()){ if (e.cancelable) e.preventDefault(); if (!kStep.tdir) kStep.tdir = kInput(dir, 1e9) ? 2 : dir; } }, { passive:false });   // (10 Nov) a swipe that started a glide is used up: it cannot run on into J
+  if (snap.anim || i + dir <= kN() || lLen()){ if (e.cancelable) e.preventDefault(); if (!kStep.tdir) kStep.tdir = kInput(dir, 1e9) ? 2 : dir; } }, { passive:false });   // (10 Nov) a swipe that started a glide is used up: it cannot run on into J
 // (10 Nov) touch in J: from the start of the card's glide in to just past its stop, the page does not scroll natively (no momentum
 // that could carry past the steps). A swipe there glides the card in (or back out to I), or, once it rests on J, steps; past the
 // last step (or before the first) the swipe scrolls on as normal.
+// (26 Nov) dev only: the scroll log's recorder (button at the bottom left of the page). Start, scroll through M, N and O as usual,
+// Stop: the log downloads as a file, is copied when the browser allows, and shows in a box to copy by hand
+if (TR){
+  const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:99;font:12px/1.3 system-ui,sans-serif;color:#fff;display:flex;gap:6px;align-items:center';
+  const btn = document.createElement('button'), info = document.createElement('span'); btn.type = 'button'; btn.textContent = 'Start scroll log';
+  btn.style.cssText = 'font:600 12px system-ui,sans-serif;padding:6px 10px;background:#0a2149;color:#fff;border:1px solid rgba(255,255,255,.4);cursor:pointer';
+  box.append(btn, info); document.body.appendChild(box);
+  const secAt = y => !st ? '-' : y <= lEndY() + 2 ? 'L or before' : y <= mEndY() + 2 ? 'M' : y <= nEndY() + 2 ? 'N' : y <= zEndY() + 2 ? 'O' : 'P';
+  let iv = 0;
+  const show = txt => { const w = document.createElement('div'); w.style.cssText = 'position:fixed;left:12px;bottom:52px;z-index:99;width:420px;background:#0a2149;border:1px solid rgba(255,255,255,.4);padding:8px';
+    const ta = document.createElement('textarea'); ta.value = txt; ta.readOnly = true; ta.style.cssText = 'width:100%;height:160px;font:11px monospace;background:#001334;color:#fff;border:0';
+    const x = document.createElement('button'); x.type = 'button'; x.textContent = 'Close'; x.style.cssText = btn.style.cssText + ';margin-top:6px';
+    x.onclick = () => w.remove(); w.append(ta, x); document.body.appendChild(w); ta.focus(); ta.select(); };
+  btn.onclick = () => {
+    if (!TR.on){ TR.on = true; TR.t0 = performance.now(); TR.ev = []; TR.st = []; TR.fr = []; TR.lf = {}; TR.rg = []; { let lr = 0; const rf = t => { if (!TR.on) return; if (lr) TR.rg.push(Math.round(t - lr)); lr = t; requestAnimationFrame(rf); }; requestAnimationFrame(rf); } btn.textContent = 'Stop and save log';
+      iv = setInterval(() => { TR.st.push([Math.round(performance.now() - TR.t0), Math.round(scrollY), secAt(scrollY), +(mW.p ?? 0).toFixed(3), +(nW.p ?? 0).toFixed(3), +(oW.p ?? 0).toFixed(3), snap.anim ? 1 : 0, Math.max(0, Math.round(lHoldT - performance.now())), zQ.dir, window.__axNHook && window.__axNHook.done ? 1 : 0]);
+        info.textContent = '● ' + TR.ev.length + ' events, ' + Math.round((performance.now() - TR.t0) / 1000) + ' s'; }, 100);
+      return; }
+    TR.on = false; clearInterval(iv); btn.textContent = 'Start scroll log';
+    const cnt = {}; for (const e of TR.ev) if (e[0] !== '*'){ const k = e[4] + (e[3] ? ' (held)' : ''); cnt[k] = (cnt[k] || 0) + 1; }
+    const log = { when: new Date().toISOString(), ua: navigator.userAgent, vp: [innerWidth, innerHeight, devicePixelRatio],
+      cfg: { mGlideS: C.mGlideS, mBackK: C.mBackK, lHoldMs: C.lHoldMs ?? 900, kStepQuiet: C.kStepQuiet ?? 200, kStepRise: C.kStepRise ?? 1.6, nGlideS: C.nGlideS ?? 3.5, oGlideS: C.oGlideS ?? 4.5, zQuiet: C.zQuiet ?? 250, zQueueMs: C.zQueueMs ?? 100000, zFlipMs: C.zFlipMs ?? 80, zFlipA: C.zFlipA ?? 8, nPx: C.nPx, oPx: C.oPx, fSmooth: C.fSmooth },
+      at: { lEnd: Math.round(lEndY()), mEnd: Math.round(mEndY()), nEnd: Math.round(nEndY()), max: Math.round(document.documentElement.scrollHeight - innerHeight) },
+      counts: cnt, evCols: 't ms, deltaY, deltaMode, held, rule, scrollY, gap ms, fresh  |  marks: *, t, what, scrollY, extra', ev: TR.ev,
+      stCols: 't ms, scrollY, section, M p, N p, O p, glide playing, hold ms left, queued step, cards done', st: TR.st,
+      frCols: 'LMd frames (L to M diagnostic, every frame): what, t ms, gap ms, M p, zone, desk, step, dim, room brightness, camera x, y, z, room drawn, transition drawn, room hidden by it, waves drawn, waves shown, transition dir (1 down, -1 up), signature matches, build job running | J frames: what, t ms, gap ms, draw ms, lines L, hubs G, sources P, building B | Sea frames (M, N, O sea, msea.js): what, t ms, gap ms, draw ms, wave clock s, M p, N camera, O camera, O p, shown, covered, rAF calls since last draw, sea GPU ms (a frame or two behind; -1 not available) | Main frames: what, t ms, gap ms, script ms before K, K update ms, draw submit ms, K visible, pixel ratio, points (thousands), draw calls | GPU frames: what, t ms, gap ms, GPU draw ms | Klab frames: what, t ms, gap ms, first label y, last label y, first opacity, last opacity, type scale, camera x y z (x1000), camera rotation x y z (x1e5), pointer tilt x y (x1000), label gate', fr: TR.fr, pageFrameGaps: TR.rg };
+    const txt = JSON.stringify(log);
+    try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = 'astraeus-scroll-log-' + Date.now() + '.json'; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {}
+    try { navigator.clipboard && navigator.clipboard.writeText(txt).catch(() => {}); } catch (e) {}
+    info.textContent = TR.ev.length + ' events saved'; show(txt); };
+}
 if (DEV) window.__axJ = () => ({ i: Math.round(st.start + snapPoints()[3] * unitPx()), j: Math.round(jStopY()), tol: Math.round(jTol()), k: Math.round(st.start + snapPoints()[5] * unitPx()) });
 const jZone = () => { if (!st || !jLen() || !diffSteps) return false; const y = scrollY, a = st.start + snapPoints()[3] * unitPx(); return y > a + 2 && y < jStopY() + jTol(); };
 addEventListener('touchmove', e => { if (!e.touches[0] || isStatic || menu.open || !(C.jStepsOn ?? 1)) return; const dy = kStep.ty - e.touches[0].clientY; if (Math.abs(dy) < 8) return;
@@ -2302,13 +4296,22 @@ addEventListener('touchmove', e => { if (!e.touches[0] || isStatic || menu.open 
 addEventListener('touchmove', e => { if (!jLock) return; if (e.cancelable) e.preventDefault(); if (!e.touches[0] || kStep.tdir) return;
   const dy = kStep.ty - e.touches[0].clientY; if (Math.abs(dy) < 12) return; kStep.tdir = 2; jInput(Math.sign(dy), true); }, { passive:false });
 addEventListener('keydown', e => { const tg = e.target; if (tg && (tg.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName))) return;
+  if (jLock && (e.key === 'Home' || e.key === 'End')){ e.preventDefault(); return; }   // (3 Dec, QA 8) the overflow no longer blocks them
   let dir = ({ ArrowDown:1, PageDown:1, ' ':1, ArrowUp:-1, PageUp:-1 })[e.key]; if (!dir) return; if (e.shiftKey && e.key === ' ') dir = -1;
-  if (jInput(dir, true) || kInput(dir, 1e9)) e.preventDefault(); });
+  if (jInput(dir, true) || kInput(dir, 1e9) || lInput(dir, 1e9, true)) e.preventDefault(); });
+// (17 Nov) touch in L: a swipe glides to the room or back to K's last capability, as the wheel does
+addEventListener('touchmove', e => { if (!e.touches[0] || !st || !lLen() || kStepAt() >= 0) return; const dy = kStep.ty - e.touches[0].clientY; if (Math.abs(dy) < 8) return;
+  const y = scrollY; if (y <= kStopY(kN()) + 2 || y > lEndY() + 2) return; const dir = Math.sign(dy); if (dir > 0 && y >= lEndY() - 2 && !snap.anim && !(kObj.lMobOn && kObj.lMobOn() && kObj.lMS < 3)) return;
+  if (e.cancelable) e.preventDefault(); if (kStep.tdir) return; kStep.tdir = 2; lInput(dir, 1e9, true); }, { passive:false });
 // a marker click (or a click outside) moves the scroll to that step at once, so the next scroll carries on from there
 kObj.onPick = i => { if (!st || !kStepsLen()) return; snapStop();
   if (kIL()) i = i > 0 ? 2 * i - 1 : kStep.idx + (kStep.idx % 2);   // a marker: its floor step; closing: the overview step after it
+  else if (kMA()) i = i > 0 ? i + 1 : 1;   /* (19 Nov) mobile A: a marker's step is one later; closing returns to the building view (step 1) */
   kStep.idx = i; snap.own = true; window.scrollTo(0, Math.round(kStopY(i)));
   setTimeout(() => { snap.own = false; snap.last = scrollY; }, 80); };
+// (11 Nov) the K card's arrows: one capability back or on; before 01 nothing; past 06 the scroll leaves K, as the next scroll does
+kObj.onStep = dir => { if (!st || !kStepsLen() || snap.anim) return; const i = kStep.idx + dir; if (i < 1) return;
+  if (i > kN()){ if (lLen()){ lGo(1); return; } kGlide(st.start + seqMax() * unitPx() + 2, 600); return; } kGo(i); };
 // (6 Nov) K warm-up a few seconds after load, when the browser is idle
 if (kLen()) setTimeout(() => (window.requestIdleCallback || (f => setTimeout(f, 0)))(() => kObj.warm(), { timeout:4000 }), 2500);
 // scrollbar drags and jumps: the step follows the scroll position when no glide is running
@@ -2316,32 +4319,78 @@ function kStepSync(){ if (snap.anim) return; const i = kStepAt(), n = i < 0 ? 0 
 
 // (4 Nov) trigger stretches: G to H (hTrig…) and the J card slide (jTrig…). Returns the stretch the scroll is in past its trigger
 // point in the scroll direction, or null
+// (20 Nov) A to E trigger: the wave goes straight into the sphere (B, C, D are passing states); one gesture plays it through
+const aStop = () => 1 + holdH();
+const eStops = () => [0, 1, 2, 3].map(j => aStop() + j * eStepPx() / Math.max(1, C.scrollLen));
+const eSegs = () => { if (!eOn() || mobile) return []; const s = eStops(), out = [[s[0], s[1]], [s[1], s[2]], [s[2], s[3]]];
+  if (!(C.claimsOn ?? 1) && (C.fgTrigOn ?? 1) && gLen()) out.push([s[3], snapPoints()[1]]);   // (20 Nov) E4 to G: one triggered move (short dive, one turn, pull back)
+  return out; };
 function trigHit(y){ if (!st || !(C.snapOn ?? 1)) return null; const pts = snapPoints(), u = (y - st.start) / unitPx();
-  for (const [on, a, b, tb] of [[(C.hTrigOn ?? 1) && hLen(), pts[1], pts[2], C.hTrigBias ?? 0.05], [(C.jTrigOn ?? 1) && jLen(), pts[3], pts[4], C.jTrigBias ?? 0.05], [(C.kTrigOn ?? 1) && kLen(), pts[4], pts[5], C.kTrigBias ?? 0.05]]){
+  for (const [on, a, b, tb] of [...eSegs().map(([a, b]) => [1, a, b, C.eTrigBias ?? 0.02]), [(C.aTrigOn ?? 1), 0, aStop(), C.aTrigBias ?? 0.02], [(C.hTrigOn ?? 1) && hLen(), pts[1], pts[2], C.hTrigBias ?? 0.05], [(C.iTrigOn ?? 1) && iLen(), pts[2], pts[3], C.iTrigBias ?? 0.05], [(C.jTrigOn ?? 1) && jLen(), pts[3], pts[4], C.jTrigBias ?? 0.05], [(C.kTrigOn ?? 1) && kLen(), pts[4], pts[5], C.kTrigBias ?? 0.05]]){
     if (!on) continue; const f = (u - a) / Math.max(1e-6, b - a);
     if (f > 0 && f < 1 && ((snap.dir > 0 && f > tb) || (snap.dir < 0 && f < 1 - tb))) return true; }
   return null; }
-function snapStop(){ if (snap.anim){ cancelAnimationFrame(snap.anim); snap.anim = 0; } snap.own = false; snap.trig = 0; snap.toJ = false; mLock(false); }
-function snapCheck(){
-  if (isStatic || menu.open || !(C.snapOn ?? 1) || !st || !gLen() || snap.touch) return;
+// (20 Nov) after an A or E step lands, the rest of that gesture (trackpad momentum) is held, so one gesture moves one step.
+// The hold ends once the wheel is quiet for eQuietMs, or after eHoldMs
+const eHold = { until:0, dir:0, last:0 };
+// (3 Dec, Krispin's log) while the A to E glide runs forward, the rest of the same downward gesture does not scroll the page itself:
+// each native step was overwritten by the glide's next frame, so the page jumped back and forth (63, 55, 83, 68 px) and stalled
+addEventListener('wheel', e => { if (snap.anim && snap.aFwd && Math.sign(e.deltaY) === snap.aFwd && e.cancelable) e.preventDefault(); }, { passive:false });
+const eHoldSet = d => { eHold.until = performance.now() + (C.eHoldMs ?? 1500); eHold.dir = d; eHold.last = performance.now(); };
+addEventListener('wheel', e => { const now = performance.now(); if (now > eHold.until) return;
+  if (now - eHold.last > (C.eQuietMs ?? 180) || Math.sign(e.deltaY) !== eHold.dir){ eHold.until = 0; return; }
+  eHold.last = now; if (e.cancelable) e.preventDefault(); }, { passive:false });
+function snapStop(){ if (snap.anim){ cancelAnimationFrame(snap.anim); snap.anim = 0; } snap.aFwd = 0; snap.own = false; snap.trig = 0; snap.toJ = false; snap.hold = false; snap.ign = 0; mLock(false); }
+function snapCheck(nearest){
+  if (isStatic || menu.open || !(C.snapOn ?? 1) || !st || !gLen() || snap.touch || drag.on) return;
   const unit = unitPx(), u = (scrollY - st.start) / unit, pts = snapPoints(), e = 2 / unit;
   let a = -1, b = -1;
-  if (u > pts[0] + e && u < pts[1] - e){ a = pts[0]; b = pts[1]; } else if (hLen() && u > pts[1] + e && u < pts[2] - e){ a = pts[1]; b = pts[2]; } else if (iLen() && u > pts[2] + e && u < pts[3] - e){ a = pts[2]; b = pts[3]; } else if (jLen() && u > pts[3] + e && u < pts[4] - e){ a = pts[3]; b = pts[4]; } else if (kLen() && u > pts[4] + e && u < pts[5] - e){ a = pts[4]; b = pts[5]; }
+  const eSeg = eSegs().find(([p, q]) => u > p + e && u < q - e);
+  if (eSeg){ a = eSeg[0]; b = eSeg[1]; }
+  else if ((C.aTrigOn ?? 1) && u > e && u < aStop() - e){ a = 0; b = aStop(); }
+  else if (u > pts[0] + e && u < pts[1] - e){ a = pts[0]; b = pts[1]; } else if (hLen() && u > pts[1] + e && u < pts[2] - e){ a = pts[1]; b = pts[2]; } else if (iLen() && u > pts[2] + e && u < pts[3] - e){ a = pts[2]; b = pts[3]; } else if (jLen() && u > pts[3] + e && u < pts[4] - e){ a = pts[3]; b = pts[4]; } else if (kLen() && u > pts[4] + e && u < pts[5] - e){ a = pts[4]; b = pts[5]; }
   if (a < 0) return;
   // (3 Nov) G to H is a trigger: a short scroll into it (hTrigBias of the stretch) plays the whole transition through at a
   // steady pace (hTrigS seconds), both ways; momentum in the same direction does not stop it (see the wheel listener)
   // (6 Nov) J to K is a trigger too: kTrigS seconds for the whole stretch, eased in and out
-  const isJ = a === pts[3] && jLen() && (C.jTrigOn ?? 1), isK = a === pts[4] && kLen() && (C.kTrigOn ?? 1), isH = (a === pts[1] && (C.hTrigOn ?? 1)) || isJ || isK;
-  const f = (u - a) / (b - a), bias = isK ? (C.kTrigBias ?? 0.05) : isJ ? (C.jTrigBias ?? 0.05) : isH ? (C.hTrigBias ?? 0.05) : (C.snapBias ?? 0.2);
-  const fwd = snap.dir > 0 ? f > bias : f > 1 - bias;
-  const y0 = scrollY, y1 = Math.round(st.start + (fwd ? b : a) * unit), d = y1 - y0;
+  // (1 Dec) Krispin: H to I is a trigger too (iTrig…): one short scroll plays the whole collapse, sprout and text in one go (iTrigS
+  // seconds, eased in and out, both ways); the momentum left after it lands is held, as after the E steps
+  const isE = !!eSeg, isA = !isE && a === 0 && b === aStop(), isJ = a === pts[3] && jLen() && (C.jTrigOn ?? 1), isK = a === pts[4] && kLen() && (C.kTrigOn ?? 1), isI = a === pts[2] && iLen() && (C.iTrigOn ?? 1), isH = (a === pts[1] && (C.hTrigOn ?? 1)) || isI || isJ || isK || isA || isE;
+  const f = (u - a) / (b - a), bias = isE ? (C.eTrigBias ?? 0.02) : isA ? (C.aTrigBias ?? 0.02) : isK ? (C.kTrigBias ?? 0.05) : isI ? (C.iTrigBias ?? 0.05) : isJ ? (C.jTrigBias ?? 0.05) : isH ? (C.hTrigBias ?? 0.05) : (C.snapBias ?? 0.2);
+  const fwd = nearest === true ? f > 0.5 : snap.dir > 0 ? f > bias : f > 1 - bias;   // (3 Dec, QA 8) drag released: the nearest rest
+  let y0 = scrollY; const y1 = Math.round(st.start + (fwd ? b : a) * unit); let d = y1 - y0;
   if (Math.abs(d) < 2) return;
-  const dur = (isH ? (isK ? (C.kTrigS ?? 3) : isJ ? (C.jTrigS ?? 1.1) : (C.hTrigS ?? 1.5)) * Math.abs(d) / Math.max(1, (b - a) * unit) : Math.min(C.snapMaxS ?? 2.4, Math.max(C.snapMinS ?? 0.6, Math.abs(d) / Math.max(1, (C.snapPxPerSec ?? 900) * vpScale())))) * 1000, t0 = performance.now();
+  const dur = (isH ? (isE ? (eSeg[1] - eSeg[0] > 1.5 * eStepPx() / Math.max(1, C.scrollLen) ? (C.fgTrigS ?? 3.4) : (C.eStepS ?? 1.2)) : isA ? (C.aTrigS ?? 3.2) : isK ? (C.kTrigS ?? 3) : isI ? (C.iTrigS ?? 4.5) : isJ ? (C.jTrigS ?? 1.1) : (C.hTrigS ?? 1.5)) * Math.abs(d) / Math.max(1, (b - a) * unit) : Math.min(C.snapMaxS ?? 2.4, Math.max(C.snapMinS ?? 0.6, Math.abs(d) / Math.max(1, (C.snapPxPerSec ?? 900) * vpScale())))) * 1000, t0 = performance.now();
   snap.own = true; snap.trig = isH ? Math.sign(d) : 0; snap.toJ = isJ && fwd; if (isJ || isK) mLock(true);
-  const step = now => { const k = Math.min(1, (now - t0) / dur), e2 = isJ ? k : k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-    window.scrollTo(0, y0 + d * e2); if (k < 1) snap.anim = requestAnimationFrame(step); else { snap.anim = 0; mLock(false); setTimeout(() => { snap.own = false; }, 50); } };
+  // (1 Dec) QA "stop at both ends" of E4 to G: the glide started from rest after the user's scroll had already moved the scene, so
+  // the sphere hung for about 0.5 s. This glide now starts at the user's scroll speed (Hermite curve: start slope m0, eased landing)
+  const isFG = isE && eSeg[1] - eSeg[0] > 1.5 * eStepPx() / Math.max(1, C.scrollLen);
+  // (3 Dec, Krispin's log) the A to E glide also starts at the user's scroll speed: it fires early (aTrigBias) while the finger is
+  // still moving fast, and starting from rest stalled the hero for about 0.3 s
+  const v0 = (isFG || (isA && fwd) || isI) && performance.now() - (snap.vT || 0) < 150 ? Math.max(0, (snap.v || 0) * Math.sign(d)) : 0, m0 = Math.min(2.5, v0 * dur / 1000 / Math.max(1, Math.abs(d)));
+  // (3 Dec, Krispin's log 13:07) the H to I glide stalled at its start too (both ways: about 0.1 s down, 0.2 s up): same carry
+  let first = (isA && fwd) || isI; snap.aFwd = first ? Math.sign(d) : 0;
+  const step = now => { if (first){ first = false; if (Math.sign(scrollY - y0) === Math.sign(d) && Math.abs(scrollY - y0) < Math.abs(d)){ y0 = scrollY; d = y1 - y0; } }   // (3 Dec) the momentum already scrolled past y0 before this frame: carry on from there, never back
+    const k = Math.min(1, (now - t0) / dur), e2 = isJ ? k : m0 > 0.02 ? (k * k * k - 2 * k * k + k) * m0 + (3 * k * k - 2 * k * k * k) : k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    window.scrollTo(0, y0 + d * e2); if (k < 1) snap.anim = requestAnimationFrame(step); else { snap.anim = 0; snap.aFwd = 0; mLock(false); if (isE || isA || isI) eHoldSet(Math.sign(d)); setTimeout(() => { snap.own = false; }, 50); } };
   snap.anim = requestAnimationFrame(step);
 }
+/* (3 Dec, QA 8; Krispin: glide on release) scrollbar drag: only wheel, touch and keys start the triggered moves. A drag moves the
+   page and the scene follows it; J does not pull back; on release a short glide goes to the nearest rest.
+   Detected two ways: a press on the classic scrollbar (pointer x past the page's client width), or scrolling with no wheel, touch
+   or key input in the last drag.quiet ms and no glide of ours running (overlay scrollbars send no pointer events) */
+const dragIn = () => { drag.inT = performance.now(); };
+addEventListener('wheel', dragIn, { passive:true }); addEventListener('keydown', dragIn, { passive:true });
+addEventListener('touchstart', () => { drag.inT = performance.now() + 2500; }, { passive:true }); addEventListener('touchend', () => { drag.inT = performance.now() + 2500; }, { passive:true });   // touch momentum runs on after the lift
+const dragEnd = () => { if (!drag.on) return; drag.on = false; drag.bar = false; clearTimeout(drag.idle); snap.last = scrollY; if (window.ScrollTrigger) window.ScrollTrigger.update();
+  if (dragX.cov){ if (dragX.wake) dragX.wake(); return; }   // under the cover: settle at the nearest section, then the reveal
+  if (!snap.anim) snapCheck(true); };
+addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.clientX >= document.documentElement.clientWidth && e.clientX < innerWidth){ drag.on = true; drag.bar = true; dragX.i0 = dragX.idx(scrollY); dragX.wake = null; snapStop(); clearTimeout(snap.timer); } }, { passive:true });
+addEventListener('pointerup', () => { if (drag.bar) dragEnd(); }, { passive:true }); addEventListener('pointercancel', () => { if (drag.bar) dragEnd(); }, { passive:true });
+const dragSeen = prev => { if (isStatic || menu.open) return false; const now = performance.now();
+  if (!drag.on){ if (snap.anim || snap.own || revealBusy || now - drag.inT <= drag.quiet || now <= drag.boot) return false; drag.on = true; dragX.i0 = dragX.idx(prev); dragX.wake = null; }
+  if (!drag.bar){ clearTimeout(drag.idle); drag.idle = setTimeout(dragEnd, C.dragIdleMs ?? 250); }
+  dragX.cross(); return true; };
 // (10 Nov) J gate: the page cannot run past J without its steps. Scrolling (or momentum) that carries on down past J's stop before
 // the last step, or up past it before the first, glides back to J's stop.
 const jGate = (y, prev) => { if (!st || !jLen() || !diffSteps || isStatic || !(C.jStepsOn ?? 1) || snap.anim) return false; const js = jStopY(), tl = jTol(), pts = snapPoints(), cur = diffSteps.get(), last = 4;
@@ -2350,12 +4399,24 @@ const jGate = (y, prev) => { if (!st || !jLen() || !diffSteps || isStatic || !(C
   if (snap.dir > 0 && y > js + tl && (y < kS - 2 || prev <= js + tl) && cur < last){ kGlide(js, 500); return true; }
   if (snap.dir < 0 && y < js - tl && (y > iS + 2 || prev >= js - tl) && cur > 1){ kGlide(js, 500); return true; }
   return false; };
-addEventListener('scroll', () => { if (snap.own) return; const y = scrollY, prev = snap.last; if (y !== snap.last) snap.dir = y > snap.last ? 1 : -1; snap.last = y; if (jGate(y, prev)) return;
+addEventListener('scroll', () => { if (snap.own) return; const y = scrollY, prev = snap.last; if (y !== snap.last) snap.dir = y > snap.last ? 1 : -1; snap.last = y;
+  // (1 Dec) the user's scroll speed (px/s), so the E4 to G glide can carry on at it instead of starting from rest
+  { const now = performance.now(), gap = now - (snap.vT || 0); const v = gap > 0 && gap < 120 ? (y - prev) / gap * 1000 : 0; snap.v = gap < 120 ? (snap.v || 0) * 0.5 + v * 0.5 : v; snap.vT = now; }
+  if (dragSeen(prev)){ clearTimeout(snap.timer); if (typeof kStepSync === 'function') kStepSync(); return; }   // (3 Dec, QA 8) drag: no trigger, no J pull-back
+  if (jGate(y, prev)) return;
   clearTimeout(snap.timer);
   // G to H trigger: fires as soon as the scroll passes the trigger point, without waiting for the scroll to rest
   if (!snap.anim && trigHit(y)){ snapCheck(); return; }
   snap.timer = setTimeout(snapCheck, C.snapIdleMs ?? 200); }, { passive:true });
-addEventListener('wheel', e => { if (!snap.anim) return; if (snap.trig && Math.sign(e.deltaY) === snap.trig) return; snapStop(); }, { passive:true });
+addEventListener('wheel', e => { if (!snap.anim) return; const d = Math.sign(e.deltaY); if (snap.trig && d === snap.trig) return;
+  if (snap.trig && (C.zRevWait ?? 1)) return;   // (5 Dec, Krispin 20:03) a triggered transition runs to its keyframe; a reverse swipe does not stop it
+  // (27 Nov, full-page log) M, N, O and the footer decide a turn round in their own rules (lInput); stopping here cancelled the O glide
+  // and lost its queued step to the footer
+  if (st && mLen() && scrollY > lEndY() + 2) return;
+  // a reverse stream straight out of the running swipe (the Magic Mouse sends these by itself) does not stop a glide; ignored until it pauses
+  if (snap.trig){ if (snap.ign && (d !== snap.ign || zIn.gap >= (C.zQuiet ?? 250))) snap.ign = 0; if (snap.ign) return;
+    if (zIn.prevDir && d !== zIn.prevDir && zIn.gap < (C.zFlipMs ?? 80) && zIn.prevA > (C.snapFlipA ?? 3)){ snap.ign = d; return; } }   // (log: E/G glides turned on a reverse out of a tail of 5)
+  snapStop(); }, { passive:true });
 for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { if (e.pointerType === 'touch') return; if (snap.anim) snapStop(); }, { passive:true });
 // (3 Nov) Touch: snaps and the G to H trigger wait until the finger lifts, so the glide never fights the finger. A new swipe in the
 // trigger's direction lets the glide carry on (like the wheel); a swipe the other way, or any touch on a plain snap, stops it.
@@ -2379,9 +4440,9 @@ function updateVP(){
   // mobile layout unit (logo and spacing)
   typeK = typeFactor(w);
   stage.style.setProperty('--tvw', (w / 100 * typeK) + 'px');
-  stage.style.width = w + 'px'; stage.style.height = h + 'px'; stage.style.transform = k < 1 ? `scale(${k})` : 'none';
+  stage.style.width = w + 'px'; stage.style.height = h + 'px'; stage.style.transform = k !== 1 ? `scale(${k})` : 'none';
   stage.style.setProperty('--vw', (w / 100) + 'px');
-  renderer.setPixelRatio(Math.min(devicePixelRatio, prCap)); renderer.setSize(w, h, false);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, prCap) * Math.max(1, k)); renderer.setSize(w, h, false);   // (4 Dec) scaled-up stage renders at full screen resolution
   const pr = renderer.getPixelRatio(); rt.setSize(Math.round(w * pr), Math.round(h * pr));
   camera.aspect = w / h; camera.updateProjectionMatrix();
   U.uPR.value = pr; U.uAspect.value = w / Math.max(1, h);
@@ -2397,19 +4458,68 @@ function baseFov(){ const a = VW() / Math.max(1, VH()), A = Math.max(1, C.wideAs
 const cur = { x:0, y:0, tx:0, ty:0, on:0, ton:0 };
 el.canvas.addEventListener('pointermove', e => { cur.tx = e.clientX / innerWidth * 2 - 1; cur.ty = 1 - e.clientY / innerHeight * 2; if (!cur.ton){ cur.x = cur.tx; cur.y = cur.ty; } cur.ton = 1; });
 el.canvas.addEventListener('pointerleave', () => { cur.ton = 0; });
+// (2 Dec, QA 5) cursor.curMode 2, the trail (Krispin chose it over a sideways wake): the particles are carried along the way the
+// pointer moved, and drift back as it fades. curMode 0 keeps the earlier push (a ring around the pointer).
+// The movement is drawn into a small screen image (x, y in screen-height units) that fades every frame (curFlowTau s); each move
+// is stamped along the whole segment since the last frame, so a fast move leaves no gaps
+const FLOW = (() => {
+  const mk = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  const T = [mk(), mk()]; let i = 0, w = 0, h = 0, px = null, py = null, fresh = true;
+  const U2 = { tPrev: { value: null }, uFade: { value: 1 }, uK: { value: 1 }, uA: { value: new THREE.Vector2() }, uB: { value: new THREE.Vector2() }, uV: { value: new THREE.Vector2() },
+    uR: { value: 0.1 }, uAsp: { value: 1.6 }, uCap: { value: 0.035 }, uS: { value: 0 }, uClr: { value: 0 } };
+  const sc = new THREE.Scene(), cm = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  sc.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: U2, depthTest: false, depthWrite: false,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `precision highp float; varying vec2 vUv; uniform sampler2D tPrev; uniform float uFade, uK, uR, uAsp, uCap, uS, uClr; uniform vec2 uA, uB, uV;
+      void main(){
+        vec2 prev = uClr > 0.5 ? vec2(0.0) : texture2D(tPrev, vUv).xy * uFade;
+        vec2 p = (vUv * 2.0 - 1.0) * vec2(uAsp, 1.0), ab = uB - uA;
+        float t = clamp(dot(p - uA, ab) / max(dot(ab, ab), 1e-8), 0.0, 1.0); vec2 c = uA + ab * t, dv = p - c;
+        float sp = min(length(uV), uCap);
+        float g = exp(-dot(dv, dv) / (uR * uR)) * uK * uS * smoothstep(0.0, 0.002, sp);   // a resting pointer stamps nothing: the field just fades
+        vec2 st = length(uV) > 1e-5 ? uV / length(uV) * sp : vec2(0.0);
+        vec2 o = mix(prev, st, clamp(g, 0.0, 1.0)); if (dot(st, st) > 1e-10 && dot(prev, prev) > dot(st, st) && g > 0.0) o = mix(prev, st, clamp(g, 0.0, 1.0) * 0.2);
+        float l = length(o); if (l > uCap) o *= uCap / l;
+        gl_FragColor = vec4(o, 0.0, 1.0);
+      }` })));
+  return { step(dt){
+      const asp = innerWidth / Math.max(1, innerHeight), nw = 192, nh = Math.max(64, Math.round(192 / asp));
+      if (nw !== w || nh !== h){ w = nw; h = nh; T[0].setSize(w, h); T[1].setSize(w, h); fresh = true; }
+      const bx = cur.x * asp, by = cur.y; if (px === null){ px = bx; py = by; }
+      const dt1 = Math.max(1e-3, dt), gain = C.curFlowGain ?? 0.02;
+      U2.tPrev.value = T[i].texture; U2.uClr.value = fresh ? 1 : 0; fresh = false;
+      U2.uFade.value = Math.exp(-dt1 / Math.max(0.05, C.curFlowTau ?? 0.173)); U2.uK.value = 1 - Math.exp(-dt1 / 0.03);
+      U2.uA.value.set(px, py); U2.uB.value.set(bx, by); U2.uV.value.set((bx - px) / dt1 * gain, (by - py) / dt1 * gain);
+      U2.uR.value = C.curFlowR ?? 0.1; U2.uAsp.value = asp; U2.uCap.value = C.curFlowCap ?? 0.036; U2.uS.value = cur.ton && cur.on > 0.01 ? 1 : 0;
+      px = bx; py = by; i ^= 1;
+      const prevT = renderer.getRenderTarget(); renderer.setRenderTarget(T[i]); renderer.render(sc, cm); renderer.setRenderTarget(prevT);
+      return T[i].texture; },
+    reset(){ px = null; py = null; fresh = true; } };
+})();
 
 // ---------- Loop ----------
 const de = { p:null }, fW = { p:null }, fAim = { v:null };
-let kProg = 0, kVis = 0, kBuild = 0; const kW = { p:null };
+let kProg = 0, kVis = 0, kBuild = 0, lProg = 0; const kW = { p:null }, lW = { p:null }, mW = { p:null }, nW = { p:null }, oW = { p:null }; let mFull = false, mMorph = false, mPrep = false, mPrepSig = '', mIdleBusy = false, mGen = null, mGenSig = ''; const mUp = { up: 0, last: 0, k: 1, u: 0 }; const pts0 = () => kObj.pts;
 let iCg = 0, fProg = 0, gProg = 0, hProg = 0, iProg = 0, jProg = 0, jE = 0, jD = 0, fCam = 0, t = 0, last = performance.now();
 const gW = { p:null }, hW = { p:null }, iW = { p:null }, jW = { p:null }, solMom = { b:0, v:0 }; let heroCapPx = 900;
 const _bg0 = new THREE.Color(), _bg1 = new THREE.Color(), _pc0 = new THREE.Color(), _pc1 = new THREE.Color();
 // fCam: how far the camera is into the sphere. It rises with the move in (F) and falls again as the camera pulls back to G
-const fPush = (f = fCam) => { const k = Math.min(1, f / 0.2), ein = k * k * (3 - 2 * k); return ein * (1 - Math.pow(1 - f, 1.74)); };
+// (1 Dec) QA E to G "speed change": the old curve (an ease-in over the first 20% times a fast-start curve) made the approach lunge
+// at about 13% of the move (size growth rate 1.1, 3.1, then 2.5 per second) and bump again at the end of the way out. One smooth
+// curve: size grows and shrinks at a single peak each way; about the same depth at mid-move (0.62 against 0.70)
+const fPush = (f = fCam) => { const k = Math.min(1, Math.max(0, f)); return Math.pow(k * k * (3 - 2 * k), 0.7); };
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _cr = new THREE.Vector3(), _cu = new THREE.Vector3();
+// (1 Dec) GPU timer for the scroll log: one query per frame, results read when ready (a frame or two later)
+let gpuQS = null;
+function gpuQ(){ if (gpuQS === false) return null; if (!gpuQS){ const gl = renderer.getContext(), ext = gl.getExtension && gl.getExtension('EXT_disjoint_timer_query_webgl2'); if (!ext || !gl.createQuery){ gpuQS = false; return null; }
+    gpuQS = { gl, ext, pend:[], cur:null, begin(){ const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); this.cur = q; }, end(){ gl.endQuery(ext.TIME_ELAPSED_EXT); this.pend.push([this.cur, performance.now()]); this.cur = null; } }; }
+  const g = gpuQS, gl = g.gl; while (g.pend.length){ const [q, t] = g.pend[0]; if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break; g.pend.shift();
+    const ok = !gl.getParameter(g.ext.GPU_DISJOINT_EXT), ns = gl.getQueryParameter(q, gl.QUERY_RESULT); gl.deleteQuery(q); if (ok && window.__axTRframe) window.__axTRframe('GPU', t, 0, [ns / 1e6]); }
+  if (g.pend.length > 8) return null; return g; }
 function loop(now){
   if (isStatic) return;
   requestAnimationFrame(loop);
+  if (TR && last && now - last > 60) TR.mark('perf: long frame', Math.round(now - last) + ' ms');   /* (30 Nov) log only */
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (menu.open){ perf.t0 = 0; return; }   // scene paused while the menu is open
   updateVP(); stepFits();
@@ -2431,7 +4541,7 @@ function loop(now){
   // I: after H, the solution stretch (iPx), same scrub smoothing
   { const ipx = claimsPx() - clSteps() * clLen() - gLen() - hLen(), raw = iLen() ? clamp01(ipx / Math.max(1, iPxEff())) : 0;
     if (iW.p === null) iW.p = raw; iW.p += (raw - iW.p) * ease(C.fSmooth, dt); if (Math.abs(raw - iW.p) < 1e-5) iW.p = raw;
-    iProg = iWarp(clamp01(iW.p)); }
+    iProg = iBal(iWarp(clamp01(iW.p))); }
   // J: after I, the differentiators card stretch (jPx), same scrub smoothing; jE is the eased progress of the card's slide
   { const jpx = claimsPx() - clSteps() * clLen() - gLen() - hLen() - iLen(), raw = jLen() ? clamp01(jpx / Math.max(1, C.jPx)) : 0;
     if (jW.p === null) jW.p = raw; jW.p += (raw - jW.p) * ease(C.fSmooth, dt); if (Math.abs(raw - jW.p) < 1e-5) jW.p = raw;
@@ -2445,6 +4555,49 @@ function loop(now){
     kProg = clamp01(kW.p); const ki = Math.min(0.9, C.kIn ?? 0.3); kBuild = clamp01((kProg - ki) / (1 - ki));
     // (6 Nov) the K layer takes over from the hero cloud over the first kSwap of the build, while both are still the same cloud
     kVis = kLen() && kProg > ki ? sm(kBuild / Math.max(0.01, C.kSwap ?? 0.1)) : 0; }
+  // (17 Nov) L: after K's steps, the who we serve stretch (lPx), same scrub smoothing
+  { const lpx = ((C.mnoRaw ?? 1) && mLen() && scrollY > lEndY() - 2 ? claimsPxT() : claimsPx()) - clSteps() * clLen() - gLen() - hLen() - iLen() - jLen() - kLen() - kStepsLen(), raw = lLen() ? clamp01(lpx / Math.max(1, C.lPx - Math.max(0, C.lHoldPx ?? 300))) : 0;   // (17 Nov) the room is fully reached lHoldPx before the end of L, so it rests (and takes clicks) wherever the scroll stops near the end
+    if (lW.p === null) lW.p = raw; lW.p += (raw - lW.p) * ease(C.fSmooth, dt); if (Math.abs(raw - lW.p) < 1e-5) lW.p = raw;
+    lProg = clamp01(lW.p); kObj.lp = lProg;
+    { const ss = (a0, a1, x) => { const t = clamp01((x - a0) / (a1 - a0)); return t * t * (3 - 2 * t); }, U0 = kMat.uniforms;   // (5 Dec, Krispin 20:44) see uLNon, uLCeil in the room shader
+      U0.uLNon.value = mLen() ? 1 - ss(0, C.lNonFade ?? 0.25, mW.p ?? 0) : 1; U0.uLCeil.value = 1 - (C.lCeilOff ?? 1) * ss(0.9, 1, lProg); }
+    // (24 Nov) trust and security (M): its progress, smoothed as L's, handed to tsec.js
+    { let mRaw = mLen() ? clamp01((lpx - lLen()) / Math.max(1, mLen())) : 0;
+      /* (6 Dec, Room Issues video: after the way back the transition stayed on screen until the glide ended) at the end of L (within the 2 px
+         the page treats as the end of L everywhere) M has not begun: its progress is exactly 0, whatever the window size does to the rounding */
+      const mAtL = !!(mLen() && Math.abs(scrollY - lEndY()) < 2); if (mAtL) mRaw = 0; if (mW.p === null) mW.p = mRaw; mW.p += (mRaw - mW.p) * (snap.own ? 1 : ease(C.fSmooth, dt));   /* (5 Dec, Krispin 20:03, log: M p trailed the landed glide by about 2 s, so the way back held the half-built room, then jumped) a glide is smooth already: no lag behind it, as N and O */ if (Math.abs(mRaw - mW.p) < 1e-5) mW.p = mRaw;
+      if (mAtL) mW.p = 0;   /* (6 Dec) at the end of L, M progress is 0 at once: not eased down after a glide that ended between two frames */
+      { const dp = mW.p - mUp.last; if (dp < -1e-4) mUp.up = 1; else if (dp > 1e-4) mUp.up = 0; mUp.last = mW.p; { const ke = 1 - Math.exp(-dt / 0.15); mUp.k += ((mUp.up ? (C.mUpK ?? 0.94) : 1) - mUp.k) * ke; mUp.u += (mUp.up - mUp.u) * ke; } }   /* (30 Nov) scrolling up the top slab leads (see uMK) */
+      if (window.__axMHook) window.__axMHook.step({ p: mW.p, k: mUp.k, up: mUp.u, w: C.mUpW ?? 0.05, t: now });   // t: this frame's time, for the sea's camera speed (msea.js camRec)
+      { const RL = window.__axLLive, U0 = kMat.uniforms, x = clamp01((mW.p ?? 0) / Math.max(0.01, C.mBackInP ?? 0.5));   // (6 Dec) see uLLive in the room shader
+        U0.uLLive.value = RL && RL.on && RL.used ? 1 : 0; U0.uLMp.value = mW.p ?? 0; U0.uLRoomIn.value = 1 - x * x * (3 - 2 * x); }
+      // (26 Nov) insights (N): its progress to ins.js and to the trust and security layer
+      { const nRaw = nLen() ? clamp01((lpx - lLen() - mLen()) / Math.max(1, nLen())) : 0; if (nW.p === null) nW.p = nRaw; nW.p += (nRaw - nW.p) * (snap.own ? 1 : ease(C.fSmooth, dt));   /* (26 Nov) a glide is smooth already: no lag behind it */ if (Math.abs(nRaw - nW.p) < 1e-5) nW.p = nRaw;
+        window.__axNP = nW.p; if (window.__axNHook) window.__axNHook.step({ p: nW.p }); }
+      // (26 Nov) contact us (O): its progress to ocean.js
+      { const oRaw = oLen() ? clamp01((lpx - lLen() - mLen() - nLen()) / Math.max(1, oLen())) : 0; if (oW.p === null) oW.p = oRaw; oW.p += (oRaw - oW.p) * (snap.own ? 1 : ease(C.fSmooth, dt)); if (Math.abs(oRaw - oW.p) < 1e-5) oW.p = oRaw;
+        window.__axOP = oW.p; if (window.__axOHook) window.__axOHook.step({ p: oW.p }); }
+      /* (4 Dec, Krispin's log 14:13: the only stall, 219 ms, at the start of the glide into M) resting at the end of L, the sea is built and
+         the morph set up in idle time, one piece per idle slot, so the glide into M starts with nothing left to do. A change of the room's
+         view (zone, desk) drops it and it is done again */
+      if (window.__axMHook && window.__axMorph && st && (C.mIdlePrep ?? 1)){ const atL = Math.abs(scrollY - lEndY()) < 2 && !snap.anim && (mW.p ?? 0) < 0.0005, sig = kObj.lSig ? kObj.lSig() : '';
+        const homeP = (C.mHomeFwd ?? 1) && (C.mPrepHome ?? 1);
+        if (!homeP && mPrep && mPrepSig !== sig && (mW.p ?? 0) < 0.0005){ mPrep = false; mMorph = false; }
+        if (atL && !mMorph && !mIdleBusy && performance.now() - (kStep.lastIn || 0) > 700){ mIdleBusy = true; const ric = window.requestIdleCallback || (f => setTimeout(() => f({ timeRemaining: () => 8 }), 30));
+          const slice = dl => { if (!(Math.abs(scrollY - lEndY()) < 2 && !snap.anim) || mMorph){ mGen = null; mIdleBusy = false; return; }
+            if (!mGen){ if (window.__axMHook.prebuildStep && !window.__axMHook.prebuildStep(Math.max(4, Math.min(12, dl.timeRemaining())))){ ric(slice, { timeout: 120 }); return; }   // the sea is built a few ms at a time first
+              const T = window.__axMHook.targets && window.__axMHook.targets(); if (!T){ mIdleBusy = false; return; } mGen = window.__axMorph.gen(T); mGenSig = kObj.lSig ? kObj.lSig() : ''; }
+            let r = { done: false }; const t0 = performance.now(); while (performance.now() - t0 < Math.max(4, Math.min(12, dl.timeRemaining()))){ r = mGen.next(); if (r.done) break; }
+            if (r.done){ mGen = null; mMorph = !!r.value; mPrep = mMorph; mPrepSig = mGenSig; mIdleBusy = false; return; }
+            ric(slice, { timeout: 120 }); };
+          ric(slice, { timeout: 120 }); } }
+      if (kObj.lHomeStep) kObj.lHomeStep(mW.p, snap.trig);   // (2 Dec, QA 29) the camera's way home, in step with the room forming
+      if (mW.p < 0.03 && !snap.anim && kObj.lCamOff) kObj.lCamOff();   // (25 Nov) the room has formed again: the camera goes on to the overview
+      // (24 Nov) the room's morph: set up once on entry (with the camera as it is), dropped when the scroll goes back into the room
+      { const u = kMat.uniforms; if (mW.p >= 0.9995) mFull = true; else if (mFull && mW.p > 0.0005){ mFull = false; mMorph = false; }   /* (4 Dec, 19:36) way back: aim at the waves as they are when M starts to leave */
+        if (mW.p > 0.0005 && window.__axMHook && window.__axMorph){ mPrep = false; if (!mMorph){ const q0 = performance.now(); const T = window.__axMHook.targets && window.__axMHook.targets(); const q1 = performance.now(); mMorph = !!(T && window.__axMorph.start(T)); if (TR) TR.mark('perf: morph setup', 'targets ' + Math.round(q1 - q0) + ' ms, start ' + Math.round(performance.now() - q1) + ' ms'); }
+          if (mMorph && pts0()){ camera.updateMatrixWorld(true); u.uMInv.value.multiplyMatrices(camera.matrixWorldInverse, pts0().matrixWorld).invert(); } u.uMP.value = mMorph ? mW.p : 0; u.uMPow.value = C.mMorphPow ?? 1.8; u.uMOut.value = C.mMorphOut ?? 0.25; u.uMK.value = mUp.k; u.uMUp.value = mUp.u; u.uMW.value = C.mUpW ?? 0.05; }   /* (30 Nov) room particles travel evenly (1.3), the room is gone by 0.30, before the top slab completes (tA0 0.40) */
+        else { if (!mPrep) mMorph = false; u.uMP.value = 0; } } } }
   const iCE = Math.max(0.05, C.iCollapseEnd ?? 0.4), iB0 = Math.min(0.95, C.iBurstAt ?? 0.4), iB1 = Math.max(iB0 + 0.05, C.iBuildEnd ?? 0.8);
   // organic pace (29 Oct): collapse and burst each run slow, fast, slow; the ease power sets how strong (1 = even pace)
   const easeIO = (x, pw) => { x = clamp01(x); pw = Math.max(1, pw); return x < 0.5 ? 0.5 * Math.pow(2 * x, pw) : 1 - 0.5 * Math.pow(2 * (1 - x), pw); };
@@ -2456,22 +4609,56 @@ function loop(now){
   if (iLen() && (C.iContinuous ?? 1)){ const a0 = C.iCollapseFrom ?? 0.06, ov = Math.min(0.9, Math.max(0, C.iOverlap ?? 0.2)), half = (1 + ov) / 2;
     const g = easeIO((iProg - a0) / Math.max(0.05, iB1 - a0), C.iEase ?? 2);
     iCc = clamp01(g / half); iB = clamp01((g - (1 - half)) / half);
-    // (2 Nov) the expansion can run at an even pace from its start to iBuildEnd, off the fast middle of the curve (iGBuildEven)
-    if (C.iGBuildEven ?? 1){ const qs = iGrowQs(); iB = clamp01((iProg - qs) / Math.max(0.05, iB1 - qs)); } }
+    // (4 Dec) the collapse eases into the knot (iKnotEase; it used to stop at full speed) while the sprouting starts iGrowLead earlier,
+    // so the slowing collapse and the starting growth overlap: the motion stays even through the knot (no pause)
+    if (C.iKnotEase ?? 2) iCc = 1 - Math.pow(1 - iCc, Math.max(1, C.iKnotEase ?? 2));
+    // Growth (2 Nov): the expansion can run at an even pace from its start to iBuildEnd, off the fast middle of the curve (iGBuildEven)
+    if ((C.iMode ?? 0) >= 0.5 && (C.iGBuildEven ?? 1)){ const qs = iGrowQs() - (C.iGrowLead ?? 0.09); iB = clamp01((iProg - qs) / Math.max(0.05, iB1 - qs)); } }
   iCg = iCc;
   const hE = sm(hProg / Math.max(0.05, C.hApartEnd ?? 0.7));   // come-apart progress (keyframe H reached at hApartEnd of the stretch)
   geoUnwind = hLen() ? sm(hProg / Math.max(0.05, C.hUnwindEnd ?? 0.5)) : 0;
   const gE = gProg * gProg * (3 - 2 * gProg);
   fCam = fProg * (1 - gE);
-  const scroll = Math.min(1, de.p);
-  // hero glow (30 Oct): full at keyframe A, eased out by keyframe B; 0 turns either part off (mobile keeps both off)
-  { const xB = Math.max(0.01, kfPos()[1]), hk = 1 - sm(Math.min(1, scroll / xB));
+  const scroll = typeof window.__axAE === 'number' ? window.__axAE : Math.min(1, de.p);   // (23 Nov) dev: __axAE pins the A to E progress for stills
+  // hero glow (30 Oct): full at keyframe A, eased out by aGlowOut of the A to E transition; 0 turns either part off (mobile keeps both off)
+  { const xB = Math.max(0.01, C.aGlowOut ?? 0.198), xA = (C.aeSmooth ?? 0) ? (C.aGlowFrom ?? 0) : 0, q5 = q => q * q * q * (q * (q * 6 - 15) + 10);
+    const hk = (C.aeSmooth ?? 0) ? 1 - q5(clamp01((scroll - xA) / Math.max(0.01, xB - xA))) : 1 - sm(Math.min(1, scroll / xB));   // (23 Nov) released with the camera move, so the blurred foreground does not flare
     U.uAGlow.value = (C.aGlow ?? 0) * hk; const cap = (C.aNearCap ?? 0) > 0 ? C.aNearCap * heroCapPx : 1e5; U.uANearPx.value = cap + (1e5 - cap) * (1 - hk); }
   seqValues(scroll, P);
+  // (20 Nov) E1 to E2: the sphere grows a little and moves to the right edge (half cut) as the first item comes in; it keeps its turn
+  // and its organisation on each step. The move into the sphere (F) starts from there
+  if (eOn() && !mobile){ const k = sm(clamp01(cbE[0])); P.sphX += ((C.eSphX ?? 5.5) - P.sphX) * k; P.sphR += ((C.eSphR ?? 2.2) - P.sphR) * k; }
+  // (24 Nov) E fit: the sphere keeps its E2 size and place (keyframe E = eSphX, eSphR, so E1 and E2 match). Where it would cross the
+  // screen's right edge or the copy column, it moves left and then shrinks to fit the band between them. Weighted by the sphere's
+  // formation, so the wave and the swirl are untouched. eFitK/eFitA: screen px per world unit and offset, from the last frame
+  // (25 Nov) the fit is measured during the E steps only; from the start of the move into the sphere (F) its result is frozen,
+  // so the camera moves into a sphere that no longer changes (before: the fit re-measured each frame and shrank the sphere as the
+  // camera closed in, then it popped back). G eases every value to keyframe G after this, so the frozen fit hands over to G
+  if ((C.eFitOn ?? 1) && eOn() && !mobile && eFz && fProg > 0.0005){ const w = clamp01(P.sph); P.sphR += (eFz.r - P.sphR) * w; P.sphX += (eFz.x - P.sphX) * w; }
+  else if ((C.eFitOn ?? 1) && eOn() && !mobile && eFitK > 0 && el.copy && fProg <= 0.0005){
+    const W = VW(), cl = BR(el.copy).left, cw = Math.min(600, Math.max(360, W * (C.eFitCw ?? 0.3))),
+      g = Math.min(96, Math.max(48, W * 0.045)), m = Math.min(64, Math.max(24, W * (C.eFitMargin ?? 0.03))),
+      b0 = cl + cw + g, b1 = W - m, r0 = eFitK * P.sphR, x0 = eFitA + eFitK * P.sphX,
+      rOld = Math.min(r0, Math.max(40, (b1 - b0) / 2)), w = clamp01(P.sph);
+    // (3 Dec, Krispin; Sara's call: sphere much bigger) the sphere grows to the largest size that keeps its visible cloud 24 px
+    // (eGrowM) off the screen's top, bottom and right edges and clear of the copy column. The visible cloud reaches past the
+    // projected radius r by these factors (measured at 1440 x 900 and 1920 x 1080): right 1.14, left 1.05, top 1.08, bottom 1.13 (dust included).
+    // The snippets keep their size (Sara: sphere only); eGrow tells eexp.js how much bigger the sphere is than before
+    let r = rOld, x;
+    if (C.eGrowOn ?? 1){ const M = C.eGrowM ?? 24, H = innerHeight, sy = eSz ? eSz.y : H / 2, kR = 1.14, kL = 1.05, kT = 1.08, kB = 1.13;
+      r = Math.max(40, Math.min((sy - M) / kT, (H - M - sy) / kB, (W - M - b0) / (kL + kR))) * (C.eGrowK ?? 1);   // (5 Dec, Krispin) eGrowK 0.9: 10% under the largest fit, clear of the nav bar
+      x = Math.max(b0 + kL * r, Math.min(x0, W - M - kR * r)); }
+    else x = Math.max(b0 + r, Math.min(x0, b1 - r));
+    window.__axEGrow = r / Math.max(1, rOld); window.__axESphK = C.eGrowK ?? 1;
+    P.sphR += (P.sphR * r / r0 - P.sphR) * w; P.sphX += ((x - eFitA) / eFitK - P.sphX) * w; eFz = { r: P.sphR, x: P.sphX }; }
   // E to F over the move into the sphere: look values ease to keyframe F; the camera keys stay E's (the move sets the camera)
-  if (fProg > 0){ const e = fProg * fProg * (3 - 2 * fProg); for (const k of ANIM) if (!CAM_KEYS.has(k)) P[k] = P[k] + (KFA.F[k] - P[k]) * e; }
+  if (fProg > 0){ const e = fProg * fProg * (3 - 2 * fProg), keepS = eOn() && !mobile; for (const k of ANIM) if (!CAM_KEYS.has(k) && !(keepS && (k === 'sphX' || k === 'sphR' || k === 'sphY'))) P[k] = P[k] + (KFA.F[k] - P[k]) * e; }   // (20 Nov) from E4 the sphere keeps its place and size
   // F to G over the pull back: every value, camera keys included, eases to keyframe G
   if (gE > 0 && KFA.G) for (const k of ANIM) P[k] = P[k] + (KFA.G[k] - P[k]) * gE;
+  // (3 Dec, Sara's call: the G sphere as large as E's) keyframe G sphR 2.85 (was 2.04): the cloud reaches about 24 px from the top and
+  // bottom at 16:9 and 16:10. The sphere scales with the screen height, so on screens taller than wide (tablet portrait) it shrinks by
+  // width / height to stay inside the width. Mobile keeps 2.04
+  if (gE > 0 && KFA.G && !mobile){ const a = innerWidth / Math.max(1, innerHeight); if (a < 1.0) P.sphR *= 1 + (a - 1) * gE; }
   // G to H: every value eases to keyframe H as the sphere comes apart
   if (hE > 0 && KFA.H) for (const k of ANIM) P[k] = P[k] + (KFA.H[k] - P[k]) * hE;
   // H to I: every value eases to keyframe I as the new shape builds
@@ -2479,24 +4666,32 @@ function loop(now){
   // I to J: every value eases to keyframe J as the card slides in
   if (jE > 0 && KFA.J) for (const k of ANIM) P[k] = P[k] + (KFA.J[k] - P[k]) * jE;
   // colour shift (H): background to colBgH, particles to colCoreH, with the come-apart
-  if (hLen()){ // I: the colour returns as the strands collapse. (2 Nov) it returns between iGColFrom and iGColTo of the
+  if (hLen()){ // I: the colour returns as the strands collapse. Growth version (2 Nov): it returns between iGColFrom and iGColTo of the
     // collapse, so the core is gold before the loops start to leave it
-    const cF = C.iGColFrom ?? 0.3, cT = Math.max(cF + 0.02, C.iGColTo ?? 0.6);
-    const ce = sm(hProg / Math.max(0.05, C.hColourEnd ?? 0.7)) * (1 - sm(Math.min(1, Math.max(0, (iCc - cF) / (cT - cF)))));
+    const gmC = (C.iMode ?? 0) >= 0.5, cF = C.iGColFrom ?? 0.3, cT = Math.max(cF + 0.02, C.iGColTo ?? 0.6);
+    const ce = sm(hProg / Math.max(0.05, C.hColourEnd ?? 0.7)) * (gmC ? 1 - sm(Math.min(1, Math.max(0, (iCc - cF) / (cT - cF)))) : 1 - iCc);
     scene.background.copy(_bg0.set(C.colBg)).lerp(_bg1.set(C.colBgH || C.colBg), ce); U.uCoreCol.value.copy(_pc0.set(C.colCore)).lerp(_pc1.set(C.colCoreH || C.colCore), ce);
     root.style.background = '#' + scene.background.getHexString(); }
   stepCb(dt);
   // frame uniforms
   U.uMaskX.value = P.maskX; U.uBokeh.value = P.bokeh; U.uBlurDim.value = P.blurDim;
   U.uInsAmp.value = P.insFlowAmp;
-  U.uStand.value = P.pStand; U.uGather.value = P.pGather; U.uTwist.value = P.pTwist; U.uTurn.value = P.pTurn; U.uDustFade.value = P.dustFade; U.uHold.value = P.strandHold;
-  U.uSph.value = Math.pow(Math.max(0, P.sph), C.sphPace); U.uSphR.value = P.sphR; U.uSphWind.value = P.sphWind; U.uSphPrec.value = P.sphPrec; U.uSphShell.value = P.sphShell;
+  /* (20 Nov) wave to sphere in one move: the swirl stays off while the sphere forms (sph below unswirlAt) and returns once it has formed */
+  { const g = (C.unswirlOn ?? 1) ? Math.min(1, Math.max(0, (P.sph - (C.unswirlAt ?? 0.85)) / Math.max(1e-3, 1 - (C.unswirlAt ?? 0.85)))) : 1, sw = g * g * (3 - 2 * g);
+  U.uStand.value = P.pStand * sw; U.uGather.value = P.pGather * sw; U.uTwist.value = P.pTwist * sw; U.uTurn.value = P.pTurn * sw; } U.uDustFade.value = P.dustFade; U.uHold.value = P.strandHold;
+  U.uSph.value = Math.pow(Math.max(0, P.sph), C.sphPace);
+  // (23 Nov) A to E: the sphere forms at an even pace in time. The play glides with an ease in-out (kGlide), so the scroll
+  // position is turned back into play time first; between aeSphK0 and aeSphK1 of the play time the sphere value runs through
+  // the band where the particles move (aeSphBand), at near-constant speed
+  if ((C.aeSmooth ?? 0) && scroll < 1 && C.aeSphK0 != null){ const u = clamp01(scroll), k = u < 0.5 ? Math.sqrt(u / 2) : 1 - Math.sqrt((1 - u) / 2);
+    const bd = C.aeSphBand || [0.3, 0.86], k0 = C.aeSphK0, k1 = C.aeSphK1 ?? 0.95, kz = Math.max(0, k0 - (C.aeSphLead ?? 0.15));
+    U.uSph.value = k <= kz ? 0 : mono([kz, k0, k1, 1], [0, bd[0], bd[1], 1], k); } U.uSphR.value = P.sphR; U.uSphWind.value = P.sphWind; U.uSphPrec.value = P.sphPrec; U.uSphShell.value = P.sphShell;
   U.uSphHalo.value = P.sphHalo; U.uSphSwirl.value = P.sphSwirl; U.uSphBright.value = P.sphBright; U.uSphTight.value = P.sphTight; U.uSphRim.value = P.sphRim;
   U.uSphDustKeep.value = P.sphDustKeep; U.uSphDustSize.value = P.sphDustSize; U.uSphSharp.value = P.sphSharp; U.uSphSize.value = P.sphSize;
   U.uSphHaloFade.value = P.sphHaloFade; U.uSphHaloSoft.value = P.sphHaloSoft; U.uSphFill.value = P.sphFill; U.uSphFillB.value = P.sphFillB;
   U.uSphFillSize.value = P.sphFillSize; U.uSphLineSize.value = P.sphLineSize; U.uSphLineB.value = P.sphLineB;
   U.uSphSlide.value = P.sphSlide; U.uSphSlideVar.value = P.sphSlideVar; U.uSphFloat.value = P.sphFloat; U.uSphCalm.value = P.sphCalm;
-  { const s = P.pStand * Math.PI / 180; U.uSphAx.value.set(Math.cos(s), Math.sin(s), 0); }
+  { const s = (scroll < 1 ? KFA.E.pStand : P.pStand) * Math.PI / 180; U.uSphAx.value.set(Math.cos(s), Math.sin(s), 0); }
   // camera: orbits the aim point at the keyframe distance and height, looks at it, rolls slightly
   camera.fov = baseFov();
   const cdm = Math.max(0.05, P.dist);
@@ -2509,14 +4704,22 @@ function loop(now){
     if (fCam > 0){
       const Cc = U.uSphC.value, off = _v1.copy(camera.position).sub(Cc), r0 = off.length(), hz = Math.hypot(off.x, off.z);
       const p = fPush(), r1 = Math.max(0.05, C.fInside * P.sphR);
-      const a = Math.atan2(off.x, off.z) - C.fOrbit * Math.PI / 180 * (1 - Math.pow(1 - p, 1.5));
+      const eKeep = eOn() && !mobile, a = Math.atan2(off.x, off.z) - (eKeep ? (C.fOrbitE ?? 0) : C.fOrbit) * Math.PI / 180 * (1 - Math.pow(1 - p, 1.5));
       const r = r0 * Math.pow(r1 / Math.max(r1, r0), p);
       const dir = _v2.set(Math.sin(a) * hz, off.y, Math.cos(a) * hz).normalize();
+      const d0 = _pjS.set(P.aimX, P.camLook, C.aimZ).sub(camera.position).normalize();   // view direction at E4
       camera.position.copy(Cc).addScaledVector(dir, r);
-      const aimT = new THREE.Vector3(P.aimX, P.camLook, C.aimZ).lerp(Cc, sm(fCam + C.fLead * Math.min(1, fCam / Math.max(0.01, C.fLead))));
-      if (!fAim.v) fAim.v = aimT.clone(); else fAim.v.lerp(aimT, ease(C.fLag, dt));
+      // (20 Nov) from E4: the camera moves straight towards the sphere while the view holds, so the sphere grows where it is; the
+      // view turns to it only once the camera is inside (fAimFrom)
+      // (1 Dec) QA E to G "comes at you a couple of times": the view turned to the sphere centre on fCam, which rises with the dive
+      // and falls with the pull back. It peaked at 0.85 to 0.91 (the dive and pull back overlap), so the view swung to the centre and
+      // straight back (screen centre speed -535 then +600 px/s going back). From E4 the turn now follows the whole move once
+      // (dive, then pull back: 0 at E4, 1 at G, where the sphere is centred anyway), so the view turns one way only
+      const eTurn = eKeep ? sm((fProg + gProg * gProg * (3 - 2 * gProg)) / 2) : 0;
+      const aimT = (eKeep ? camera.position.clone().addScaledVector(d0, cdm) : new THREE.Vector3(P.aimX, P.camLook, C.aimZ)).lerp(Cc, eKeep ? eTurn : sm(fCam + C.fLead * Math.min(1, fCam / Math.max(0.01, C.fLead))));
+      if (!fAim.v || eKeep) fAim.v = aimT.clone(); else fAim.v.lerp(aimT, ease(C.fLag, dt));   // from E4 no lag: the view holds exactly
       camera.up.set(0, 1, 0); camera.lookAt(fAim.v);
-      const bank = C.fBank * Math.sin(Math.PI * Math.min(1, fCam / 0.85));
+      const bank = (eKeep ? 0 : C.fBank) * Math.sin(Math.PI * Math.min(1, fCam / 0.85));
       camera.rotateZ((P.camRoll * (1 - sm(fCam)) + bank) * Math.PI / 180);
     } else fAim.v = null;
     camera.updateProjectionMatrix(); camera.updateMatrixWorld(); }
@@ -2524,17 +4727,19 @@ function loop(now){
   { const dC = camera.position.distanceTo(U.uSphC.value), fc = fCam > 0 ? dC : cdm;
     U.uFocus.value = fc + C.focus + P.sphFocus * (dC - fc); U.uNear.value = fc - 1.6; U.uFar.value = fc + 1.6;
     const e = fCam > 0 ? fCam * fCam * (3 - 2 * fCam) : 0; U.uFLook.value = e; U.uFIn.value = e; U.uFFloat.value = C.fDustFloat * e; }
+  { const W = VW(), H = VH(); _v1.copy(U.uSphC.value).project(camera); _v2.copy(U.uSphC.value).addScaledVector(_cr, P.sphR * (C.pjSphK ?? 1)).project(camera);
+    const kk = Math.min(W / 1440, H / 900); pj.sph.x = (_v1.x + 1) / 2 * W + (C.pjSphDX ?? -12) * kk; pj.sph.y = (1 - _v1.y) / 2 * H + (C.pjSphDY ?? 2) * kk; pj.sph.r = Math.abs(_v2.x - _v1.x) / 2 * W; }
   placeWordmark(scroll); stepText(scroll, fProg); placeHeader();
   // sphere turn through the result claims (scrub, same smoothing as the move into the sphere)
   sphTurn.th += (sphTurnTarget() - sphTurn.th) * ease(C.fSmooth, dt); stepSpin(dt); U.uSphKick.value = sphTurn.th + spin.th;
   {
     U.uFloatAcc.value += dt * C.sphFloatSpeed; U.uFloatAccL.value += dt * C.sphFloatSpeed * (1 + (C.fDustSpeed - 1) * U.uFIn.value);
     U.uBrk.value = hLen() ? hE : 0; { const at = Math.min(0.95, C.hTextAt ?? 0.7); U.uTxtDim.value = hLen() ? sm((hProg - at) / (1 - at)) * (C.hTextDim ?? 0.8) * (1 - (iLen() ? clamp01(iCc / Math.max(0.05, C.iTextOut ?? 0.85)) : 0)) : 0;
-      if (iLen()){ const ia = Math.min(0.95, C.iTextAt ?? 0.75); U.uTxtDim.value = Math.max(U.uTxtDim.value, sm((iProg - ia) / (1 - ia)) * (C.iTextDim ?? 0.8)); } }
+      if (iLen()){ const ia = Math.min(0.95, C.iTextAt ?? 0.75); U.uTxtDim.value = Math.max(U.uTxtDim.value, sm((iProg - ia) / ((1 - ia) * (C.iTextDur ?? 0.875))) * (C.iTextDim ?? 0.8)); } }
     // (4 Nov) J: particle motion slows to jSlow of its speed and blur clears (jSharp) as the card slides in
     const jSpd = 1 - jE * (1 - Math.max(0, C.jSlow ?? 1)); U.uSolT.value += dt * jSpd; U.uJSharp.value = jE * Math.min(1, Math.max(0, C.jSharp ?? 0));
     U.uJDis.value = (C.jCloud ?? 1) ? jD * jD * (3 - 2 * jD) : 0; U.uJCloudR.value = C.jCloudR ?? 1.6; U.uJCloudKeep.value = C.jCloudKeep ?? 0.25; U.uJCloudDrift.value = C.jCloudDrift ?? 0.02; U.uJCloudB.value = C.jCloudB ?? 0.7;
-    { U.uSolC.value = iCc; U.uSolB.value = iB; U.uSolOrbT.value += dt * iCc * jSpd; if (iLen() && iProg > 0){ { const dB = Math.max(0, iB - solMom.b); solMom.b = iB; const w = Math.min(3, dB * 0 * 0.45 / Math.max(1e-3, dt)) * (C.iMomentum ?? 0.5);
+    { U.uSolC.value = iCc; U.uSolB.value = iB; U.uSolOrbT.value += dt * iCc * jSpd; if (iLen() && iProg > 0){ { const dB = Math.max(0, iB - solMom.b); solMom.b = iB; const w = Math.min(3, dB * ((C.iMode ?? 0) >= 0.5 ? 0 : (C.iKnotRot ?? 4)) * 0.45 / Math.max(1e-3, dt)) * (C.iMomentum ?? 0.5);
         solMom.v = Math.max(solMom.v * Math.exp(-dt / Math.max(0.1, C.iMomTime ?? 2.5)), w); }   // spin carried on after the scroll stops, settling over iMomTime
       U.uSolSpin.value += dt * jSpd * ((C.iSpin ?? 0.06) + solMom.v) + (jE - (solMom.j ?? 0)) * (C.jTurn ?? 0) * Math.PI / 180; solMom.j = jE; U.uSolFlowT.value += dt * jSpd * (C.iFlow ?? 0.1); } U.uSolDof.value = iB * (C.iDof ?? 0.9); U.uSolBokeh.value = iB * (C.iBokeh ?? 2); U.uSolMask.value = iB * (C.iMask ?? 0); { const rs = P.sphR * (C.iSize ?? 2.1); U.uSolFocusZ.value = camera.position.distanceTo(U.uSphC.value) + (C.iFocus ?? 0) * rs; U.uSolRange.value = Math.max(0.02, (C.iDofRange ?? 0.3) * rs); } U.uTxtDimR.value = C.hTextDimR ?? 0.9; } U.uBrkT.value += dt * (C.hBrkSpeed ?? 1);
     // (4 Nov) J: the ring grows past the card edges and loosens as the card slides in, so particles show round the card
@@ -2545,13 +4750,28 @@ function loop(now){
   U.uTime.value = t;
   // cursor
   { const k = Math.min(1, C.curEase * Math.min(3, dt * 60)); cur.x += (cur.tx - cur.x) * k; cur.y += (cur.ty - cur.y) * k; cur.on += (cur.ton - cur.on) * k;
-    U.uCur.value.set(cur.x, cur.y); U.uCurOn.value = cur.on; U.uCurR.value = P.curR;
+    // (1 Dec) QA item 14, Krispin: no cursor effect in H. It fades out over the first 30% of the G to H move and back in over the
+    // first 30% of the H to I move (only a faint trail showed in H)
+    const hOff = 1 - sm(hProg / 0.3) * (1 - sm(iProg / 0.3));
+    U.uCur.value.set(cur.x, cur.y); U.uCurOn.value = cur.on * hOff; U.uCurR.value = P.curR;
+    { const md = +(C.curMode ?? 2) > 0.5 ? 2 : 0; U.uCurMode.value = md; if (md) U.tFlow.value = FLOW.step(dt); else FLOW.reset(); }   // (2 Dec, QA 5)
     U.uTanHalf.value = Math.tan(camera.fov * Math.PI / 360);
     U.uCamRight.value.setFromMatrixColumn(camera.matrixWorld, 0); U.uCamUp.value.setFromMatrixColumn(camera.matrixWorld, 1); }
   U.uBright.value = C.bright * (1 - kVis); points.visible = kVis < 0.999;
   kStepSync();
+  const pk0 = performance.now();
   if (kVis > 0.001) kObj.update(kVis, kBuild, dt, VW(), VH()); else kObj.off();
+  const pk1 = performance.now();
+  // (1 Dec, K trembles) log only: GPU time of the frame's draw (EXT_disjoint_timer_query_webgl2, where the browser offers it)
+  const gq = TR && TR.on ? gpuQ() : null; if (gq) gq.begin();
   render();
+  /* (6 Dec) the way back: the room's light and size as drawn now, read back for lm.js; then the sea's frame, after this draw, so the
+     transition uses this frame's camera and M progress (the sea's own loop otherwise runs before the hero) */
+  if (window.__axLLive && window.__axLLive.on){ window.__axLLive.tick(); if (window.__axLLive.seaHost && window.__axMHook && window.__axMHook.seaFrame) window.__axMHook.seaFrame(now); }
+  if (gq) gq.end();
+  const pk2 = performance.now();
+  // (1 Dec, K trembles) log only: this frame's script time before the K update, the K update, the draw call submission, and K's visibility
+  if (window.__axTRframe) window.__axTRframe('Main', now, 0, [pk0 - now, pk1 - pk0, pk2 - pk1, kVis, renderer.getPixelRatio(), (renderer.info.render.points || 0) / 1000, renderer.info.render.calls]);
   stepPerf(now);
 }
 // frame-rate check (engine 2, 27 Oct): measuring starts perfDelayMs after the scene starts (the first seconds carry the cloud
@@ -2581,6 +4801,40 @@ window.ScrollTrigger.refresh();
 // ---------- Sandbox 02 tuning interface (only with ?ax-dev) ----------
 if (DEV){
   const scrollKey = () => [seqMax(), unitPx()].join('|');
+  if (DEV) window.__axKMat = kMat;
+  /* (3 Dec) section anchors (scroll units): shared by goTo, the navigation reveal and the scrollbar drag (QA 8) */
+  const AX_ORD = ['A','E','F','G','H','I','J','K','L','M','N','O','P'];
+  const axSecU = id => {
+        let u;
+        if (id === 'F') u = 1 + holdH() + (C.copyPx + C.fPx) / Math.max(1, C.scrollLen);
+        else if (id === 'G') u = 1 + holdH() + (C.copyPx + C.fPx + clSteps() * clLen() + gLen()) / Math.max(1, C.scrollLen);
+        else if (id === 'H') u = 1 + holdH() + (C.copyPx + C.fPx + clSteps() * clLen() + gLen() + hLen()) / Math.max(1, C.scrollLen);
+        else if (id === 'I') u = 1 + holdH() + (C.copyPx + C.fPx + clSteps() * clLen() + gLen() + hLen() + iLen()) / Math.max(1, C.scrollLen);
+        else if (id === 'J') u = seqMax() - (kLen() + kStepsLen() + lLen() + mLen() + nLen() + oLen()) / Math.max(1, C.scrollLen);
+        else if (id === 'K') u = seqMax() - (kStepsLen() + lLen() + mLen() + nLen() + oLen()) / Math.max(1, C.scrollLen);
+        else if (id === 'L') u = seqMax() - (mLen() + nLen() + oLen()) / Math.max(1, C.scrollLen);
+        else if (id === 'M') u = seqMax() - (nLen() + oLen()) / Math.max(1, C.scrollLen);   // (24 Nov) trust and security
+        else if (id === 'N') u = seqMax() - oLen() / Math.max(1, C.scrollLen);   // (26 Nov) insights
+        else if (id === 'O') u = seqMax();   // (26 Nov) contact us
+        else if (id === 'end') u = seqMax();
+        else if (id === 'P') u = (pEndY() - st.start) / unitPx();   // (26 Nov) footer
+        else u = targetAt(id);
+        return u;
+      };
+  const axSecIdx = y => { const cur = (y - st.start) / unitPx(); let ci = 0; AX_ORD.forEach((k, i) => { if (axSecU(k) <= cur + 0.002) ci = i; }); return ci; };
+  const axSettle = () => { for (const w of [de, fW, gW, hW, iW, jW, kW, lW, mW, nW, oW]) w.p = null; seq.cur = seq.target; };
+  const axJumpNow = u => new Promise(res => {   // instant jump (under the cover), then the scene settles at the target
+    snapStop(); snap.own = true; clearTimeout(snap.goT);
+    scrollTo({ top: Math.round(st.start + u * unitPx()), behavior:'instant' });
+    if (window.ScrollTrigger) window.ScrollTrigger.update();
+    requestAnimationFrame(() => { axSettle(); requestAnimationFrame(() => { axSettle(); snap.own = false; snap.last = scrollY; res(); }); });
+  });
+  // (3 Dec, QA 8, Krispin: option B) a drag that crosses into a section beyond the next one: the navy cover with the A comes in and
+  // stays while the drag goes on; on release the page settles at the nearest section under the cover, then the A reveal plays
+  dragX.cross = () => { if (dragX.cov || revealBusy || !(C.revealOn ?? 1) || !st) return; if (Math.abs(axSecIdx(scrollY) - dragX.i0) <= 1) return;
+    dragX.cov = true; markReveal(() => new Promise(r => { dragX.wake = r; if (!drag.on) r(); }).then(() => { const cur = (scrollY - st.start) / unitPx(); let best = 0, bd = Infinity;
+      AX_ORD.forEach(k => { const d = Math.abs(axSecU(k) - cur); if (d < bd){ bd = d; best = axSecU(k); } }); dragX.cov = false; return axJumpNow(best); })); };
+  dragX.idx = y => axSecIdx(y);
   window.axHero = {
     get config(){ return cfg; },
     get mobile(){ return mobile; },
@@ -2594,25 +4848,76 @@ if (DEV){
       if (scrollKey() !== sk) window.ScrollTrigger.refresh();
     },
     // scroll to a keyframe (A to E: middle of its hold), F (end of the move into the sphere) or the end of the claims
+    // (5 Dec, Krispin) nav bar and footer: open K capability i (1 to 6) directly. Inside K it steps there; from elsewhere the mark reveal
+    // covers an instant jump to the capability's stop (as goTo). Mobile: K's start (the mobile nav comes next week)
+    goK(i){
+      if (mobile || !kStepsLen()) return this.goTo('K');
+      i = Math.max(1, Math.min(6, i | 0)); if (kIL()) i = 2 * i - 1; else if (kMA()) i = i + 1; i = Math.min(kN(), i);   // the capability's step, as a marker click (kObj.onPick)
+      if (kStepAt() >= 0 && !snap.anim){ kGo(i); return; }
+      /* from elsewhere: to K first (with the mark reveal), then, once K has built and nothing is moving, the step to the capability
+         (an instant jump to a capability's stop left its card closed: K opens cards only as it steps) */
+      this.goTo('K'); const t0 = performance.now(), poll = () => { if (performance.now() - t0 > 9000) return;
+        if (kStepAt() >= 0 && !snap.anim && !snap.own && kBuild >= 0.999){ kGo(i); return; } setTimeout(poll, 100); }; setTimeout(poll, 300);
+    },
     goTo(id){
-      let u;
-      if (id === 'F') u = 1 + holdH() + (C.copyPx + C.fPx) / Math.max(1, C.scrollLen);
-      else if (id === 'G') u = 1 + holdH() + (C.copyPx + C.fPx + clSteps() * clLen() + gLen()) / Math.max(1, C.scrollLen);
-      else if (id === 'H') u = 1 + holdH() + (C.copyPx + C.fPx + clSteps() * clLen() + gLen() + hLen()) / Math.max(1, C.scrollLen);
-      else if (id === 'I') u = 1 + holdH() + (C.copyPx + C.fPx + clSteps() * clLen() + gLen() + hLen() + iLen()) / Math.max(1, C.scrollLen);
-      else if (id === 'J') u = seqMax() - (kLen() + kStepsLen()) / Math.max(1, C.scrollLen);
-      else if (id === 'K') u = seqMax() - kStepsLen() / Math.max(1, C.scrollLen);
-      else if (id === 'end') u = seqMax();
-      else u = targetAt(id);
+      const uOf = axSecU;
+      const u = uOf(id);
+      /* (3 Dec, Krispin) a jump of more than one section plays the mark reveal: navy cover with the A mark, an instant jump under it,
+         then the target shows through the growing mark. A jump to the next section keeps the smooth scroll. */
+      const ORD = AX_ORD, ti = ORD.indexOf(id === 'end' ? 'O' : id), ci = axSecIdx(scrollY);
+      const settle = axSettle;
+      /* (6 Dec, Krispin 12:45: nav bar or footer from the room into M, then up, still jumped) a link pressed in the room passes into M
+         without the glide that keeps the room's view for the way back: it is kept here. A link pressed before the room enters M with no
+         room view (the way back is then the one made for the centre view); a link pressed in M, N or O keeps what is there */
+      if (window.__axAt && window.__axAt().L) mLeft = kObj.lSnap ? kObj.lSnap() : null; else if (ci < ORD.indexOf('L')) mLeft = null;
+      if (ti >= 0 && Math.abs(ti - ci) > 1 && (C.revealOn ?? 1)){
+        markReveal(() => axJumpNow(u));   // runs under the cover: instant jump, then the scene settles at the target before the reveal
+        return;
+      }
       // (4 Nov) a jump is not a user scroll: snaps and the G to H trigger stay out of it until the smooth scroll ends
-      snapStop(); snap.own = true; const done = () => { snap.own = false; snap.last = scrollY; }; clearTimeout(snap.goT);
-      addEventListener('scrollend', done, { once:true }); snap.goT = setTimeout(done, 4000);
+      // (25 Nov) once the jump has landed, the scrub smoothing takes the new place at once, so the scene does not replay every
+      // section on the way (Go to L showed K building for about 5 s before the room)
+      /* (6 Dec, Krispin 12:58 log: after a link into M, the way back paused near its end) the 4 s safety timer below also ran after the
+         scroll had ended: it fired during the way back's glide, handed M's progress to the scroll smoothing (held 150 ms, then trailed the
+         glide) and called settle. The jump's end now runs once: the first of scrollend and the timer, the other is cancelled */
+      snapStop(); snap.own = true; let goEnd = false; const done = () => { if (goEnd) return; goEnd = true; snap.goDone = null; clearTimeout(snap.goT); removeEventListener('scrollend', done); snap.own = false; snap.last = scrollY; settle(); }; clearTimeout(snap.goT);
+      snap.goDone = done; addEventListener('scrollend', done, { once:true }); snap.goT = setTimeout(done, 4000);
       scrollTo({ top: st.start + u * unitPx(), behavior:'smooth' });
     },
     cam(){ const d = new THREE.Vector3(); camera.getWorldDirection(d); return { pos: camera.position.toArray().map(v => +v.toFixed(2)), dir: d.toArray().map(v => +v.toFixed(3)), fov: +camera.fov.toFixed(2), dist: +P.dist.toFixed(2), camY: +P.camY.toFixed(2), look: +P.camLook.toFixed(2), orbit: +P.camOrbit.toFixed(1), aimX: +P.aimX.toFixed(2), roll: +P.camRoll.toFixed(1), pStand: +P.pStand.toFixed(1), pGather: +P.pGather.toFixed(2), pTwist: +P.pTwist.toFixed(2), msg: +P.msgAmt.toFixed(2) }; },   // dev: camera state
     kDev(i, a){ kObj.devHold(i, a); return kObj.count; },   // dev: hold a K surface fill (tests)
-    where(){ return { kProg, kBuild, kVis, scroll: Math.min(1, sx()), seq: seq.cur, max: seqMax(), fProg, gProg, hProg, iProg, fCam, copyPos, turnDeg: (sphTurn.th + spin.th) * 180 / Math.PI, spinW: spin.w }; }
+    where(){ return { kProg, kBuild, kVis, lProg, scroll: Math.min(1, sx()), seq: seq.cur, max: seqMax(), fProg, gProg, hProg, iProg, fCam, copyPos, turnDeg: (sphTurn.th + spin.th) * 180 / Math.PI, spinW: spin.w }; }
   };
   try { window.parent.axSandbox && window.parent.axSandbox.ready && window.parent.axSandbox.ready(window.axHero); } catch (e) {}
+  // (26 Nov) footer link tree: each homepage section link jumps to its keyframe (as the panel's Go to)
+  document.querySelectorAll('[data-ax="footer"] .ax-f-home[data-ax-go]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); window.axHero.goTo(a.getAttribute('data-ax-go')); }));   // (5 Dec) the column links are bound with the nav bar
 }
 }
+
+// (13 Nov) short screens (J and K, desktop): the step counter never overlaps the copy. When the copy reaches the counter, the copy
+// first moves up (no higher than just under the J title or the card's top inset), then the counter moves down (to 12 px above
+// the card's bottom edge). Checked every frame while either card shows; nothing moves when the copy fits.
+(function(){
+  // all steps share one counter position: the step with the most copy decides how far the counter moves; each step's copy only
+  // moves up as far as it needs to itself
+  const fit = (blocks, step, minTop, maxBottom) => { if (!blocks.length || !step) return; blocks.forEach(b => b.style.translate = ''); step.style.translate = '';
+    const s = BR(step); if (!s.height) return; const gap = 16 * (parseFloat(getComputedStyle(step).scale) || 1); let dn = 0;   // (3 Dec) 16: Lens copy ends 16 above the counter in Sara's Figma
+    blocks.forEach(block => { const kids = [...block.children].filter(n => !n.classList.contains('ax-k-more')).map(n => BR(n)).filter(r => r.height);   // (3 Dec) Learn more sits beside the counter if (!kids.length) return;   // the copy's real extent (it may overflow its box)
+      const top = Math.min(...kids.map(r => r.top)), bottom = Math.max(...kids.map(r => r.bottom)); let ov = bottom + gap - s.top; if (ov <= 0) return;
+      const up = Math.max(0, Math.min(ov, top - minTop)); if (up > 0){ block.style.translate = `0 ${(-up).toFixed(1)}px`; ov -= up; } dn = Math.max(dn, ov); });
+    dn = Math.max(0, Math.min(dn, maxBottom - s.bottom)); if (dn > 0) step.style.translate = `0 ${dn.toFixed(1)}px`; };
+  const tick = () => { requestAnimationFrame(tick); if (document.documentElement.classList.contains('ax-mobile') || document.querySelector('.ax-mobile')) return;
+    const diff = document.querySelector('.ax-diff');
+    if (diff && diff.offsetWidth && getComputedStyle(diff).visibility !== 'hidden'){ const r = BR(diff), t = diff.querySelector('.ax-diff-title');
+      fit([...diff.querySelectorAll('.ax-diff-block')], diff.querySelector('[data-ax=diff-nav]'), (t ? BR(t).bottom : r.top) + 16, r.bottom - 12); }
+    const fr = document.querySelector('[data-ax=k-frame]');
+    if (fr && fr.classList.contains('is-open')){ const r = BR(fr);
+      fit([...fr.querySelectorAll('.ax-k-card')], fr.querySelector('[data-ax=k-nav]'), r.top + 16, r.bottom - 12);
+      /* (3 Dec, Krispin) Learn more on 01 Foundation: placed from the counter, as in Sara's Figma (counter 172 x 80 at 130 / 700,
+         pill at 351 / 719), so it stays beside the counter at every screen size */
+      const nv = fr.querySelector('[data-ax=k-nav]'), nr = nv && BR(nv);
+      if (nr && nr.width) fr.querySelectorAll('.ax-k-card .ax-k-more').forEach(m => { const c = m.offsetParent; if (!c) return; const cr = BR(c);
+        m.style.left = (nr.left - cr.left + nr.width * 221 / 172).toFixed(1) + 'px'; m.style.top = (nr.top - cr.top + (nr.height - m.offsetHeight) / 2).toFixed(1) + 'px';   /* (3 Dec, Krispin) centred on the counter box */ });
+       } };   // (24 Nov) Learn more keeps its bottom edge on the counter's
+  if (typeof window !== 'undefined') requestAnimationFrame(tick);
+})();

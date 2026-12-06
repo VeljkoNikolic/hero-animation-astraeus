@@ -62,7 +62,7 @@ body{font-family:var(--ax-body);overflow-x:hidden}
 .ax-claim-figure{margin:0;font:700 calc(var(--t-d3)*var(--clf))/normal var(--ax-display);letter-spacing:0;font-variant-numeric:tabular-nums}
 .ax-claim-line{margin:0;font:400 calc(var(--t-bodyl)*var(--clf))/normal var(--ax-body);letter-spacing:0;text-wrap:balance}
 /* footnote marker (3 Nov): placeholder asterisk at the end of each claim label; links to nothing yet */
-.ax-fn{font-size:0.85em;line-height:0;vertical-align:0.3em;margin-left:0.04em}
+.ax-fn{position:static;font-size:0.85em;line-height:0;vertical-align:0.3em;margin-left:0.04em}   /* (11 Nov, from staging) position static: Webflow base styles offset every sup (relative, top -0.5em), which stacked with vertical-align */
 .ax-claims-note{margin:calc(var(--t-caption)*2.448*var(--clf)) 0 0;width:calc(var(--vw)*77.5);
   font:400 calc(var(--t-caption)*var(--clf))/normal var(--ax-body);text-align:center;color:var(--ax-white);opacity:0}
 
@@ -203,6 +203,56 @@ body{font-family:var(--ax-body);overflow-x:hidden}
   .ax-menu,.ax-menu-list a,.ax-menu-toggle{transition:none}
 }
 
+/* (6 Nov) K markers: white rings, 40 px; placeholder rings on the object's faces, positioned from the 3D scene every frame */
+.ax-k-marks{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2;visibility:hidden}
+.ax-k-mark{position:absolute;left:0;top:0;width:40px;height:40px;padding:0;border-radius:50%;border:0;background:rgba(0,19,52,.45);pointer-events:auto;cursor:pointer}
+.ax-k-mark::before{content:"";position:absolute;inset:0;border-radius:50%;border:1.5px solid #FFFFFF;transform:scale(calc(1 + var(--hkr,.55) * var(--hk,0)))}   /* (12 Nov) hover: the outline expands */
+.ax-k-hov{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;visibility:hidden}
+.ax-k-hov-line{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible}
+.ax-k-hov-line path{fill:none;stroke:#FFFFFF;stroke-width:1}
+.ax-k-hov-txt{position:absolute;left:0;top:0;width:max-content;max-width:380px;color:var(--ax-white);opacity:0}
+.ax-k-hov.is-l .ax-k-hov-txt{text-align:right}
+.ax-k-hov-t{margin:0 0 .3em;font:700 var(--t-bodyl)/normal var(--ax-display);letter-spacing:0}
+.ax-k-hov-c{margin:0;font:400 var(--t-caption)/normal var(--ax-body);letter-spacing:0}
+.ax-k-hov-cue{margin:.8em 0 0;font:400 var(--t-caption)/normal var(--ax-body);letter-spacing:0}   /* (12 Nov) a note, not a control: the trigger is the click target */
+.ax-k-mark::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#FFFFFF}
+.ax-k-mark.is-active{background:rgba(255,255,255,.2)}
+.ax-k-mark:focus-visible{outline:2px solid #FFFFFF;outline-offset:3px}
+/* (11 Nov) K section title: right aligned, top right, Display 3 (as "What we do") with Body copy below; the bundle sets its right
+   edge (in line with the menu icon), top and opacity */
+.ax-k-title{position:absolute;top:0;right:0;z-index:2;width:min(36%,520px);text-align:right;color:var(--ax-white);opacity:0;visibility:hidden;pointer-events:none}
+.ax-k-title h2{margin:0 0 calc(var(--t-d3)*.64);font:700 var(--t-d3)/normal var(--ax-display);letter-spacing:0;text-wrap:balance}
+.ax-k-title p{margin:0 0 0 auto;font:400 var(--t-body)/normal var(--ax-body);letter-spacing:0;text-wrap:balance}   /* (11 Nov) body lines balanced and close to the title's width */
+/* (11 Nov) K card in the J style (Layout Card K): solid card with the J card's frame (the bundle copies its position and size);
+   copy in the left 40%, product visual in the rest, counter bottom left, close button top right. One capability's copy at a time */
+.ax-k-cards{position:absolute;inset:0;pointer-events:none;z-index:3}
+.ax-k-frame{position:absolute;left:0;top:0;box-sizing:border-box;background:var(--ax-midnight);color:var(--ax-white);overflow:hidden;
+  opacity:0;visibility:hidden;pointer-events:none}   /* (11 Nov) opacity, visibility and pointer events follow the camera's zoom (set by the bundle) */
+.ax-k-card{position:absolute;left:var(--dpad,80px);top:var(--dpad,80px);bottom:calc(var(--dpad,80px) + 120px);width:calc(var(--kcol,43%) - var(--dpad,80px) - 40px);display:flex;flex-direction:column;justify-content:center;box-sizing:border-box;   /* between the top inset and 40 px above the counter */
+  
+  opacity:0;visibility:hidden;transition:opacity .25s ease-out,visibility 0s linear .25s;pointer-events:none}
+.ax-k-card.is-active{opacity:1;visibility:visible;transition:none;pointer-events:auto}   /* opening: the card's own fade carries it */
+.ax-k-frame.is-swap .ax-k-card.is-active{transition:opacity .4s ease-out .25s,visibility 0s linear .25s}   /* switching: out, then in */
+.ax-k-card h3{margin:0 0 .64em;font:700 var(--t-bodyl)/normal var(--ax-display);letter-spacing:0}
+.ax-k-card p,.ax-k-card li{margin:0;font:400 var(--t-caption)/normal var(--ax-body);letter-spacing:0}
+.ax-k-card li{font-size:calc(var(--t-caption) * .85)}   /* (11 Nov) bullets slightly smaller than the body */
+.ax-k-card p + p{margin-top:1em}
+.ax-k-card ul{margin:1.2em 0 0;padding-left:1.1em}
+.ax-k-card li + li{margin-top:.45em}
+.ax-k-shot{position:absolute;left:var(--kshotL,var(--kcol,43%));right:var(--dpad,80px);top:var(--dpad,80px);bottom:var(--dpad,80px);display:flex;align-items:center;justify-content:center}
+.ax-k-shot img{display:block;max-width:100%;max-height:100%}
+/* (12 Nov) product screenshots as HTML: each sits at its native size, centred, scaled by the engine to fit the area; one shows at a time */
+.ax-k-shotc{position:absolute;left:50%;top:50%;transform-origin:50% 50%;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .4s ease-out,visibility 0s linear .4s}
+.ax-k-shotc.is-active{opacity:1;visibility:visible;transition:opacity .4s ease-out .25s,visibility 0s}
+.ax-k-shotc > *{display:block}
+.ax-k-close{position:absolute;top:24px;right:24px;z-index:6;/* (2 Dec, QA 23) above the screenshot veil (.ax-kf, z 5), which reached 24 px past the screenshot area and dimmed the lower part of the hover square */display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin:0;padding:0;
+  border:1px solid rgba(255,255,255,.3);background:transparent;color:var(--ax-white);cursor:pointer;transition:background-color .2s ease-out}
+.ax-k-close:hover{background:rgba(255,255,255,.06)}
+.ax-k-close:focus-visible{outline:2px solid var(--ax-gold);outline-offset:-2px}
+.ax-mobile .ax-k-card{left:16px;right:16px;top:auto;bottom:16px;width:auto;transform:none}
+/* (6 Nov) connector: a thin white line from the active marker to the card (after Orano); drawn by the bundle */
+.ax-k-link{display:none;position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.ax-k-link line{stroke:#FFFFFF;stroke-width:1}
 /* (10 Nov) mobile J: every step's copy keeps its place in the layout (hidden, out of flow), so the tallest one sets where the graph
    starts and the graph does not jump between steps */
 .ax-mobile .ax-diff-block[data-ax-step]:not(.is-active){display:block;position:absolute;visibility:hidden;pointer-events:none}
@@ -214,3 +264,605 @@ body{font-family:var(--ax-body);overflow-x:hidden}
 .ax-mobile .ax-step-btn{flex:0 0 56px;width:56px}
 .ax-mobile .ax-step-btn + .ax-step-btn{border-top:0;border-left:1px solid rgba(255,255,255,.3)}
 
+/* (13 Nov) K collages: base screenshot plus popout modules, placed from Sara's board; the whole collage scales as one */
+.ax-k-shotc--c{overflow:visible;border-radius:0 !important}
+.ax-kc{position:relative}
+.ax-kc-b,.ax-kc-p{position:absolute;overflow:hidden;border-radius:var(--axkr,8px)}
+.ax-kc-p{/* (2 Dec, Krispin) shadow 15% lighter, then 15% again; .is-f.is-fb below matches */transform-origin:0 0;transform:scale(var(--s,1));border-radius:calc(var(--axkr,8px) / var(--s,1));box-shadow:0 36px 80px rgba(10,8,4,.347),0 15px 30px rgba(10,8,4,.238),0 3px 8px rgba(10,8,4,.173)}
+
+/* (13 Nov) collage 1: right-side popouts cropped to their panels (no outer background); 06 rows placed at the board's positions */
+.ax-kc .axps-06{height:288.9px;margin:0 0 0 -13.5px}
+.ax-kc .axps-05{height:274px;margin:-10px 0 0 -10px}
+.ax-kc .axps-06-circ0{top:56.40px}
+.ax-kc .axps-06-ic0{top:60.40px}
+.ax-kc .axps-06-circ2{top:126.90px}
+.ax-kc .axps-06-ic2{top:130.90px}
+.ax-kc .axps-06-keb2{top:132.40px}
+.ax-kc .axps-06-circ4{top:212.40px}
+.ax-kc .axps-06-ic4{top:216.40px}
+.ax-kc .axps-06-keb4{top:217.90px}
+.ax-kc .axps-06-circ5{top:298.20px}
+.ax-kc .axps-06-ic5{top:302.20px}
+.ax-kc .axps-06-keb5{top:303.70px}
+.ax-kc .axps-06-p0a{top:77.90px}
+.ax-kc .axps-06-p0b{top:77.90px}
+.ax-kc .axps-06-p2a{top:160.40px}
+.ax-kc .axps-06-p2b{top:160.40px}
+.ax-kc .axps-06-p4a{top:245.40px}
+.ax-kc .axps-06-p4b{top:245.90px}
+.ax-kc .axps-06-t-t0{top:59.70px}
+.ax-kc .axps-06-t-t2{top:129.70px}
+.ax-kc .axps-06-t-t4{top:215.20px}
+.ax-kc .axps-06-t-t5{top:300.00px}
+.ax-kc .axps-06-t-d0{top:81.96px}
+.ax-kc .axps-06-t-p0at{top:80.95px}
+.ax-kc .axps-06-t-p0bt{top:80.94px}
+.ax-kc .axps-06-t-d2{top:164.51px}
+.ax-kc .axps-06-t-p2at{top:163.50px}
+.ax-kc .axps-06-t-p2bt{top:163.46px}
+.ax-kc .axps-06-t-n2{top:164.46px}
+.ax-kc .axps-06-t-d4{top:249.01px}
+.ax-kc .axps-06-t-p4at{top:248.97px}
+.ax-kc .axps-06-t-p4bt{top:248.96px}
+.ax-kc .axps-06-t-n4{top:249.96px}
+/* (13 Nov) collage 2: phone shows its own housing (no card shadow or clip); filled teal label */
+.ax-kc-p.ax-kc-ph{overflow:visible;box-shadow:none;border-radius:0}
+.ax-kc .ax-kc-pill{position:absolute;display:flex;align-items:center;justify-content:center;border-radius:999px;background:#147A82;color:#fff;font:600 14px/1 Inter,ui-sans-serif,system-ui,sans-serif;letter-spacing:.01em;white-space:nowrap}
+/* (13 Nov) collage motion: the base fades in first, then each popout arrives on its own beat (fade, 6px rise, 98% to 100%);
+   on the way out the popouts leave in reverse order, then the base */
+.ax-k-shotc--c{transition:opacity .6s cubic-bezier(.45,0,.2,1) .25s,visibility 0s linear .85s}
+.ax-k-shotc--c.is-active{transition:opacity .9s cubic-bezier(.45,0,.2,1) .25s,visibility 0s}
+.ax-kc-p,.ax-kc .ax-kc-pill{opacity:0;translate:0 6px;transition:opacity .5s cubic-bezier(.45,0,.2,1) var(--od,0s),translate .5s cubic-bezier(.45,0,.2,1) var(--od,0s)}
+.ax-k-shotc.is-active .ax-kc-p,.ax-k-shotc.is-active .ax-kc-pill{opacity:1;translate:0 0;transition:opacity .7s cubic-bezier(.45,0,.2,1) var(--id,.75s),translate .7s cubic-bezier(.45,0,.2,1) var(--id,.75s)}
+.ax-kc > :nth-child(2){--id:.75s;--od:.24s}
+.ax-kc > :nth-child(3){--id:.93s;--od:.18s}
+.ax-kc > :nth-child(4){--id:1.11s;--od:.12s}
+.ax-kc > :nth-child(5){--id:1.29s;--od:.06s}
+.ax-kc > :nth-child(6){--id:1.47s;--od:0s}
+/* (13 Nov) collage 3: 012 cropped to its card; 013 and 014 show to the board's heights */
+.ax-kc .axps-012{margin:-10.5px 0 0 -7px}
+.ax-kc .axps-013{height:324.7px}
+.ax-kc .axps-014{height:431.2px}
+/* (13 Nov) collage 4: two Lens answers side by side; 015 trimmed at the sides to the board's width; the left one leads */
+.ax-kc > .ax-kc-p:first-child{--id:.3s;--od:.3s}
+/* (13 Nov) collage 5: worker cards rebuilt to one width (Sara), four per row, rows spanning the work queue's width */
+.ax-kc-w > div,.ax-kc-w > div > div:first-child{width:184.2px}
+.ax-kc-p.ax-kc-w{box-shadow:none}
+/* (13 Nov) collage 6: marketplace alone, cropped to the board height (no popouts, per Sara) */
+.ax-k-shotc[data-ax-k-shot="1"] .axps-019{height:922.6px}
+/* (13 Nov) K screenshot motion, slower: the base fades in over 1.1s and out over 0.7s (opacity only, no size change);
+   on a straight capability change (.is-swap) the incoming collage waits for the outgoing one to leave, so two similar
+   screenshots never cross-fade */
+.ax-k-shot.is-swap{--swd:0s}   /* (27 Nov, Krispin) the incoming collage starts with the incoming text (0.25 s); the outgoing one is gone by then (option B) */
+.ax-k-shotc,.ax-k-shotc--c{transition:opacity .7s cubic-bezier(.45,0,.2,1) .3s,visibility 0s linear 1s}
+.ax-k-shotc.is-active,.ax-k-shotc--c.is-active{transition:opacity 1.1s cubic-bezier(.45,0,.2,1) calc(.25s + var(--swd,0s)),visibility 0s}
+/* (27 Nov, Krispin, option B) on a capability change the outgoing collage leaves with the outgoing text (0.25 s, no hold),
+   so the new text never sits beside the old screenshot */
+.ax-k-shot.is-swap .ax-k-shotc:not(.is-active),.ax-k-shot.is-swap .ax-k-shotc--c:not(.is-active){transition:opacity .25s ease-out,visibility 0s linear .25s}
+.ax-kc-p,.ax-kc .ax-kc-pill{transition:opacity .5s cubic-bezier(.45,0,.2,1) var(--od,0s),translate .5s cubic-bezier(.45,0,.2,1) var(--od,0s)}
+.ax-k-shotc.is-active .ax-kc-p,.ax-k-shotc.is-active .ax-kc-pill{transition:opacity .8s cubic-bezier(.45,0,.2,1) calc(var(--id,.75s) + var(--swd,0s)),translate .8s cubic-bezier(.45,0,.2,1) calc(var(--id,.75s) + var(--swd,0s))}
+/* (13 Nov) snippet focus: hovered popout / worker card, uncropped, centred over a navy veil (the K card's colour) */
+.ax-kc-f{pointer-events:auto}
+.ax-kc-p.is-f > *{visibility:hidden}   /* (1 Dec, QA 22) focused: the piece's content hides; its box and shadow stay in the collage's order (under what lies over it) */
+.ax-kc-p.is-f{box-shadow:0 36px 80px rgba(10,8,4,0),0 15px 30px rgba(10,8,4,0),0 3px 8px rgba(10,8,4,0) !important;transition:box-shadow .45s cubic-bezier(.45,0,.2,1) !important}   /* its shadow hands over to the copy's as the copy grows */
+.ax-kc-p.is-f.is-fb{box-shadow:0 36px 80px rgba(10,8,4,.347),0 15px 30px rgba(10,8,4,.238),0 3px 8px rgba(10,8,4,.173) !important;transition:box-shadow .35s cubic-bezier(.45,0,.2,1) !important}   /* on release it comes back as the copy's fades */
+.ax-kc-p.ax-kc-w.is-f,.ax-kc-p.ax-kc-ph.is-f{box-shadow:none !important}
+.ax-kf{position:absolute;inset:0;pointer-events:none;z-index:5}
+.ax-kf-ov{position:absolute;inset:-24px -240px -24px -24px;background:var(--ax-midnight,#001334);opacity:0;transition:opacity .3s cubic-bezier(.45,0,.2,1)}
+.ax-k-shot.is-kf .ax-kf-ov{opacity:.88;transition:opacity .4s cubic-bezier(.45,0,.2,1)}
+.ax-kf-c{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:auto;will-change:transform}   /* (1 Dec, QA 22) own layer, drawn at the enlarged size */
+.ax-kf-c.is-pre{opacity:.001;transition:none!important;pointer-events:none}
+.ax-kf-c.is-pre .ax-kf-clip{transition:none!important}
+.ax-kf-sh{position:absolute;box-shadow:0 36px 80px rgba(10,8,4,0),0 15px 30px rgba(10,8,4,0),0 3px 8px rgba(10,8,4,0)}   /* at rest: no shadow (the piece's own, in the collage, shows instead) */
+.ax-kf-c.ax-kf-ns .ax-kf-sh{box-shadow:0 0 0 rgba(0,0,0,0),0 0 0 rgba(0,0,0,0),0 0 0 rgba(0,0,0,0)}
+.ax-kf-c.is-big .ax-kf-sh{box-shadow:0 24px 80px rgba(0,0,0,.325),0 6px 24px rgba(0,0,0,.217),0 0 0 rgba(0,0,0,0)}   /* enlarged. (2 Dec, Krispin) all K snippet shadows 15% lighter, then 15% again (x0.7225) */
+.ax-kf-c.is-on .ax-kf-sh{transition:box-shadow .45s cubic-bezier(.45,0,.2,1),left .45s cubic-bezier(.45,0,.2,1),top .45s cubic-bezier(.45,0,.2,1),width .45s cubic-bezier(.45,0,.2,1),height .45s cubic-bezier(.45,0,.2,1),border-radius .45s cubic-bezier(.45,0,.2,1)}
+.ax-kf-c.is-back .ax-kf-sh{transition:box-shadow .35s cubic-bezier(.45,0,.2,1),left .35s cubic-bezier(.45,0,.2,1),top .35s cubic-bezier(.45,0,.2,1),width .35s cubic-bezier(.45,0,.2,1),height .35s cubic-bezier(.45,0,.2,1),border-radius .35s cubic-bezier(.45,0,.2,1)}
+.ax-kf-cov{position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none;opacity:1;transition:opacity .3s cubic-bezier(.45,0,.2,1)}
+.ax-kf-cov.is-in{opacity:1}
+.ax-kf-cov.ax-kf-covs{inset:0;transform:none}
+.ax-kf-cov:not(.is-in){opacity:0}
+.ax-kf-c.is-on{transition:transform .45s cubic-bezier(.45,0,.2,1)}
+.ax-kf-c.is-on .ax-kf-clip{transition:clip-path .45s cubic-bezier(.45,0,.2,1)}
+.ax-kf-c.is-back{transition:transform .35s cubic-bezier(.45,0,.2,1)}
+.ax-kf-c.is-back ~ .ax-kf-cov{transition:opacity .35s cubic-bezier(.45,0,.2,1)}
+.ax-kf-c.is-back .ax-kf-clip{transition:clip-path .35s cubic-bezier(.45,0,.2,1)}
+.ax-kf-ctx{position:relative}
+.ax-kf-ctx > *{display:block;margin:0 !important}
+.ax-kf-c.ax-kf-ph{filter:none}   /* the phone: no shadow plate */
+.ax-kc-p.is-nt{transition:none !important}
+/* (13 Nov) popouts no longer scale while fading (the end-of-animation re-raster made text jump against the SVG charts) */
+/* (13 Nov) keep screenshots and popouts on their own compositor layers at all times: the browser draws text slightly
+   differently on a layer than off it, so a layer dropped at the end of a fade made the text shift (seen on 020) */
+.ax-k-shotc,.ax-kc-p,.ax-kc .ax-kc-pill{will-change:opacity,translate}
+/* (13 Nov) short screens (desktop): vertical insets follow --dpadB / --dpadT (set by the bundle, 50% to 100% of the inset by
+   screen height) and the step counter scales by --cs from its bottom-left corner; mobile is unchanged */
+.ax-diff-step{bottom:var(--dpadB,var(--dpad,80px));transform-origin:0 100%;scale:var(--cs,1)}
+.ax-mobile .ax-diff-step{scale:1}
+.ax-k-card{top:var(--dpadB,var(--dpad,80px));bottom:calc(var(--dpadB,var(--dpad,80px)) + 120px * var(--cs,1));justify-content:safe center}
+.ax-k-shot{top:var(--dpadB,var(--dpad,80px));bottom:var(--dpadB,var(--dpad,80px))}
+/* (13 Nov) collage 2: "Client View" tag beside the phone, joined by the K trigger connector (1px white line, 45 deg then flat;
+   ring as the trigger mark: navy fill, 1.5px white outline, white centre dot). Card: white, square corners, display face bold. */
+.ax-kc .ax-kc-pill.ax-kc-cv{left:0;top:0;width:0;height:0;display:block;background:none;border-radius:0;overflow:visible}
+.ax-kc-cvl{position:absolute;left:0;top:0;overflow:visible;filter:drop-shadow(0 0 4px rgba(0,8,26,.85)) drop-shadow(0 1px 2px rgba(0,8,26,.75))}   /* dark shadow so the white line and ring read over white snippets */
+.ax-kc-cvl path{fill:none;stroke:#FFFFFF;stroke-width:1}
+.ax-kc-cvr{fill:rgba(0,19,52,.45);stroke:#FFFFFF;stroke-width:1.5}
+.ax-kc-cvd{fill:#FFFFFF}
+.ax-kc-cvc{position:absolute;display:flex;align-items:center;justify-content:center;box-sizing:border-box;background:#FFFFFF;color:var(--ax-midnight,#001334);font:700 19.7px/1 var(--ax-display);letter-spacing:0;white-space:nowrap}
+.ax-k-shot.is-kf .ax-kf-ov{inset:-24px -240px -24px -24px}
+
+/* (17 Nov) who we serve (L): room triggers in the K style; each zone's title sits on its connector at rest, the line and body open on hover or click */
+.ax-l-marks{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:2;visibility:hidden}
+.ax-l-marks .ax-k-hov{visibility:inherit}
+.ax-l-hov .ax-k-hov-txt{cursor:pointer}
+.ax-l-more{display:grid;grid-template-rows:1fr;opacity:0;transition:opacity .35s cubic-bezier(.45,0,.2,1)}   /* (2 Dec, QA 26) full height from the start; the engine reveals it with a clip and shifts the block by a sub-pixel transform (the row animation stepped in whole pixels) */
+.ax-l-more > div{overflow:hidden;min-height:0}
+.ax-l-hov.is-x .ax-l-more{opacity:1}
+.ax-l-marks .ax-l-hov,.ax-l-marks .ax-l-mark{will-change:transform;backface-visibility:hidden}   /* (2 Dec, QA 26) own layers: the triggers, lines and text move with the camera without being redrawn */
+.ax-l-b{margin:.8em 0 0;font:400 var(--t-caption)/normal var(--ax-body);letter-spacing:0}
+.ax-l-hov.is-dim{opacity:.2}
+
+/* (17 Nov, v2) L triggers: nothing but the trigger at rest; hover draws the line and shows the title; a click opens the line and body */
+/* (17 Nov, v3) line, ring and text are driven per frame as in K (no CSS transitions) */
+/* (17 Nov) L title: centred over the room */
+.ax-l-title{width:min(64%,920px);text-align:center}
+.ax-l-title p{margin:0 auto}
+/* (17 Nov, v2; Krispin's K vs L board) K's passive disc reads as a dimmed gold disc (K's navy fill over the bright façade, sampled at about
+   rgb(100,95,72)). The room behind L's triggers is dark, so the same look needs a warm grey tint instead of navy: composited on the room's
+   navy it gives about rgb(91,87,80). Clicked: K's hover look (grown ring, line), no extra fill (K never shows an active trigger) */
+.ax-l-mark,.ax-l-mark.is-active{background:rgba(69,73,73,.75)}   /* (5 Dec, Krispin 15:07) half way between the 14:56 fill rgba(138,126,94,.75) and K's navy rgb(0,19,52): visible on the navy room, not grey */   /* (5 Dec, Krispin 14:56) matched to K by eye-level measurement: K's navy fill over the gold building composites to about rgb(105,100,84); this fill over L's navy background (about rgb(5,22,53)) gives the same. (14:50 navy: invisible on navy; 17 Nov: rgba(200,185,130,.42)) */
+/* (19 Nov) Foundation: diagram placeholder until Sara's diagram is redrawn */
+.ax-k-ph{width:min(100%,960px);aspect-ratio:16/10;display:grid;place-items:center;border:1px dashed rgba(200,185,130,.55);border-radius:8px;color:rgba(255,255,255,.62);font:500 14px/1.4 Inter,system-ui,sans-serif;letter-spacing:.04em}
+/* (19 Nov) K persistent labels: on the building beside each trigger, a navy card behind for legibility, an arrow for more */
+.ax-k-lab{position:absolute;left:0;top:0;box-sizing:border-box;pointer-events:auto;cursor:pointer;visibility:inherit;padding:.42em .7em;border-radius:6px;background:rgba(0,19,52,.92);color:var(--ax-white)}
+.ax-k-lab{will-change:transform;backface-visibility:hidden}   /* (1 Dec, K trembles) own layer: the label text is drawn once and moves without re-snapping */
+.ax-k-lab-t{margin:0;font:400 calc(var(--t-caption) * var(--labk, 1) * var(--labbig, 1))/1.25 var(--ax-display);letter-spacing:0;text-align:right;white-space:nowrap}
+.ax-k-lab-nw{white-space:nowrap}
+.ax-k-lab-arr{display:inline-block;width:.75em;height:.75em;margin-left:.35em;vertical-align:-.06em;transition:transform .3s}
+.ax-k-lab-arr svg{display:block;width:100%;height:100%}
+.ax-k-lab:hover .ax-k-lab-arr{transform:translateX(.15em)}
+/* (19 Nov) L persistent labels: the K label card, inside the L layer */
+.ax-l-marks .ax-l-lab{visibility:inherit}
+/* (24 Nov) Who we serve (Sara): labels 20 to 25 px, triggers 40 to 50 px (lMarkK 1.25 in the engine), long label on two lines */
+.ax-l-marks .ax-l-lab .ax-k-lab-t{font-size:calc(var(--t-caption) * var(--labk, 1) * 1.25 * var(--labbig, 1))}
+.ax-l-mark{width:calc(50px * var(--labbig, 1));height:calc(50px * var(--labbig, 1))}   /* (5 Dec, Krispin 14:50) on large screens the triggers shrink with the labels (--labbig) */
+.ax-l-mark::after{width:calc(10px * var(--labbig, 1));height:calc(10px * var(--labbig, 1));margin:calc(-5px * var(--labbig, 1)) 0 0 calc(-5px * var(--labbig, 1))}
+/* (19 Nov) labels: two lines where one line would need type below kLabKMin (phones) */
+.ax-k-marks.is-2l .ax-k-lab-t{white-space:normal}
+/* (19 Nov) K mobile card: J's mobile card structure (Krispin): text on top (centred), the screenshot collage at full content width in
+   the space between, the counter and arrows along the bottom; no close button (swipe back closes); bullets kept */
+.ax-mobile .ax-k-frame .ax-k-card{left:16px;right:16px;top:16px;bottom:auto;width:auto;transform:none;justify-content:flex-start;text-align:left}   /* (19 Nov) left aligned (Krispin: bullets read badly centred) */
+.ax-mobile .ax-k-card h3{margin-bottom:.5em}
+.ax-mobile .ax-k-card ul{padding-left:1.1em;margin-top:1em}
+.ax-mobile .ax-k-frame .ax-k-shot{left:16px;right:16px;top:var(--kct,280px);bottom:88px}
+.ax-mobile .ax-k-frame .ax-k-step{position:absolute;left:16px;right:16px;top:auto;bottom:16px;width:auto;height:56px;margin:0;display:flex;justify-content:space-between}
+.ax-mobile .ax-k-frame .ax-k-close{display:flex;top:auto;right:auto;left:16px;bottom:16px;width:56px;height:56px;box-sizing:border-box;border:1px solid rgba(255,255,255,.3);border-radius:0;z-index:6}   /* (19 Nov) close sits at the left end of the counter strip (Krispin). (2 Dec, QA 23) z 6: above the screenshot veil (.ax-kf, z 5) */
+.ax-mobile .ax-k-frame .ax-k-step{left:71px}
+.ax-mobile .ax-k-ph{width:960px;height:720px;aspect-ratio:auto;font-size:40px;border-width:3px}   /* (19 Nov) mobile: a fixed-size placeholder the bundle scales into the space, as it does the collages */
+/* (19 Nov) mobile step strips (J and K): previous and next as left and right chevrons (Krispin): K climbs the building as the count
+   goes up, so up and down arrows contradicted the camera; left and right carry no direction in space and match on J and K */
+.ax-step-btn svg{rotate:-90deg}   /* (19 Nov) desktop too (Krispin) */
+/* (19 Nov) mobile L: the zone card (J and K mobile card look), at the bottom, room visible above; title full width */
+.ax-l-mcard{position:absolute;left:8px;right:8px;bottom:8px;z-index:3;box-sizing:border-box;padding:16px;border-radius:24px;background:var(--ax-midnight,#001334);color:var(--ax-white);opacity:0;visibility:hidden}
+.ax-l-mcard h3{margin:0 0 .5em;font:700 var(--t-bodyl)/normal var(--ax-display);letter-spacing:0}
+.ax-l-mcard p{margin:0;font:400 var(--t-caption)/normal var(--ax-body);letter-spacing:0}
+.ax-l-mcard p + p{margin-top:1em}
+.ax-l-mcard .ax-l-mc-nav{position:relative;left:auto;bottom:auto;display:flex;justify-content:space-between;height:56px;margin:24px 0 0;scale:1}
+.ax-l-mc-zs{display:grid}
+.ax-l-mc-z{grid-area:1/1;visibility:hidden}
+.ax-l-mc-z.is-active{visibility:visible}
+.ax-mobile .ax-l-title{width:calc(100% - 48px)}
+/* (19 Nov) mobile L arrival: the hero's call to action (Krispin: same CTA as elsewhere), centred at the bottom */
+.ax-cta-text.ax-l-mcta{top:auto;bottom:32px;z-index:3;opacity:0;visibility:hidden}
+/* (19 Nov) mobile L cards: 8 px more space on top; the zone text fades out and in as K's cards do (out 0.25 s, in 0.4 s after it) */
+.ax-l-mcard{padding-top:24px}
+.ax-l-mc-z{opacity:0;transition:opacity .25s ease-out,visibility 0s linear .25s}
+.ax-l-mc-z.is-active{opacity:1;transition:opacity .4s ease-out .25s,visibility 0s linear .25s}
+/* (20 Nov) A: subheader and the button, solid navy with 4 px corners (Krispin); "Scroll to explore" removed */
+.ax-hero-sub{position:absolute;left:50%;transform:translateX(-50%);margin:0;width:max-content;max-width:calc(var(--vw)*100 - 32px);font:400 var(--t-body)/1.4 var(--ax-body);letter-spacing:0;text-align:center;color:var(--ax-white);text-wrap:balance}
+/* (24 Nov) hero button uses the shared button (.ax-btn, split arrow cell); only its placement stays from .ax-cta-text */
+.ax-cta-text.ax-hero-btn{display:inline-flex;align-items:stretch;min-height:0;padding:0;border-radius:0;font:500 16px/1 var(--ax-body);transition:background-color .2s ease-out}
+.ax-cta-text.ax-hero-btn:active{transform:translateX(-50%)}
+.ax-static .ax-hero-sub{position:relative;left:auto;top:auto;transform:none;margin:16px auto 0;max-width:100%;width:auto}
+.ax-static .ax-cta-text.ax-hero-btn{font-size:16px;margin-top:64px}
+/* (20 Nov) the idea statement (question) is cut: the wave goes straight into the sphere */
+[data-ax="question"]{display:none!important}
+
+/* (20 Nov) E2 to E4. Copy column: one type step down for the items (heading at body size, text at caption size) so the three
+   items and the projectors fit; the title wraps balanced inside the column */
+.ax-copy{width:calc(var(--t-d3)*var(--ecw,10)*var(--tsc,1))}
+.ax-copy-title{width:auto;text-wrap:balance}
+.ax-copy-block h3{margin:0 0 calc(var(--t-caption)*0.3*var(--tsc,1));font-size:calc(var(--t-body)*var(--tsc,1));text-wrap:balance}
+.ax-copy-block p{font-size:calc(var(--t-caption)*var(--tsc,1));line-height:1.3}
+.ax-copy-block + .ax-copy-block{margin-top:calc(var(--t-body)*1.12*var(--tsc,1))}
+.ax-copy-title{margin-bottom:calc(var(--t-d3)*0.96*var(--tsc,1));width:calc(var(--t-d3)*10*var(--tsc,1));max-width:none;transform:scale(var(--ets,1));transform-origin:0 0;will-change:transform}
+.ax-copy-block{translate:0 var(--etd,0px)}
+/* projectors: the newest is large, earlier ones small; hovering a small one enlarges it (layout set by the bundle) */
+.ax-pj{position:absolute;inset:0;pointer-events:none}
+.ax-pj-lines{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.ax-pj-i{position:absolute;left:0;top:0;opacity:0;visibility:hidden;cursor:default}
+.ax-pj-fr{display:none}   /* (20 Nov) the frame is drawn by the particle strands */
+.ax-pj-s{position:absolute;left:0;top:0;transform-origin:0 0;border-radius:12px;overflow:hidden;box-shadow:0 18px 48px rgba(0,0,0,.35)}
+.ax-pj-s .axps-021,.ax-pj-s .axps-022,.ax-pj-s .axps-023{border-radius:12px}
+/* 021 regrouped: the four figures in a 2 x 2 grid under the greeting and the chief of staff note (all content kept) */
+.ax-pj .axps-021,.ax-pj .axps-021-hero{width:756px;height:540px}
+.ax-pj .axps-021-kp0,.ax-pj .axps-021-kp2,.ax-pj .axps-021-t-kl0,.ax-pj .axps-021-t-kv0,.ax-pj .axps-021-t-ks0,.ax-pj .axps-021-t-kl2,.ax-pj .axps-021-t-kv2,.ax-pj .axps-021-t-ks2{transform:translate(-716px,230px)}
+.ax-pj .axps-021-info,.ax-pj .axps-021-spark0,.ax-pj .axps-021-kp1,.ax-pj .axps-021-kp3,.ax-pj .axps-021-t-kl1,.ax-pj .axps-021-t-kv1,.ax-pj .axps-021-t-ks1,.ax-pj .axps-021-t-kl3,.ax-pj .axps-021-t-kv3,.ax-pj .axps-021-t-ks3{transform:translate(-672px,230px)}
+.ax-pj .axps-021-spark1{transform:translate(-628px,230px)}
+.ax-pj .axps-021-kp0,.ax-pj .axps-021-kp1,.ax-pj .axps-021-kp2,.ax-pj .axps-021-kp3{width:343px}
+.ax-pj .axps-021-cust,.ax-pj .axps-021-custic,.ax-pj .axps-021-t-custt{transform:translate(-627px,0)}
+/* 022 regrouped: 620 wide, the four figures in a 2 x 2 grid */
+.ax-pj .axps-022{width:620px;height:433px}
+.ax-pj .axps-022-btn0,.ax-pj .axps-022-bti0,.ax-pj .axps-022-btn1,.ax-pj .axps-022-bti1,.ax-pj .axps-022-run2,.ax-pj .axps-022-t-run2t{transform:translate(-360px,0)}
+.ax-pj .axps-022-card{width:570px;height:305px}
+.ax-pj .axps-022-hdiv{width:570px}
+.ax-pj .axps-022-vd257{left:285px;height:192px}
+.ax-pj .axps-022-vd489,.ax-pj .axps-022-vd721{display:none}
+.ax-pj .axps-022-card::after{content:"";position:absolute;left:0;top:207px;width:570px;height:1px;background:#DFDCD5}
+.ax-pj .axps-022-t-kl1,.ax-pj .axps-022-t-kv1,.ax-pj .axps-022-t-ksub{transform:translate(53px,0)}
+.ax-pj .axps-022-t-kl2,.ax-pj .axps-022-t-kv2{transform:translate(-464px,96px)}
+.ax-pj .axps-022-t-kl3,.ax-pj .axps-022-t-kv3{transform:translate(-411px,96px)}
+/* 023 with its Lens question (023a): the question sits above the answer as a user question bubble, as in the Lens product (015, 020) */
+.ax-pj-lens{position:relative;width:594px;height:556px;background:#F7F6F3;font-family:Inter,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.ax-pj-lens .axps-023{position:absolute;left:0;top:94px;border-radius:0}
+.ax-pj-q{position:absolute;left:33.5px;top:22px;width:532px;box-sizing:border-box;padding:12px 16px 12px 14px;border:1px solid #C9AF85;border-radius:9px;background:#E7DFD3;display:flex;align-items:center;gap:12px;font-size:16px;font-weight:500;line-height:1.4;color:#2E2D2C;white-space:normal}   /* (20 Nov) the 023a prompt look: sand bar, gold outline, chat and enter icons */
+.ax-pj-q p{margin:0;flex:1}
+.ax-pj-q svg{flex:none}
+.ax-pj-q span + span::before{content:" "}   /* (20 Nov) the Lens question spans the two cards below, at a readable size */
+.ax-mobile .ax-pj{display:none}
+.ax-static .ax-pj{display:none}
+
+/* (20 Nov) Foundation card: three paragraphs; the body steps down so the copy fits above the counter */
+/* (27 Nov) Krispin: Foundation body at the size of the other cards (the 74% step-down is gone); the column widens in JS where needed */
+/* (24 Nov) screen 3 compacted: 20 px margins all round, prompt-to-cards gap kept (28 px), number cards narrower (less empty space
+   to the right), chart 20% smaller with its proportions, centred; the prompt is raised with a soft shadow and a stronger edge */
+.ax-pj-lens{width:529px;height:470px}
+.ax-pj-q{z-index:2;left:20px;top:20px;width:489px;border-color:#B89A6A;box-shadow:0 6px 18px rgba(46,45,44,.16),0 1px 3px rgba(46,45,44,.10)}
+.ax-pj-lens .axps-023{top:92px;width:529px;height:378px}
+.ax-pj-lens .axps-023-kc0{left:20px;width:240.5px}
+.ax-pj-lens .axps-023-kc1{left:268.5px;width:240.5px}
+.ax-pj-cg{position:absolute;left:0;top:0;width:594px;height:462px;transform-origin:38px 163px;transform:translate(13.5px,-18.5px) scale(.8)}
+/* (24 Nov) screen 1 compacted as screen 3: 20 px margins, Chief of staff card to its text, figure cards closer, 719 x 490 */
+.ax-pj .axps-021,.ax-pj .axps-021-hero{width:719px;height:490px}
+.ax-pj .axps-021-t-date,.ax-pj .axps-021-t-hello,.ax-pj .axps-021-cos,.ax-pj .axps-021-chip0,.ax-pj .axps-021-chip1,.ax-pj .axps-021-chip2,.ax-pj .axps-021-t-cosl,.ax-pj .axps-021-t-cos1,.ax-pj .axps-021-t-cos2,.ax-pj .axps-021-t-cos3{transform:translate(-10px,-21px)}
+.ax-pj .axps-021-cos{width:679px}
+.ax-pj .axps-021-cust,.ax-pj .axps-021-custic,.ax-pj .axps-021-t-custt{transform:translate(-656px,-21px)}
+.ax-pj .axps-021-kp0,.ax-pj .axps-021-kp2,.ax-pj .axps-021-t-kl0,.ax-pj .axps-021-t-kv0,.ax-pj .axps-021-t-ks0,.ax-pj .axps-021-t-kl2,.ax-pj .axps-021-t-kv2,.ax-pj .axps-021-t-ks2{transform:translate(-726px,189px)}
+.ax-pj .axps-021-info,.ax-pj .axps-021-spark0,.ax-pj .axps-021-kp1,.ax-pj .axps-021-kp3,.ax-pj .axps-021-t-kl1,.ax-pj .axps-021-t-kv1,.ax-pj .axps-021-t-ks1,.ax-pj .axps-021-t-kl3,.ax-pj .axps-021-t-kv3,.ax-pj .axps-021-t-ks3{transform:translate(-691px,189px)}
+.ax-pj .axps-021-spark1{transform:translate(-655px,189px)}
+.ax-pj .axps-021-kp0,.ax-pj .axps-021-kp1,.ax-pj .axps-021-kp2,.ax-pj .axps-021-kp3{width:335px}
+/* (24 Nov) screen 2 compacted: 20 px margins, buttons follow the right edge, card closer to the header, figure cells tighter, 556 x 398 */
+.ax-pj .axps-022{width:556px;height:398px}
+.ax-pj .axps-022-tile,.ax-pj .axps-022-tilei,.ax-pj .axps-022-rdi,.ax-pj .axps-022-t-cat,.ax-pj .axps-022-t-title,.ax-pj .axps-022-t-scope,.ax-pj .axps-022-t-dot,.ax-pj .axps-022-t-run,.ax-pj .axps-022-t-rd{transform:translate(-5px,0)}
+.ax-pj .axps-022-btn0,.ax-pj .axps-022-bti0,.ax-pj .axps-022-btn1,.ax-pj .axps-022-bti1,.ax-pj .axps-022-run2,.ax-pj .axps-022-t-run2t{transform:translate(-419px,0)}
+.ax-pj .axps-022-card{left:20px;top:103px;width:516px;height:275px}
+.ax-pj .axps-022-hdiv{top:105px;width:516px}
+.ax-pj .axps-022-vd257{left:258px;top:105.5px;height:169px}
+.ax-pj .axps-022-card::after{top:200px;width:516px}
+.ax-pj .axps-022-t-kl0,.ax-pj .axps-022-t-kv0{transform:translate(0,-6px)}
+.ax-pj .axps-022-t-kl1,.ax-pj .axps-022-t-kv1,.ax-pj .axps-022-t-ksub{transform:translate(25px,-6px)}
+.ax-pj .axps-022-t-kl2,.ax-pj .axps-022-t-kv2{transform:translate(-464px,90px)}
+.ax-pj .axps-022-t-kl3,.ax-pj .axps-022-t-kv3{transform:translate(-439px,90px)}
+
+/* (24 Nov) capability cards and screenshots renumbered to the floor order (Sara): 0 Foundation, 1 Client & Account Management,
+   2 Reporting & Client Experience, 3 Advisor Productivity, 4 Lens, 5 Digital Workers & Workflows */
+
+/* (24 Nov) shared button (Krispin: variant B). Built from the close button and the step counter: square corners, 1 px white
+   border at 30%, transparent fill, white label and icon; hover tint 6%, pressed 12%, gold focus outline, disabled 40%, 0.2 s.
+   The arrow sits in its own square cell behind a divider, as the step counter's arrows. 48 px tall; .ax-btn--sm is 38 px */
+.ax-btn{display:inline-flex;align-items:stretch;box-sizing:border-box;height:48px;margin:0;padding:0;border:1px solid rgba(255,255,255,.3);border-radius:0;
+  background:transparent;color:var(--ax-white);font:500 16px/1 var(--ax-body);letter-spacing:0;text-decoration:none;cursor:pointer;pointer-events:auto;transition:background-color .2s ease-out}
+.ax-btn-l{display:flex;align-items:center;padding:0 20px;white-space:nowrap}
+.ax-btn-a{display:flex;align-items:center;justify-content:center;flex:none;width:46px;border-left:1px solid rgba(255,255,255,.3)}
+.ax-btn-a svg{display:block}
+.ax-btn:hover{background-color:rgba(255,255,255,.06)}
+.ax-btn:active{background-color:rgba(255,255,255,.12)}
+.ax-btn:focus-visible{outline:2px solid var(--ax-gold);outline-offset:-2px}
+.ax-btn:disabled,.ax-btn[aria-disabled="true"]{opacity:.4;cursor:not-allowed}
+.ax-btn--sm{height:38px;font-size:14px}.ax-btn--sm .ax-btn-l{padding:0 14px}.ax-btn--sm .ax-btn-a{width:36px}
+/* (24 Nov) Foundation "Learn more": frame bottom right, right edge aligned with the close button, bottom edge with the step counter;
+   shown with the Foundation card (the card before it in the frame carries is-active) */
+/* (24 Nov, locked by Krispin) Foundation diagram redrawn as one SVG in the J4 building's line style: square outlines with a hollow
+   circle on every corner and connection point (one size, drawn over the lines), colours from the locked scheme (gold structure,
+   teal Semantics, blue Building Blocks, purple tools, green sources), all bands on one width, 48 px padding in the environment box */
+.axps-024{width:1146px;height:903px}   /* (24 Nov) cropped to the drawing, no empty margin */
+.axps-024-svg{display:block}
+
+
+/* (24 Nov) trust and security (M): its own layer over the scene (under the header and menu), drawn by tsec.js */
+.ax-m{position:fixed;inset:0;z-index:10;pointer-events:none;visibility:hidden}
+.ax-m-cv{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0}
+.ax-m-h{position:absolute;left:0;right:0;text-align:center;color:var(--ax-white);opacity:0}
+.ax-m-h h2{margin:0;font:700 var(--fh,64px)/1.05 var(--ax-display);letter-spacing:0}
+.ax-m-h p{margin:.55em 0 0;font:400 var(--fs,28px)/1.3 var(--ax-body)}
+.ax-m-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* (25 Nov) Foundation Learn more: gold underlined text link under the copy (tied to the text block), replaces the button */
+.ax-k-card .ax-k-more{margin-top:.8em}   /* paragraph spacing: the link groups with the copy */
+.ax-k-more-a{color:var(--ax-gold);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.22em;cursor:pointer;transition:text-decoration-thickness .15s ease-out,opacity .15s ease-out}
+.ax-k-more-a:hover{text-decoration-thickness:2px}
+.ax-k-more-a:active{opacity:.75}
+.ax-k-more-a:focus-visible{outline:2px solid var(--ax-gold);outline-offset:4px;border-radius:1px}
+/* (25 Nov) K: Skip (Krispin: bordered button, bottom centre, whole of K); level with the counter while a capability is open */
+.ax-k-skip{position:absolute;left:50%;bottom:var(--dpadB,var(--dpad,80px));transform:translateX(-50%);z-index:30;opacity:0;visibility:hidden;pointer-events:none}
+.ax-mobile .ax-k-skip{bottom:16px}
+
+/* ---------- (26 Nov) Footer (P): navy, simple. Sits above the fixed Contact Us layer (z 10) and scrolls up over it ---------- */
+.ax-footer{position:relative;z-index:12;background:var(--ax-midnight);color:var(--ax-white)}
+.ax-f-in{display:flex;justify-content:space-between;align-items:flex-start;gap:64px;box-sizing:border-box;padding:80px var(--dpad,80px) 64px}
+.ax-f-l{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.ax-f-home{display:block;border-radius:4px;color:var(--ax-white)}
+.ax-f-logo{display:block;height:24px;width:auto;fill:currentColor}
+.ax-f-addr,.ax-f-copy{margin:0;font:400 13px/1.5 var(--ax-body);font-style:normal;color:rgba(255,255,255,.7)}
+.ax-f-addr{margin-top:16px}
+.ax-f-in-link{display:inline-flex;margin-top:8px;color:var(--ax-white);border-radius:4px}
+.ax-f-r{display:grid;grid-template-columns:auto auto;column-gap:80px;row-gap:32px}
+.ax-f-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.ax-f-list a,.ax-f-legal a{color:var(--ax-white);text-decoration:none;font:400 14px/1.4 var(--ax-body);background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;transition:background-size .25s}
+.ax-f-list a:hover,.ax-f-legal a:hover{background-size:100% 1px}
+.ax-f-legal{grid-column:1/-1;margin:0;color:rgba(255,255,255,.7);font:400 12px/1.5 var(--ax-body)}
+.ax-f-legal a{font-size:inherit;color:rgba(255,255,255,.7)}
+.ax-footer a:focus-visible{outline:2px solid var(--ax-gold);outline-offset:4px}
+@media (max-width:760px){ .ax-f-in{flex-direction:column;gap:48px;padding:56px 24px 40px} .ax-f-r{column-gap:48px} }
+
+/* (27 Nov) "Scroll to explore" back on the hero (Sara, 23 Nov), bottom centre, docked (Krispin); size and top set by the bundle. Mobile: later (the docked button sits there); static: no scroll sequence */
+/* (30 Nov, Krispin) mobile as desktop: the button under the subheader, "Scroll to explore" with the phone cue at the bottom */
+.ax-static .ax-scroll-cue{display:none}
+/* (27 Nov, Krispin) the label matches the hero button's text: Public Sans 500 (was Space Grotesk 700 from the 26 Oct spec) */
+.ax-cta-text.ax-scroll-cue{font-family:var(--ax-body);font-weight:500}
+
+.ax-k-shotc.is-noroom{visibility:hidden!important;opacity:0!important}   /* (30 Nov, mobile audit) collage with no room under the copy */
+
+/* (1 Dec, QA 19) K capabilities numbered as in the steps (01 Foundation to 06 Digital Workers & Workflows): the number bold and gold, on the
+   labels on the building and in the card titles */
+.ax-k-num{color:var(--ax-gold);font-weight:700;margin-right:.4em}
+.ax-k-card h3::before{color:var(--ax-gold);font-weight:700;margin-right:.4em}
+.ax-k-card[data-ax-k="0"] h3::before{content:"01"}
+.ax-k-card[data-ax-k="1"] h3::before{content:"02"}
+.ax-k-card[data-ax-k="2"] h3::before{content:"03"}
+.ax-k-card[data-ax-k="3"] h3::before{content:"04"}
+.ax-k-card[data-ax-k="4"] h3::before{content:"05"}
+.ax-k-card[data-ax-k="5"] h3::before{content:"06"}
+
+/* (3 Dec, final copy, Sara's Figma) desktop buttons: white pill, black Public Sans Bold 20 (line 24), padding 14 / 30 (52 high);
+   no arrow cell. Hover and press darken the fill a little. Mobile keeps the outline button until the mobile pass */
+@media (min-width:768px){
+  .ax-btn{height:auto;border:0;border-radius:100px;background:#ffffff;color:#000000;font:700 20px/24px var(--ax-body)}
+  .ax-cta-text.ax-hero-btn{border-radius:100px;font:700 20px/24px var(--ax-body)}
+  .ax-btn .ax-btn-l{padding:14px 30px}
+  .ax-btn .ax-btn-a{display:none}
+  .ax-btn:hover{background-color:#ebebeb}
+  .ax-btn:active{background-color:#d9d9d9}
+  .ax-btn:focus-visible{outline:2px solid var(--ax-gold);outline-offset:3px}
+  /* hero text: Figma drop shadows (black 25% blur 4 on the statement, 50% on the subheader); subheader line auto as in Figma */
+  .ax-hero-statement{text-shadow:0 0 4px rgba(0,0,0,.25)}
+  .ax-hero-sub{line-height:normal;text-shadow:0 0 4px rgba(0,0,0,.5)}
+}
+
+/* (3 Dec, final copy, Sara's Figma 1440 x 900) E: title Space Grotesk Bold 44 (line 56) in a 447 box, 33 to the counter, 33 to the
+   items; item titles Public Sans SemiBold 25 (line 29) in a 347 box (first item; the others 468), 34 apart; bodies Public Sans 18 (line 21), 16 under their title,
+   441 / 468 / 441 wide. No title shrink from E2. Unit: --t-body (25 at 900) */
+.ax-root:not(.ax-mobile) .ax-copy-title{font:700 calc(var(--t-body)*1.76*var(--tsc,1))/1.273 var(--ax-display);width:calc(var(--t-body)*17.88*var(--tsc,1));max-width:none;text-wrap:wrap;margin:0 0 calc(var(--t-body)*1.32*var(--tsc,1));transform:none}
+.ax-root:not(.ax-mobile) .ax-copy-block{translate:none}
+.ax-root:not(.ax-mobile) .ax-copy-block h3{margin:0;font:600 calc(var(--t-body)*var(--tsc,1))/1.16 var(--ax-body);max-width:calc(var(--t-body)*18.72*var(--tsc,1));text-wrap:wrap}
+.ax-root:not(.ax-mobile) .ax-copy-block.ax-cb-1 h3{max-width:calc(var(--t-body)*13.88*var(--tsc,1))}
+.ax-root:not(.ax-mobile) .ax-copy-block p{position:relative;top:calc(var(--t-body)*.64*var(--tsc,1));font:400 calc(var(--t-body)*.72*var(--tsc,1))/1.17 var(--ax-body);max-width:calc(var(--t-body)*17.64*var(--tsc,1))}
+.ax-root:not(.ax-mobile) .ax-copy-block.ax-cb-2 p{max-width:calc(var(--t-body)*18.72*var(--tsc,1))}
+.ax-root:not(.ax-mobile) .ax-copy-block + .ax-copy-block{margin-top:calc(var(--t-body)*1.36*var(--tsc,1))}
+
+/* (3 Dec, final copy, Sara's Figma 1440 x 900) G, H, I: titles Space Grotesk Bold 50 (line 64), bodies Public Sans 25 (line 29);
+   G statement box 1116, H and I boxes 1226, I body 1008; title to body 40, H body to body 12; black 25% blur 4 shadow; plain wrap */
+.ax-root:not(.ax-mobile) .ax-wwd{font-size:calc(var(--t-body)*2*var(--tsw,1));line-height:1.28;width:calc(var(--t-body)*44.64*var(--tsw,1));text-wrap:wrap;text-shadow:0 0 4px rgba(0,0,0,.25)}
+.ax-root:not(.ax-mobile) .ax-problem{width:calc(var(--t-body)*49.04*var(--tsp,1));text-shadow:0 0 4px rgba(0,0,0,.25)}
+.ax-root:not(.ax-mobile) .ax-problem-title{margin-bottom:calc(var(--t-body)*1.6*var(--tsp,1));font-size:calc(var(--t-body)*2*var(--tsp,1));line-height:1.28;text-wrap:wrap}
+.ax-root:not(.ax-mobile) .ax-problem p{line-height:1.16;text-wrap:wrap}
+.ax-root:not(.ax-mobile) .ax-problem p + p{margin-top:calc(var(--t-body)*.48*var(--tsp,1))}
+.ax-root:not(.ax-mobile) .ax-solution{width:calc(var(--t-body)*49.04*var(--tss,1));text-shadow:0 0 4px rgba(0,0,0,.25)}
+.ax-root:not(.ax-mobile) .ax-solution-title{margin-bottom:calc(var(--t-body)*1.6*var(--tss,1));font-size:calc(var(--t-body)*2*var(--tss,1));line-height:1.28;text-wrap:wrap}
+.ax-root:not(.ax-mobile) .ax-solution p{max-width:calc(var(--t-body)*40.32*var(--tss,1));line-height:1.16;text-wrap:wrap}
+
+/* (3 Dec, final copy, Sara's Figma 1440 x 900) J: title Space Grotesk Bold 37, one line; step heading Public Sans SemiBold 25 (line 29)
+   in a 347 box, 16 to the body; body Public Sans 18 (line 21) in a 409 box */
+.ax-root:not(.ax-mobile) .ax-diff-title{font-size:calc(var(--t-body)*1.48);line-height:normal;padding-top:calc(var(--dpadT,80px) - 6px * var(--cs,1))}   /* text top 194 */
+.ax-root:not(.ax-mobile) .ax-diff-block{top:calc(var(--dpadT,80px) + 186px * var(--cs,1));transform:none}   /* heading top 386 on every step (Figma), not centred */
+.ax-root:not(.ax-mobile) .ax-diff-block h3{margin:0 0 calc(var(--t-body)*.64);font:600 var(--t-body)/1.16 var(--ax-body);max-width:calc(var(--t-body)*13.88)}
+.ax-root:not(.ax-mobile) .ax-diff-block p{font:400 calc(var(--t-body)*.72)/1.17 var(--ax-body);max-width:calc(var(--t-body)*16.36)}
+.ax-root:not(.ax-mobile) .ax-diff-block{width:calc(var(--t-body)*16.36)}
+
+/* (3 Dec, final copy, Sara's Figma 1440 x 900) K overview: title Space Grotesk Bold 50 (line 64) in a 657 box, 40 to the body;
+   body Public Sans 25 (line 29) in a 550 box; both right aligned; black 25% blur 4 shadow; plain wrap */
+.ax-root:not(.ax-mobile) .ax-k-title:not(.ax-l-title){width:calc(var(--t-body)*26.28);text-shadow:0 0 4px rgba(0,0,0,.25)}
+.ax-root:not(.ax-mobile) .ax-k-title:not(.ax-l-title) h2{margin-bottom:calc(var(--t-body)*1.6);font-size:calc(var(--t-body)*2);line-height:1.28;text-wrap:wrap}
+.ax-root:not(.ax-mobile) .ax-k-title:not(.ax-l-title) p{max-width:calc(var(--t-body)*22);line-height:1.16;text-wrap:wrap}
+
+/* (3 Dec, final copy, Sara's Figma 1440 x 900) K cards: block top 222 (frame + 102), set from the top; title Space Grotesk Bold 36
+   (line 46), number gold, two spaces; 24 to the gold lead (Public Sans SemiBold 20, line 24); 24 to the body (Public Sans 18, line 21;
+   a blank line between paragraphs); bullet lines plain, line 28. Per-card x and widths as placed in Figma */
+.ax-root:not(.ax-mobile) .ax-k-card{top:calc(var(--dpadB,var(--dpad,80px)) + 22px * var(--cs,1));bottom:auto;justify-content:flex-start;text-shadow:none}
+.ax-root:not(.ax-mobile) .ax-k-card h3{margin:0 0 calc(var(--t-body)*.96);font:700 calc(var(--t-body)*1.44)/1.278 var(--ax-display)}
+.ax-root:not(.ax-mobile) .ax-k-card h3::before{margin-right:0}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="0"] h3::before{content:"01\a0\a0"}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="1"] h3::before{content:"02\a0\a0"}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="2"] h3::before{content:"03\a0\a0"}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="3"] h3::before{content:"04\a0\a0"}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="4"] h3::before{content:"05\a0\a0"}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="5"] h3::before{content:"06\a0\a0"}
+.ax-root:not(.ax-mobile) .ax-k-card .ax-k-claim{margin:0 0 calc(var(--t-body)*.96);font:600 calc(var(--t-body)*.8)/1.2 var(--ax-body);color:var(--ax-gold)}
+.ax-root:not(.ax-mobile) .ax-k-card p,.ax-root:not(.ax-mobile) .ax-k-card li{font:400 calc(var(--t-body)*.72)/1.17 var(--ax-body)}
+.ax-root:not(.ax-mobile) .ax-k-card p + p{margin-top:calc(var(--t-body)*.84)}
+.ax-root:not(.ax-mobile) .ax-k-card .ax-k-claim + p{margin-top:0}
+.ax-root:not(.ax-mobile) .ax-k-card ul{margin:calc(var(--t-body)*.98) 0 0;padding:0 0 0 calc(var(--t-body)*1.1);list-style:none}   /* Figma bulleted list: text 27.5 in, 3.5 px dot 16 left of it */
+.ax-root:not(.ax-mobile) .ax-k-card li{position:relative}
+.ax-root:not(.ax-mobile) .ax-k-card li::before{content:"";position:absolute;left:calc(var(--t-body)*-.64);top:calc(var(--t-body)*.472);width:calc(var(--t-body)*.14);height:calc(var(--t-body)*.14);border-radius:50%;background:currentColor}
+.ax-root:not(.ax-mobile) .ax-k-card li{line-height:calc(var(--t-body)*1.12)}
+.ax-root:not(.ax-mobile) .ax-k-card li + li{margin-top:0}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="0"]{left:calc(var(--dpad,80px) - 4.4px);width:calc(var(--t-body)*26.28)}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="0"] p:not(.ax-k-claim){max-width:calc(var(--t-body)*21.52)}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="1"]{left:calc(var(--dpad,80px) - .4px);width:calc(var(--t-body)*20.56)}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="2"]{left:calc(var(--dpad,80px) - 8.4px);width:calc(var(--t-body)*21.32)}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="3"]{left:calc(var(--dpad,80px) - 8.4px);width:calc(var(--t-body)*21.96)}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="3"] p:not(.ax-k-claim),.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="3"] ul{max-width:calc(var(--t-body)*19.40)}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="4"]{left:calc(var(--dpad,80px) - 8.4px);width:calc(var(--t-body)*21.96)}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="4"] p:not(.ax-k-claim),.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="4"] ul{max-width:calc(var(--t-body)*19.08)}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="5"]{left:calc(var(--dpad,80px) - 2.4px);width:calc(var(--t-body)*21.96)}
+.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="5"] p:not(.ax-k-claim),.ax-root:not(.ax-mobile) .ax-k-card[data-ax-k="5"] ul{max-width:calc(var(--t-body)*19.40)}
+/* K 01 "Learn more": white pill (Public Sans Bold 18, 158 x 49) beside the step counter, at 351 / 719 (card + 225 / + 497) */
+.ax-root:not(.ax-mobile) .ax-k-card .ax-k-more{position:absolute;left:calc(225px * var(--cs,1));top:calc(497px * var(--cs,1));margin:0}
+.ax-root:not(.ax-mobile) .ax-k-more-a.ax-btn{font:700 18px/21px var(--ax-body);text-decoration:none;color:#000000}
+.ax-root:not(.ax-mobile) .ax-k-more-a.ax-btn:hover{text-decoration:none}
+
+/* (3 Dec, final copy, Sara's Figma 1440 x 900) L: title Space Grotesk Bold 50 (line 64) in a 1097 box, 24 to the body (Public Sans
+   25, line 29), black 25% blur 4 shadow. Personas: name Public Sans Bold 28 (line 33), 16 to the gold line (Public Sans SemiBold 20,
+   line 24), 16 to the body (Public Sans 18, line 21); shadow black 25% blur 4, 4 down */
+.ax-root:not(.ax-mobile) .ax-l-title{width:calc(var(--t-body)*43.88);text-shadow:0 0 4px rgba(0,0,0,.25)}
+.ax-root:not(.ax-mobile) .ax-l-title h2{margin:0 0 calc(var(--t-body)*.96);font:700 calc(var(--t-body)*2)/1.28 var(--ax-display);text-wrap:wrap}
+.ax-root:not(.ax-mobile) .ax-l-title p{font:400 var(--t-body)/1.16 var(--ax-body);text-wrap:wrap}
+.ax-root:not(.ax-mobile) .ax-l-hov .ax-k-hov-txt{text-shadow:0 4px 4px rgba(0,0,0,.25)}
+.ax-root:not(.ax-mobile) .ax-l-hov .ax-k-hov-t{margin:0 0 calc(var(--t-body)*.64);font:700 calc(var(--t-body)*1.12)/1.18 var(--ax-body)}
+.ax-root:not(.ax-mobile) .ax-l-hov .ax-k-hov-c{margin:0;font:600 calc(var(--t-body)*.8)/1.2 var(--ax-body);color:var(--ax-gold)}
+.ax-root:not(.ax-mobile) .ax-l-hov .ax-l-b{margin:calc(var(--t-body)*.64) 0 0;font:400 calc(var(--t-body)*.72)/1.17 var(--ax-body)}
+
+/* (3 Dec, final copy, Sara's Figma footer frame 1440 x 460) desktop: logo, address, copyright and LinkedIn at x 61; section links at
+   x 927 and page links at x 1247 (from the right edge), top 83, Public Sans 16 with 26 between rows; address and copyright Public Sans 14,
+   full white; Privacy and Terms removed */
+@media (min-width:768px){
+  .ax-f-in{display:block;position:relative;height:460px;padding:0}
+  .ax-f-l{position:absolute;left:61px;top:80px;gap:0}
+  .ax-f-logo{height:24.4px}
+  .ax-f-addr,.ax-f-copy{font:400 14px/16px var(--ax-body);color:var(--ax-white)}
+  .ax-f-addr{margin-top:var(--fa,36px)}
+  .ax-f-copy{margin-top:var(--fc,20px)}
+  .ax-f-in-link{margin-top:var(--fl,34px)}
+  .ax-f-in-link svg{width:20px;height:20px}
+  .ax-f-r{position:absolute;left:calc(100% - 513px);top:83px;display:grid;grid-template-columns:320px auto;column-gap:0;row-gap:0}
+  .ax-f-list{gap:26px}
+  .ax-f-list a{font:400 16px/19px var(--ax-body)}
+}
+/* (3 Dec) K card bullets: the list keeps to the body's width, as in Sara's Figma (its indent is inside that width) */
+.ax-root:not(.ax-mobile) .ax-k-card ul{box-sizing:border-box}
+
+/* (3 Dec, Krispin) mobile: the same white pill buttons as desktop (black Public Sans Bold, no arrow cell); sized for the phone:
+   16 / 19 type, padding 13 / 24 (45 high) */
+@media (max-width:767px){
+  .ax-btn{height:auto;border:0;border-radius:100px;background:#ffffff;color:#000000;font:700 16px/19px var(--ax-body)}
+  .ax-cta-text.ax-hero-btn{border-radius:100px;font:700 16px/19px var(--ax-body)}
+  .ax-btn .ax-btn-l{padding:13px 24px}
+  .ax-btn .ax-btn-a{display:none}
+  .ax-btn:hover{background-color:#ebebeb}
+  .ax-btn:active{background-color:#d9d9d9}
+  .ax-btn:focus-visible{outline:2px solid var(--ax-gold);outline-offset:3px}
+  .ax-k-more-a.ax-btn,.ax-k-more-a.ax-btn:hover{color:#000000;text-decoration:none}
+}
+
+/* (3 Dec) navigation mark reveal overlay */
+.ax-reveal{position:fixed;inset:0;z-index:40;opacity:0;pointer-events:auto;contain:strict}
+.ax-reveal svg{display:block}
+
+/* (3 Dec, Krispin) K: draw the eye to 01 Foundation. Every 2 s (Krispin, 13:59) its white outline glows gold, then the glow spreads to the label
+   and runs along its edge from the trigger side, like an outline; it fades between pulses. Other K triggers: 30% smaller circle
+   (40 to 28 px), no white outline at rest (it shows and grows on hover as before), centre dot unchanged. L triggers untouched. */
+.ax-k-mark:not(.ax-l-mark):not(.is-found){width:28px;height:28px}
+.ax-k-mark:not(.ax-l-mark):not(.is-found)::before{opacity:var(--hk,0)}
+.ax-k-mark.is-found::before{animation:axFoundGlow 2s infinite}
+/* (3 Dec, Krispin: "a bit stiff"; 14:09 "the line should glow gold") organic pulse on the outline itself: the ring line turns gold and
+   glows tight around the line; quick soft rise, long slow fade; the label outline starts while the trigger is still at its peak and
+   slows as it reaches the far end */
+/* (3 Dec, Krispin 16:46) the Foundation ring also grows with each pulse, to 70% of the hover growth (scale 1.385 at the peak; hover 1.55),
+   on the same breathing curve; hovering still takes it to the full hover size */
+@property --axfp{syntax:'<number>';inherits:false;initial-value:0}
+.ax-k-mark.is-found::before{transform:scale(calc(1 + var(--hkr,.55) * max(var(--hk,0), var(--axfp) * .7)))}
+@keyframes axFoundGlow{
+  0%{--axfp:0;animation-timing-function:cubic-bezier(.33,0,.25,1)}
+  18%{--axfp:1;animation-timing-function:cubic-bezier(.15,.5,.3,1)}
+  100%{--axfp:0}
+}
+.ax-k-lab.is-found::after{content:"";position:absolute;inset:0;border-radius:inherit;border:1px solid rgba(255,255,255,.95);box-shadow:0 0 12px 1px rgba(255,255,255,.45);pointer-events:none;opacity:0;
+  -webkit-mask-image:linear-gradient(to left,#000 33%,transparent 66%);mask-image:linear-gradient(to left,#000 33%,transparent 66%);-webkit-mask-size:300% 100%;mask-size:300% 100%;
+  -webkit-mask-position:0 0;mask-position:0 0;animation:axFoundLab 2s infinite}
+@keyframes axFoundLab{
+  0%{opacity:0;-webkit-mask-position:0 0;mask-position:0 0;animation-timing-function:linear}
+  10%{opacity:0;-webkit-mask-position:0 0;mask-position:0 0;animation-timing-function:cubic-bezier(.2,.6,.3,1)}
+  30%{opacity:1;animation-timing-function:cubic-bezier(.15,.5,.3,1)}
+  50%{-webkit-mask-position:100% 0;mask-position:100% 0}
+  100%{opacity:0;-webkit-mask-position:100% 0;mask-position:100% 0}
+}
+/* (3 Dec, Krispin) another label hovered (the rest dim): the Foundation pulse stops */
+.ax-k-marks.is-dimf .ax-k-mark.is-found::before,.ax-k-marks.is-dimf .ax-k-lab.is-found::after{animation:none}
+/* (3 Dec, Krispin) page scrollbar hidden (config scrollbarHide; the drag handling stays in the build) */
+html.ax-nobar{scrollbar-width:none}
+html.ax-nobar::-webkit-scrollbar,html.ax-nobar body::-webkit-scrollbar{display:none;width:0;height:0}
+/* (3 Dec, Krispin 16:57) no gold on the Foundation trigger or label: the ring pulses in size only (white), the label glow is white;
+   K trigger rings 1.5x thicker (1.5 to 2.25 px). The labels keep their transparency */
+.ax-k-mark:not(.ax-l-mark)::before{border-width:2.25px}
+
+/* (4 Dec, Sara call item 5) capability cards 02 to 06: text blocks 1.6 x Body wider (40 px at 1440 x 900; they follow the type scale); the screenshots start at 43% of the card (was 40%) and fit the rest. Foundation (01) and mobile unchanged */
+.ax-k-card p,.ax-k-card li{text-wrap:pretty}   /* (4 Dec) no single-word last lines, with the non-breaking space set by the bundle */
+.ax-root:not(.ax-mobile) .ax-k-frame .ax-k-card ul{max-width:none}.ax-root:not(.ax-mobile) .ax-k-frame .ax-k-card li{white-space:nowrap}   /* (4 Dec, Krispin) desktop bullets on one line; the collage starts after the widest (--kshotL, set by the bundle) */
+/* (4 Dec, Krispin 13:53) a soft navy edge on top of the footer: it rises with the footer over the sea's bottom and goes back down with it, so the sea never ends in a straight line and no particle fades in or out */
+.ax-footer::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:20vh;background:linear-gradient(to bottom,rgba(0,19,52,0),#001334);pointer-events:none}
+
+/* (4 Dec, Sara call item 4, Krispin 18:25) readability across the site: the navy letter shadow of M (layered, so the particles dim under
+   the words and stay lit around them) on all text over particles. H sits on black, so its text gets the same shadow in black.
+   Cards, labels with their own boxes and the footer keep their own look */
+/* (18:30) outside M: the S3 strength (M keeps 1.5 x); (18:32) 20% less: 1 + 5 + 3 layers (was 1 + 6 + 4) */
+/* (18:35) 10% less again: each layer at 90% */
+:root{--ax-tsh:0 0 2px rgba(0,19,52,.9),0 0 10px rgba(0,19,52,.9),0 0 10px rgba(0,19,52,.9),0 0 10px rgba(0,19,52,.9),0 0 10px rgba(0,19,52,.9),0 0 10px rgba(0,19,52,.9),0 0 24px rgba(0,19,52,.9),0 0 24px rgba(0,19,52,.9),0 0 24px rgba(0,19,52,.9);--ax-tsh-k:0 0 2px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.9),0 0 24px rgba(0,0,0,.9),0 0 24px rgba(0,0,0,.9),0 0 24px rgba(0,0,0,.9)}
+[data-ax=hero-statement],[data-ax=hero-sub],[data-ax=scroll-cue],[data-ax=question],[data-ax=what-we-do],[data-ax=solution],[data-ax=copy],[data-ax=claims],[data-ax=k-title],[data-ax=l-title],.ax-k-hov-txt,.ax-n-h h2,.ax-n-h p,.ax-o-h h2,.ax-o-h p{text-shadow:var(--ax-tsh)!important}
+[data-ax=problem]{text-shadow:var(--ax-tsh-k)!important}
+
+/* ---------- (5 Dec, Krispin; Sara's Figma nav 2084:1138) desktop nav bar ----------
+   Links Public Sans 22 white, 40 apart; 80 to the Contact us pill (Public Sans Bold 18, black on white, 14 / 30 padding, fully rounded).
+   Shows with the docked logo (after the hero), right edge on the page gutter, centred on the logo; sized by --nk (set by the bundle).
+   Dropdowns (Krispin: simple, in the site's style): the K label card's navy panel, white items, gold on hover. Mobile keeps the menu button */
+.ax-nav{position:fixed;top:0;right:0;display:flex;align-items:center;gap:calc(80px * var(--nk,1));opacity:0;visibility:hidden;transform:translateY(-50%);
+  font:400 calc(22px * var(--nk,1))/1.2 var(--ax-body);color:var(--ax-white);text-shadow:0 0 calc(10px * var(--nk,1)) #001334,0 0 calc(10px * var(--nk,1)) #001334,0 0 calc(24px * var(--nk,1)) #001334}
+.ax-nav-l{list-style:none;margin:0;padding:0;display:flex;align-items:center;gap:calc(40px * var(--nk,1))}
+.ax-nav-l > li{position:relative}
+.ax-nav-a,.ax-nav-b{display:inline-flex;align-items:center;gap:calc(8px * var(--nk,1));margin:0;padding:calc(6px * var(--nk,1)) 0;border:0;background:none;color:inherit;font:inherit;text-shadow:inherit;text-decoration:none;cursor:pointer;
+  background-image:linear-gradient(currentColor,currentColor);background-repeat:no-repeat;background-position:0 100%;background-size:0 1px;transition:background-size .25s,color .2s}
+.ax-nav-a:hover,.ax-nav-b:hover,.ax-nav-dd.is-open .ax-nav-b{background-size:100% 1px}
+.ax-nav-chev{width:calc(10px * var(--nk,1));height:auto;transition:transform .2s}
+.ax-nav-dd.is-open .ax-nav-chev{transform:rotate(180deg)}
+.ax-nav-p{list-style:none;position:absolute;left:calc(-20px * var(--nk,1));top:100%;margin:calc(10px * var(--nk,1)) 0 0;padding:calc(8px * var(--nk,1)) 0;min-width:max-content;
+  border-radius:6px;background:rgba(0,19,52,.92);box-shadow:0 8px 24px rgba(0,0,0,.3);text-shadow:none;
+  opacity:0;visibility:hidden;transform:translateY(calc(-4px * var(--nk,1)));transition:opacity .18s,transform .18s,visibility 0s .18s}
+.ax-nav-p::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:calc(12px * var(--nk,1))}   /* keeps the hover between the item and the panel */
+.ax-nav-dd.is-open .ax-nav-p{opacity:1;visibility:visible;transform:none;transition:opacity .18s,transform .18s}
+.ax-nav-p a{display:block;padding:calc(9px * var(--nk,1)) calc(20px * var(--nk,1));color:var(--ax-white);text-decoration:none;white-space:nowrap;font-size:calc(18px * var(--nk,1));transition:color .15s}
+.ax-nav-p a:hover,.ax-nav-p a:focus-visible{color:var(--ax-gold)}
+.ax-nav-cta{display:inline-flex;align-items:center;justify-content:center;padding:calc(14px * var(--nk,1)) calc(30px * var(--nk,1));border-radius:100px;background:#ffffff;color:#000000;
+  font:700 calc(18px * var(--nk,1))/1.17 var(--ax-body);text-shadow:none;text-decoration:none;white-space:nowrap;transition:background-color .2s}
+.ax-nav-cta:hover{background-color:#ebebeb}
+.ax-nav-cta:active{background-color:#d9d9d9}
+.ax-nav a:focus-visible,.ax-nav-b:focus-visible{outline:2px solid var(--ax-gold);outline-offset:4px;border-radius:2px}
+@media (max-width:767px){ .ax-nav{display:none} }
+@media (min-width:768px){ .ax-menu-toggle{display:none} }
+
+/* ---------- (5 Dec, Krispin; Sara's Figma footer 2042:843, 1440 x 613) ----------
+   Left: logo, address and copyright (Public Sans 14, 20 apart), LinkedIn (35 between the three groups), Contact us pill at top 381.
+   Right: three columns, 80 apart, ending 70.5 from the right edge, top 80; Public Sans 18, rows 26 apart; section links bold;
+   Resources and Company are headings (bold, not links) */
+@media (min-width:768px){
+  .ax-f-in{display:block;position:relative;height:613px;padding:0}
+  .ax-f-l{position:absolute;left:71.5px;top:80px;width:331px;gap:0}
+  .ax-f-logo{height:24.4px}
+  .ax-f-addr,.ax-f-copy{font:400 14px/normal var(--ax-body);color:var(--ax-white)}
+  .ax-f-addr{margin-top:35px}
+  .ax-f-copy{margin-top:20px}
+  .ax-f-in-link{margin-top:35px}
+  .ax-f-in-link svg{width:20px;height:20px}
+  .ax-f-cta{position:absolute;left:0;top:301px}
+  .ax-f-r{position:absolute;right:70.5px;left:auto;top:80px;display:flex;align-items:flex-start;gap:80px}
+}
+.ax-f-col{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:26px;font:400 18px/normal var(--ax-body)}
+.ax-f-col a{color:var(--ax-white);text-decoration:none;font:inherit;background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;transition:background-size .25s}
+.ax-f-col a:hover{background-size:100% 1px}
+.ax-f-col .ax-f-b,.ax-f-h{font-weight:700}
+.ax-f-h{color:var(--ax-white)}
+.ax-f-cta{display:inline-flex;align-items:center;justify-content:center;padding:14px 30px;border-radius:100px;background:#ffffff;color:#000000;font:700 18px/normal var(--ax-body);text-decoration:none;white-space:nowrap}
+.ax-f-cta:hover{background-color:#ebebeb}
+@media (max-width:767px){ .ax-f-r{display:flex;flex-wrap:wrap;gap:40px} .ax-f-cta{margin-top:24px} }
+.ax-f-copy{white-space:nowrap}   /* (5 Dec) one line, as in Figma */
+/* (5 Dec, Krispin 16:11) footer (and nav) weights read heavier than Figma: the code already uses Figma's weights (Bold 700, Regular 400).
+   Light text on navy draws heavier in Chrome on macOS with subpixel smoothing; Figma draws it with greyscale smoothing */
+.ax-footer,.ax-nav{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}

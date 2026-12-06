@@ -1,0 +1,229 @@
+// (23 Nov) E product screens, concept C (orbit round the sphere), carried over from Sandbox 03 (fixed to 'c' here).
+// Sandbox 03 notes: Two concepts, switchable: 'a' (LoanPro: list plus one large screen)
+// and 'c' (Hatom: screens on an orbit round the sphere). The engine calls step() every frame from E1 to E4 while on() is true.
+(function(){
+  const sm = k => { k = Math.min(1, Math.max(0, k)); return k * k * (3 - 2 * k); };
+  const q5 = k => { k = Math.min(1, Math.max(0, k)); return k * k * k * (k * (k * 6 - 15) + 10); };
+  const st = { mode: 'c', cnt: null, dots: null, base: null };
+  const FIG = () => { const h = window.axHero, c = h && h.config && h.config.story; return !(c && c.eFig === 0) && !document.querySelector('.ax-mobile'); };   // (3 Dec) final copy layout (desktop)
+  const SPH = { a: { eSphX: 5.5, eSphR: 2.2 }, c: { eSphX: 2.27, eSphR: 2.35 }, e: { eSphX: 5.5, eSphR: 2.2 }, h: { eSphX: 2.27, eSphR: 2.04 } };   // sphere place and size from E2 per concept
+
+  function applySphere(){
+    const h = window.axHero; if (!h || !h.config) return false;
+    const cfg = JSON.parse(JSON.stringify(h.config)), s = SPH[st.mode];
+    if (!s) return true;
+    if (!st.base) st.base = { eSphX: cfg.story.eSphX, eSphR: cfg.story.eSphR };
+    cfg.story.eSphX = s.eSphX; cfg.story.eSphR = s.eSphR; h.apply(cfg); return true;
+  }
+  function resetDom(o){
+    o.nodes.forEach(N => { N.style.zIndex = ''; N.style.filter = ''; N.style.willChange = ''; N.style.transformOrigin = ''; delete N.dataset.kf; delete N.dataset.pr; });
+    o.blocks.forEach(b => { b.style.display = ''; b.style.transform = ''; b.style.willChange = ''; const p = b.querySelector('p'); if (p){ p.style.maxHeight = ''; p.style.opacity = ''; p.style.overflow = ''; p.style.clipPath = ''; } });
+  }
+  // (24 Nov) the counter's space grows on the same curve as the title shrink (the engine's smoothstep of the first step), so the
+  // column height, and with it the centred title, changes along one ease with no kink; the counter text fades in after the
+  // title has started shrinking
+  function counter(o, on, s){
+    if (!st.cnt){ st.cnt = document.createElement('div'); st.cnt.style.cssText = 'font:500 14px/1 "Public Sans",sans-serif;letter-spacing:.08em;color:#EAB358;overflow:hidden;white-space:nowrap;translate:0 var(--etd,0px)'; o.blocks[0].parentNode.insertBefore(st.cnt, o.blocks[0]); }
+    const e0 = Math.min(1, Math.max(0, o.cbE[0])), q = sm(e0), f = sm((e0 - 0.35) / 0.45);
+    /* (3 Dec, final copy, Sara's Figma) the counter is on from E1 ("01 – 03"), Public Sans SemiBold 20 gold, 33 above the first item,
+       and follows the title's fade */
+    if (FIG()){ st.cnt.style.cssText = 'font:600 calc(var(--t-body)*.8*var(--tsc,1))/1.2 "Public Sans",sans-serif;letter-spacing:0;color:#EAB358;white-space:nowrap;margin:0 0 calc(var(--t-body)*1.32*var(--tsc,1))';
+      st.cnt.style.opacity = o.title ? (o.title.style.opacity || '1') : '1'; st.cnt.textContent = '0' + (s + 1) + ' \u2013 03'; return; }
+    st.cnt.style.display = e0 > 0.0005 ? '' : 'none';
+    st.cnt.style.height = (14 * q).toFixed(2) + 'px'; st.cnt.style.marginBottom = (18 * q).toFixed(2) + 'px'; st.cnt.style.opacity = f.toFixed(3);
+    if (e0 > 0.0005) st.cnt.textContent = '0' + (s + 1) + ' \u2014 03';
+  }
+  function place(N, x, cy, w, op, z, blur){
+    const k = w / (+N.dataset.w), h = (+N.dataset.h) * k;
+    N.style.visibility = op > 0.003 ? 'visible' : 'hidden'; N.style.opacity = op.toFixed(3);
+    N.style.transform = `translate(${x.toFixed(1)}px,${(cy - h / 2).toFixed(1)}px)`; N.style.width = w.toFixed(1) + 'px'; N.style.height = h.toFixed(1) + 'px';
+    N.style.setProperty('--pjpad', '0px'); N.style.zIndex = String(z); N.style.filter = blur > 0.05 ? `blur(${blur.toFixed(2)}px)` : '';
+    const sc = N.firstElementChild.nextElementSibling; if (sc) sc.style.transform = `scale(${k.toFixed(4)})`;
+  }
+  // (1 Dec) QA: the snippet copy shook while the screens moved. Every frame the box was resized in layout and its content rescaled,
+  // so the text was laid out and drawn again at a new size each frame (glyphs snap to the pixel grid differently at each size),
+  // and the blur switched off with a small jump at the end. Here the content is drawn once at its front size (kF, changes only
+  // with the window) and the screen moves and scales as one image on the graphics layer, so the copy keeps its shape while moving.
+  function placeC(N, x, cy, w, kF, op, z, blur, rest){
+    const w0 = +N.dataset.w, h0 = +N.dataset.h, bw = w0 * kF, bh = h0 * kF, s = w / bw;
+    N.style.visibility = op > 0.003 ? 'visible' : 'hidden'; N.style.opacity = op.toFixed(3);
+    if (N.dataset.kf !== kF.toFixed(4)){ N.dataset.kf = kF.toFixed(4); N.style.width = bw.toFixed(2) + 'px'; N.style.height = bh.toFixed(2) + 'px';
+      const sc = N.firstElementChild.nextElementSibling; if (sc) sc.style.transform = `scale(${kF.toFixed(4)})`; }
+    N.style.transformOrigin = '0 0'; N.style.willChange = 'transform,opacity,filter';
+    // the graphics layer keeps the resolution it was first drawn at, so it is first drawn at full front size (3 frames, invisible)
+    const pr = +(N.dataset.pr || 0); if (pr < 3){ N.dataset.pr = pr + 1; N.style.visibility = 'visible'; N.style.opacity = '0.004';
+      N.style.transform = `translate3d(${x.toFixed(2)}px,${(cy - bh / 2).toFixed(2)}px,0) scale(1)`; N.style.filter = 'blur(0px)'; return; }
+    // sub-pixel position while moving (smooth); as a screen comes to rest it eases onto whole pixels (at most half a pixel, over the
+    // last few per cent of the move), as an image placed between pixels is drawn slightly soft
+    let tx = x, ty = cy - bh * s / 2; if (rest > 0){ tx += (Math.round(tx) - tx) * rest; ty += (Math.round(ty) - ty) * rest; }
+    N.style.transform = `translate3d(${tx.toFixed(2)}px,${ty.toFixed(2)}px,0) scale(${s.toFixed(5)})`;
+    // the blur is applied before the scale, so it is divided by the scale to keep its size on screen as before
+    N.style.setProperty('--pjpad', '0px'); N.style.zIndex = String(z); N.style.filter = `blur(${Math.max(0, blur / Math.max(0.05, s)).toFixed(2)}px)`;
+  }
+  // layout shared by both concepts: margins follow the header logo; the copy column width follows the screen width;
+  // the copy column is centred on the sphere's height (its visible box, smoothed so opening an item never jumps the title)
+  function frame(o, cwK, kind){
+    const { W } = o, L = parseFloat(o.copy.style.left) || 40, s9 = Math.min(W / 1440, o.H / 900), cw = FIG() ? 468 * s9 : Math.min(600, Math.max(360, W * cwK)), g = Math.min(96, Math.max(48, W * 0.045));   // (3 Dec) Figma: widest body 468
+    o.copy.style.width = cw.toFixed(0) + 'px';
+    // centring: the visible column (title top to the last item's bottom) is centred on the sphere's centre line. Its height is
+    // measured each frame with the open body swapped for the longest body, so it stays constant between steps (no drift)
+    const top0 = parseFloat(o.copy.style.top) || 0, tr = (window.__axBR || (e => e.getBoundingClientRect()))(o.title);
+    let bot = -1e9, pNow = 0, pMax = 0;
+    o.blocks.forEach(b => { const r = (window.__axBR || (e => e.getBoundingClientRect()))(b); if (r.height > 0.5) bot = Math.max(bot, r.bottom); const p = b.querySelector('p'); if (p) pMax = Math.max(pMax, p.scrollHeight); });
+    pNow = st.shift || 0;   // (1 Dec) the open bodies above the last item, as moved by items()
+    if (FIG()){ const off = tr.top - top0; o.copy.style.top = (o.H / 2 - 262 * s9 - off).toFixed(1) + 'px'; return { L, cw, g, R: o.W - L }; }   // (3 Dec) Figma: title top 188 of 900, kept through E1 to E4
+    if (bot > tr.top){ const hgt = bot - tr.top - pNow + pMax, off = tr.top - top0;
+      const top = Math.max(110, o.sph.y - hgt / 2 - off); o.copy.style.top = top.toFixed(1) + 'px'; }
+    return { L, cw, g, R: o.W - L };
+  }
+
+  // items, the same in both concepts: all three titles from E2, the active item open, the others dim and closed, counter above
+  function items(o, on, a, s){
+    counter(o, on, s);
+    // (1 Dec) QA "bump": the bodies opened to a fixed 160 px (real heights 104, 78, 78) in whole pixels, so one body finished
+    // opening before the other started closing (the column went down, then up) and the end of each move stepped 1 px at a time.
+    // Now each body opens by its own height, and the bodies take no layout room: the open part is shown with a clip and the items
+    // below move by a sub-pixel transform, so the opening and closing run in step and every move glides.
+    let y = 0; const fig = FIG(), tOp = o.title ? +(o.title.style.opacity || 1) : 1, e0 = Math.min(1, Math.max(0, o.cbE[0]));
+    o.blocks.forEach((b, i) => {
+      /* (3 Dec, Sara's Figma) the three titles show from E1 at 50%; the active one opens at 100% from E2; the body sits 16 below its
+         title (p offset in CSS), so the items below move by the body height plus that gap */
+      const act = Math.max(0, 1 - Math.abs(a - i)) * (fig ? e0 : 1), p = b.querySelector('p');
+      b.style.display = ''; b.style.marginTop = ''; b.style.maxHeight = ''; b.style.overflow = ''; b.style.opacity = fig ? ((0.5 + 0.5 * act) * tOp).toFixed(3) : (on ? (0.35 + 0.65 * act) * Math.min(1, o.cbE[0] * 1.5) : 0); b.style.filter = 'none';
+      b.style.willChange = 'transform'; b.style.transform = `translate3d(0,${y.toFixed(2)}px,0)`;
+      if (p){ p.style.overflow = 'visible'; p.style.maxHeight = '0px'; const h = p.scrollHeight + (fig ? parseFloat(getComputedStyle(p).top) || 0 : 0), k = act * h;
+        p.style.clipPath = `inset(-4px -40px ${(-k).toFixed(2)}px -40px)`; p.style.opacity = act.toFixed(3); if (i < o.blocks.length - 1) y += k; }
+    });
+    st.shift = y;
+  }
+
+  // A: all three titles from E2; the active item open, the others dim and closed; one large screen, which crossfades per step
+  function stepA(o){
+    const { t, H, vis } = o, on = o.cbE[0] > 0.002, a = Math.min(2, Math.max(0, t - 1)), s = Math.round(a);
+    items(o, on, a, s);
+    const f = frame(o, 0.3, 'a'), x0 = f.L + f.cw + f.g, cy = o.sph.y;
+    o.nodes.forEach((N, j) => {
+      const ar = (+N.dataset.h) / (+N.dataset.w), w = Math.min(f.R - x0, 960, (H * 0.68) / ar);
+      // in sequence, no overlap: the outgoing screen fades out over the first 45% of the step, the incoming one fades in over the
+      // last 45% and settles 16 px up into place
+      const d = j - a, k = d >= 0 ? sm((0.45 - d) / 0.45 + 0) : sm((0.45 + d) / 0.45), kin = d > 0 ? sm((1 - d - 0.55) / 0.45) : 1;
+      const vis1 = d > 0 ? kin : (d < 0 ? sm((d + 0.45) / 0.45) : 1);
+      const op = on && Math.abs(d) < 1 ? vis1 * sm(o.cbE[0] * 1.3) * vis : 0;
+      place(N, x0, cy + (d > 0 ? 16 * (1 - kin) : 0), w, op, 20, 0);
+    });
+  }
+
+  // C: the three screens sit on an orbit round the sphere; each step turns the orbit a third; the active screen faces front,
+  // its centre on the sphere's centre line, level with the copy column
+  function stepC(o){
+    const { t, W, H, vis } = o, on = o.cbE[0] > 0.002, a = Math.min(2, Math.max(0, t - 1)), s = Math.round(a);
+    items(o, on, a, s);
+    const f = frame(o, 0.3, 'a');
+    // front screen width follows the sphere's size on screen (it scales with the viewport): 1.85 x the sphere radius, at least
+    // 420 px, at most 40% of the width and 55% of the height, and never reaching into the text column (48 to 96 px gap kept)
+    // screens fade in on their own clock (not the scroll): a smoothed appear value follows the first step's progress with a
+    // 0.6 s time constant; the front screen leads, the back screens follow 0.3 later; each rises 24 px, sharpens from an 8 px blur
+    // and grows from 94% to full size as it comes in. Scrolling back up plays it in reverse.
+    { const now = performance.now(), dt = st.tA ? Math.min(0.1, (now - st.tA) / 1000) : 0.016; st.tA = now;
+      st.app = st.app == null ? o.cbE[0] : st.app + (o.cbE[0] - st.app) * (1 - Math.exp(-dt / 0.6)); }
+    // (3 Dec, Krispin) the sphere is now larger (window.__axEGrow x its old size): the screens keep their old size (Sara: sphere only)
+    // and their orbit stays 1.09 x the radius, centred on the sphere; the resting back screens are kept 24 px inside the screen
+    const S = o.sph, sK = window.__axESphK || 1, G = Math.max(1, (window.__axEGrow || 1) / sK) * sK, rB = S.r / G,   /* (5 Dec) sK: the sphere's 10% reduction (eGrowK); the screens keep their size */ Ry = 0, app = st.app, ar0 = Math.max(...o.nodes.map(N => (+N.dataset.h) / (+N.dataset.w0 || +N.dataset.w)));
+    // (24 Nov) a compacted screen keeps its content at the same size on screen: its width counts against its original width (data-w0)
+    const wk = N => (+N.dataset.w) / (+N.dataset.w0 || +N.dataset.w);
+    const clear = 2 * (S.x - (f.L + f.cw + f.g)), wF = Math.max(300, Math.min(Math.max(420, rB * 1.6), W * 0.4, (H * 0.55) / ar0, clear));
+    const hc0 = (window.axHero && window.axHero.config && window.axHero.config.story) || {}, Rx = Math.min(S.r * 1.09, Math.max(rB * 1.09, (W - 24 - S.x - S.r * (hc0.pjCX ?? 0.05) - 0.1825 * wF) / 0.866));
+    // ring turns right -> front -> left. E2: snippet 1 comes out from behind the sphere, swings round the right side to the
+    // front; snippet 2 comes out from behind to wait at the back right. E3: 1 to back left, 2 to front, 3 comes out from behind
+    // to the back right. E4: 3 to front, 2 to back left, 1 carries on round behind and comes out at the back right.
+    // (27 Nov, Krispin) the orbit is centred on the sphere as seen: the visible particle cloud sits about 5% of the radius right of
+    // (and 1% below) the projected centre (measured at 1440 x 900, 1512 x 783 and 2177 x 1224), so the screens sat slightly left
+    const hc = (window.axHero && window.axHero.config && window.axHero.config.story) || {}, CX = S.r * (hc.pjCX ?? 0.05), CY = S.r * (hc.pjCY ?? 0.012);
+    const TAU = 2 * Math.PI / 3;
+    o.nodes.forEach((N, j) => {
+      let th = Math.PI / 2 - (j - a) * TAU, em = 1;
+      if (j === 0){ const e = sm(app / 0.85); th -= Math.PI * (1 - e); em = e; }
+      else if (j === 1){ const e = sm((app - 0.2) / 0.8); th -= (Math.PI / 3) * (1 - e); em = e; }
+      else { em = sm((th + Math.PI / 2) / (Math.PI / 3)); }             // snippet 3 hidden until it passes behind the sphere
+      const d = (Math.sin(th) + 1) / 2;                                   // d 1 = front, 0 = back
+      const sc = (0.42 + 0.58 * d * d) * (1 - 0.2 * (1 - d) / 0.75), w = wF * sc * wk(N), x = S.x + CX + Rx * Math.cos(th) - w / 2, cy = S.y + CY;
+      // (24 Nov) hover: only the settled front screen responds; it grows 25% about its centre over 0.4 s, eased in and out
+      // (smootherstep of a linear 0.4 s ramp, reversible midway), and comes above
+      // everything. Pointer position is tested against the screen's box (the overlay does not take pointer events)
+      const front = d > 0.97 && em > 0.99 && app > 0.98 && vis > 0.98, hk = front ? q5(st.hov || 0) : 0, w2 = w * (1 + 0.25 * hk), cy2 = cy;
+      if (front){ const h = w2 * (+N.dataset.h) / (+N.dataset.w); st.fr = { x: x - (w2 - w) / 2, y: cy - h / 2, w: w2, h: h }; }   // the box as shown, so the edge does not flicker
+      const rest = sm(1 - Math.abs(a - Math.round(a)) / 0.06) * sm((app - 0.94) / 0.06);
+      placeC(N, x - (w2 - w) / 2, cy2, w2, wF * wk(N) / (+N.dataset.w), app > 0.002 ? (0.35 + 0.65 * d) * em * vis : 0, 10 + Math.round(d * 10) + (hk > 0.001 ? 20 : 0), (1 - d) * 1.25 + 4 * (1 - em), rest);
+    });
+    { const now = performance.now(), dt = st.tH ? Math.min(0.1, (now - st.tH) / 1000) : 0.016; st.tH = now;
+      const r = st.fr, inside = !!r && st.mx != null && st.mx >= r.x && st.mx <= r.x + r.w && st.my >= r.y && st.my <= r.y + r.h;
+      st.hov = Math.min(1, Math.max(0, (st.hov || 0) + (inside ? 1 : -1) * dt / 0.4)); st.fr = null; }
+  }
+  addEventListener('mousemove', e => { if (e.pointerType === 'touch') return; st.mx = e.clientX; st.my = e.clientY; }, { passive: true });
+  document.addEventListener('mouseleave', () => { st.mx = null; });
+
+
+  // shared: the entry from E1 to E2 runs on its own clock (0.6 s time constant), not the scroll, so screens fade in organically
+  function appear(o){ const now = performance.now(), dt = st.tA ? Math.min(0.1, (now - st.tA) / 1000) : 0.016; st.tA = now;
+    st.app = st.app == null ? o.cbE[0] : st.app + (o.cbE[0] - st.app) * (1 - Math.exp(-dt / 0.6)); return st.app; }
+  function resetInner(N){ const sc = N.firstElementChild.nextElementSibling; N.style.overflow = ''; N.style.borderRadius = ''; N.style.boxShadow = ''; if (sc) sc.style.borderRadius = ''; }
+  function cardBox(o, f){ const x0 = f.L + f.cw + f.g, wMax = Math.min(f.R - x0, 960);
+    const ar = Math.max(...o.nodes.map(N => (+N.dataset.h) / (+N.dataset.w))); return { x0, w: Math.min(wMax, (o.H * 0.68) / ar), cy: o.sph.y }; }
+
+  // E (stack): each new screen slides up from below over the last; earlier screens stay behind, smaller (8% per step), raised
+  // (34 px per step) and dimmer, so by E4 the three screens form a stack
+  function stepE(o){
+    const { t, vis } = o, on = o.cbE[0] > 0.002, a = Math.min(2, Math.max(0, t - 1)), s = Math.round(a), app = appear(o);
+    items(o, on, a, s); const f = frame(o, 0.3, 'a'), B = cardBox(o, f);
+    o.nodes.forEach((N, j) => { resetInner(N);
+      const d = a - j; if (!on || d <= -1){ place(N, B.x0, B.cy, B.w, 0, 0, 0); return; }
+      const kin = d < 0 ? sm(1 + d) : 1, dep = Math.max(0, d), sc = 1 - 0.08 * dep, w = B.w * sc;
+      // top-aligned stack (the screens differ in height): each screen's top sits 34 px above the one in front of it
+      const arM = Math.max(...o.nodes.map(M => (+M.dataset.h) / (+M.dataset.w))), top = B.cy - B.w * arM / 2, hj = w * (+N.dataset.h) / (+N.dataset.w);
+      const k0 = j === 0 ? sm(app / 0.8) : 1, y = top + hj / 2 - 34 * dep + (1 - kin) * o.H * 0.35 + (j === 0 ? 24 * (1 - k0) : 0);
+      place(N, B.x0 + (B.w - w) / 2, y, w, kin * k0 * (1 - 0.3 * Math.min(2, dep)) * vis, 20 - Math.round(dep * 3), 0);
+      N.style.filter = dep > 0.01 ? `brightness(${(1 - 0.25 * Math.min(2, dep)).toFixed(3)})` : '';
+    });
+  }
+
+  // H (half orbit): each snippet comes out from behind the sphere as it turns: it starts small at the back of the sphere,
+  // swings round the right side and comes to rest in front. Rest places: 1 top left, 2 top right, 3 bottom right, each with
+  // its inner corner 20% of the radius off the sphere's centre. Snippets stay once in; when a newer one arrives, the older ones
+  // shrink to 85% and go slightly out of focus. Each snippet runs on its own smoothed clock (0.6 s) following its step.
+  function stepH(o){
+    const { t, vis } = o, on = o.cbE[0] > 0.002, a = Math.min(2, Math.max(0, t - 1)), s = Math.round(a);
+    items(o, on, a, s); const f = frame(o, 0.3, 'a');
+    const S = o.sph, now = performance.now(), dt = st.tH ? Math.min(0.1, (now - st.tH) / 1000) : 0.016; st.tH = now;
+    if (!st.h) st.h = [0, 0, 0];
+    for (let j = 0; j < 3; j++) st.h[j] += (o.cbE[j] - st.h[j]) * (1 - Math.exp(-dt / 0.6));
+    const QD = [[-1, -1], [1, -1], [1, 1]], off = S.r * 0.2, xMin = f.L + f.cw + f.g, pad = 24;
+    o.nodes.forEach((N, j) => { resetInner(N);
+      const p = st.h[j], ph = Math.PI * sm(p), e = sm(p);          // ph 0 = behind, pi = in front
+      const ar = (+N.dataset.h) / (+N.dataset.w), wF = Math.min(S.r * 1.3, o.W * 0.3), hF = wF * ar, q = QD[j];
+      // rest: the corner nearest the sphere's centre sits 20% of the radius off it, toward the snippet's quadrant (kept in frame)
+      let fx = S.x + q[0] * off + (q[0] < 0 ? -wF : 0), fy = S.y + q[1] * off + (q[1] < 0 ? -hF : 0);
+      fx = Math.min(Math.max(fx, xMin), o.W - pad - wF); fy = Math.min(Math.max(fy, 100), o.H - pad - hF);
+      const fcx = fx + wF / 2, fcy = fy + hF / 2;
+      // older snippets: smaller and out of focus once the next one has come in
+      const nx = j < 2 ? sm(st.h[j + 1]) : 0, k2 = 1 - 0.15 * nx;
+      const w = wF * (0.3 + 0.7 * e) * k2, R1 = Math.min(S.r * 1.35, o.W - pad - w / 2 - S.x);
+      const bx = S.x, by = S.y - 0.25 * S.r, cx = bx + (fcx - bx) * e + R1 * Math.sin(ph), cy = by + (fcy - by) * e;
+      const op = on && p > 0.002 ? (0.35 + 0.65 * e) * (1 - 0.15 * nx) * vis : 0;
+      place(N, cx - w / 2, cy, w, op, 20 + j, 3 * (1 - e) + 1.6 * nx);
+    });
+  }
+
+  window.__axEHook = {
+    on: () => ['a', 'c', 'e', 'h'].includes(st.mode),
+    step(o){ st.dbg = { sph: o.sph, W: o.W, H: o.H }; ({ a: stepA, c: stepC, e: stepE, h: stepH })[st.mode](o); },
+    setMode(m){ st.mode = m; const h = window.axHero; if (st.cnt) st.cnt.style.display = 'none'; st.colH = null; st.app = null; st.h = null; const cp = document.querySelector('[data-ax="copy"]'); if (cp) cp.style.width = '';
+      if (h && h.config && st.base && m === 'off'){ const cfg = JSON.parse(JSON.stringify(h.config)); cfg.story.eSphX = st.base.eSphX; cfg.story.eSphR = st.base.eSphR; h.apply(cfg); }
+      else applySphere();
+      document.querySelectorAll('[data-ax="copy-block"]').forEach(b => { b.style.display = ''; b.style.marginTop = ''; b.style.maxHeight = ''; b.style.overflow = ''; b.style.transform = ''; b.style.willChange = ''; const p = b.querySelector('p'); if (p){ p.style.maxHeight = ''; p.style.opacity = ''; p.style.overflow = ''; p.style.clipPath = ''; } });
+      document.querySelectorAll('.ax-pj-i').forEach(N => { N.style.zIndex = ''; N.style.filter = ''; N.style.willChange = ''; N.style.transformOrigin = ''; delete N.dataset.kf; N.style.overflow = ''; N.style.borderRadius = ''; N.style.boxShadow = ''; N.style.maskImage = ''; N.style.webkitMaskImage = ''; const sc = N.firstElementChild && N.firstElementChild.nextElementSibling; if (sc){ sc.style.borderRadius = ''; sc.style.boxShadow = ''; } }); },
+    get mode(){ return st.mode; },
+    dbg: () => st.dbg
+  };
+  // wait for the engine, then set the sphere for the starting concept
+  const iv = setInterval(() => { if (applySphere()) clearInterval(iv); }, 300);
+})();
