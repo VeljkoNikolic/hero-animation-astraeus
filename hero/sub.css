@@ -1,0 +1,208 @@
+/* (10 Dec, Krispin) Subpages: Sara's page CSS from her subpage canvas ("Astraeus Website Subpages"), as drawn.
+   Her base rules are scoped to the page body (.a-page) so the homepage header and footer keep their own styles. */
+.a-page a{color:#147A82}.a-page a:hover{color:#001334}
+.wrap{max-width:1200px;margin:0 auto;padding:0 48px;box-sizing:border-box}
+.split{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,7fr);gap:64px}
+.cards2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.cards4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.cards3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.feature{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:48px;align-items:center}
+.hero-ph{background-color:#001334;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:64px 64px}
+.stage{transition:transform var(--ax-out) var(--ax-ease),background var(--ax-out) var(--ax-ease),border-color var(--ax-out) var(--ax-ease)}
+.stage:hover,.stage:focus-visible{background:#001334!important;border-color:#001334!important;transform:translateY(-4px)}
+.stage:hover .stage-n,.stage:focus-visible .stage-n{color:#EAB358!important}
+.stage:hover .stage-t,.stage:focus-visible .stage-t{color:#fff!important}
+.stage-i{width:28px;height:28px;border-radius:50%;border:1px solid #C8C2B7;display:flex;align-items:center;justify-content:center;color:#66625C;transition:all var(--ax-out) var(--ax-ease)}
+.stage:hover .stage-i,.stage:focus-visible .stage-i{background:#EAB358!important;border-color:#EAB358!important;color:#001334!important}
+.gov{transition:background var(--ax-out) var(--ax-ease)}
+.gov:hover,.gov:focus-visible{background:#0A2453!important}
+.gov-i{flex:none;width:28px;height:28px;border-radius:50%;border:1px solid rgba(255,255,255,.5);display:flex;align-items:center;justify-content:center;transition:all var(--ax-out) var(--ax-ease)}
+.gov:hover .gov-i,.gov:focus-visible .gov-i{background:#EAB358;border-color:#EAB358;color:#001334}
+@media (max-width:900px){.inv{grid-template-columns:repeat(2,auto)!important;column-gap:40px!important}.flow-bar{display:none}.split,.feature,.cards2,.cards3,.cards4,.flow{grid-template-columns:minmax(0,1fr);gap:28px}.wrap{padding:0 24px}}
+/* Deployment process: the gold bar over the hovered step (Sara's file), moving with the homepage hover ease */
+.flow-bar{position:absolute;top:0;height:2px;background:#EAB358;z-index:1;pointer-events:none;width:calc((100% - 48px) / 5);left:calc((100% + 12px) * var(--step,0) / 5);transition:left .45s cubic-bezier(.45,0,.2,1)}
+/* Legal (Sara's Legal.dc.html) */
+.doc{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,8fr);gap:80px}
+.doc[hidden],[data-legal][hidden]{display:none}
+.legal h2{margin:56px 0 16px;font-family:'Space Grotesk',sans-serif;font-size:26px;font-weight:700;line-height:1.2;color:#001334}
+.legal h3{margin:32px 0 12px;font-family:'Space Grotesk',sans-serif;font-size:19px;font-weight:700;line-height:1.3;color:#001334}
+.ltab{appearance:none;background:none;border:0;border-bottom:2px solid transparent;margin:0 0 -1px;padding:14px 0;cursor:pointer;font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:600;color:#66625C}
+.ltab[aria-selected="true"]{color:#001334;border-bottom-color:#001334}
+.ltab:hover{color:#001334!important}
+.legal p,.legal li{margin:0 0 16px;font-size:16px;line-height:1.75}
+@media (max-width:900px){.doc{grid-template-columns:minmax(0,1fr);gap:40px}}
+/* (10 Dec, Krispin) Legal interactions (common patterns; the homepage has none): tab colour and underline ease (.2 s); the contents list
+   follows the reading position (the section in view in navy, as Sara's first item) and stays in view beside the text on desktop */
+.ltab{transition:color .2s ease-out,border-color .2s ease-out}
+.ltab:focus-visible{outline:2px solid #EAB358;outline-offset:4px;border-radius:2px}
+.a-toc a{transition:color .2s ease-out}
+.a-page .a-toc a:hover,.a-page .a-toc a.is-on{color:#001334!important}
+.a-toc a:hover{text-decoration:underline!important;text-underline-offset:.22em}
+.a-toc a:focus-visible{outline:2px solid #EAB358;outline-offset:2px;border-radius:2px}
+@media (min-width:901px){.a-toc{position:sticky;top:calc(var(--a-hdr) + 32px);max-height:calc(100vh - var(--a-hdr) - 64px);overflow:auto}}   /* (11 Dec) below the sticky header */
+.legal h2,.legal h3{scroll-margin-top:24px}
+
+/* Careers and role pages (Sara's Careers.dc.html and Role*.dc.html) */
+.role{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr) auto;gap:48px;align-items:start;padding:40px 0;border-top:1px solid #DDD8CF}
+.rlay{display:grid;grid-template-columns:minmax(0,8fr) minmax(0,4fr);gap:80px;align-items:start}
+.apply{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:80px;align-items:start}
+.contact{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:80px;align-items:start}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.rl{list-style:disc outside;margin:0;padding:0 0 0 22px;display:flex;flex-direction:column;gap:12px}
+.rl li{padding-left:6px;font-size:17px;line-height:1.7}
+.a-page input::placeholder,.a-page textarea::placeholder{color:#66625C;opacity:1}
+@media (max-width:900px){.role,.fields{grid-template-columns:minmax(0,1fr);gap:20px}.rlay,.apply,.contact{grid-template-columns:minmax(0,1fr);gap:40px}}
+
+/* (10 Dec, Krispin) hover motion as on the homepage (the K popups): in .45 s, back .35 s, ease cubic-bezier(.45,0,.2,1); the
+   numbers, titles and icons fade with the card (they switched at once in Sara's file) */
+:root{--ax-ease:cubic-bezier(.45,0,.2,1);--ax-in:.45s;--ax-out:.35s}
+.stage .stage-n,.stage .stage-t{transition:color var(--ax-out) var(--ax-ease)}
+.stage:hover,.stage:focus-visible,.stage:hover *,.stage:focus-visible *,.gov:hover,.gov:focus-visible,.gov:hover *,.gov:focus-visible *,
+.adg .stg:hover,.adg .stg:hover *,.adg .stg:hover::before{transition-duration:var(--ax-in)!important}
+/* (10 Dec, Krispin) buttons: hover and press as the homepage pill buttons (white pill: #ebebeb on hover, #d9d9d9 pressed, i.e. 92% and
+   85% of the fill; the dark outline button: a 6% white wash on hover, 12% pressed), background-color .2s ease-out. Sara's gold pill
+   (Krispin: stronger) takes 80% and 72% of #EAB358. Focus ring as the homepage: 2 px gold, 4 px offset */
+.a-btn{transition:background-color .2s ease-out;cursor:pointer}
+.a-page .a-btn-gold,.a-page .a-btn-gold:hover{color:#001334}
+.a-btn-gold{background:#EAB358}
+.a-btn-gold:hover{background:#BB8F46}   /* (10 Dec, Krispin) stronger: 80% of the fill */
+.a-btn-gold:active{background:#A8813F}   /* 72% */
+.a-page .a-btn-ghost,.a-page .a-btn-ghost:hover{color:#fff}
+.a-btn-ghost{border:1px solid rgba(255,255,255,.45);background:transparent}
+.a-btn-ghost:hover{background:rgba(255,255,255,.06)}
+.a-btn-ghost:active{background:rgba(255,255,255,.12)}
+/* the navy outline pill on light sections (About: Explore careers): the outline button's wash in navy */
+.a-page .a-btn-ghost-d,.a-page .a-btn-ghost-d:hover{color:#001334}
+.a-btn-ghost-d{border:1px solid #001334;background:transparent}
+.a-btn-ghost-d:hover{background:rgba(0,19,52,.06)}
+.a-btn-ghost-d:active{background:rgba(0,19,52,.12)}
+/* navy pill (form submit): hover #0A2453 (Sara's own navy hover, the Governance bar), pressed #000F29 */
+.a-btn-navy{background:#001334}
+.a-btn-navy:hover{background:#0A2453}
+.a-btn-navy:active{background:#000F29}
+/* (10 Dec, Krispin) text links with an arrow (Discover, All open roles): the homepage nav link underline (grows from the left, .25 s)
+   and the homepage label arrow nudge (.3 s) */
+.a-more-l{background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;transition:background-size .25s}
+.a-more:hover .a-more-l,.a-more:focus-visible .a-more-l{background-size:100% 1px}
+.a-more-arr,.a-back-arr{display:inline-flex;transition:transform .3s}
+.a-more:hover .a-more-arr{transform:translateX(4px)}
+.a-page .a-back{transition:color .2s}
+.a-page .a-back:hover{color:#fff!important}
+.a-back:hover .a-back-arr{transform:translateX(-4px)}
+.a-more:focus-visible,.a-back:focus-visible,.a-ul:focus-visible{outline:2px solid #EAB358;outline-offset:4px;border-radius:2px}
+/* underlined text link (View all open roles): the homepage Learn more link, thicker underline on hover */
+.a-ul{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.22em;transition:text-decoration-thickness .15s ease-out}
+.a-ul:hover{text-decoration-thickness:2px}
+/* form fields: border darkens to navy on hover; focus adds the gold ring (common pattern; the homepage has no form) */
+.a-form input,.a-form textarea{box-sizing:border-box;width:100%;transition:border-color .2s ease-out,box-shadow .2s ease-out;outline:none}
+.a-form input:hover,.a-form textarea:hover{border-color:#001334!important}
+.a-form input:focus,.a-form textarea:focus{border-color:#001334!important;box-shadow:0 0 0 2px #EAB358}
+.a-form input:user-invalid,.a-form textarea:user-invalid{border-color:#B3261E!important}
+/* Insights cards: the image eases in a little on hover (the homepage Insights card image timing, .6 s); the Read link reacts with the card */
+.a-zoom{overflow:hidden}
+.a-zoom>*{transition:transform .6s cubic-bezier(.45,0,.2,1)}
+.a-card:hover .a-zoom>*{transform:scale(1.04)}
+.a-card:hover .a-ul{text-decoration-thickness:2px}
+.a-card:hover .a-more-l{background-size:100% 1px}
+.a-card:hover .a-more-arr{transform:translateX(4px)}
+.a-btn:focus-visible{outline:2px solid #EAB358;outline-offset:4px}
+
+/* (10 Dec, Krispin) in-page links (stage cards, Governance bar) glide to their section instead of jumping; none with reduced motion */
+@media (prefers-reduced-motion:no-preference){html.ax-sub{scroll-behavior:smooth}}
+
+/* (10 Dec, Krispin) no navy fade over the CTA band: the homepage footer's top gradient is off on subpages */
+.ax-sub .ax-footer::before{display:none}
+
+/* the homepage header sits over the top of the page: the hero starts under it (heroHdrPx, 120 px) in the same navy */
+:root{--a-hdr:120px}
+.ax-sub .ax-nav{position:absolute}   /* scrolls with the logo, as the logo and menu button in the homepage's static layout */
+/* (11 Dec, Krispin; call with Sara 10 Dec) sticky header: the header stays at the top while the page scrolls. The bar is Sara's
+   Header component (Header.dc.html): navy #001334 with a 1 px rgba(255,255,255,.08) line under it, at the subpage header height
+   (--a-hdr, 120 px). Logo, nav and menu button keep their places inside it. In-page links land below it. */
+html.ax-sub .ax-header{position:fixed;height:var(--a-hdr);background:#001334;border-bottom:1px solid rgba(255,255,255,.08);box-sizing:border-box}
+html.ax-sub{scroll-padding-top:var(--a-hdr)}
+html.ax-sub,html.ax-sub body{background:#fff}
+
+/* ---------- mobile: Sara's 390 boards, at the homepage's mobile breakpoint ---------- */
+@media (max-width:767px){
+  .flow a.stage{min-height:0}
+  .a-hero{min-height:calc(440px + var(--a-hdr))!important}
+  .a-hero-in{padding-top:64px!important;padding-bottom:48px!important}
+  .a-h1{font-size:38px!important}
+  .a-intro{padding-top:64px!important;padding-bottom:64px!important}
+  .a-intro p{font-size:20px!important}
+  .a-flow-sec{padding:64px 0!important}
+  .a-flow-h2{font-size:28px!important}
+  .a-flow-sec .stage{gap:20px!important}
+  .a-flow-sec .stage-n{font-size:36px!important}
+  .a-content{padding-top:64px!important;padding-bottom:64px!important}
+  .a-s0{padding-bottom:48px!important}
+  .a-s{padding:48px 0!important}
+  .a-sl{padding-top:48px!important}
+  .a-sh{font-size:26px!important}
+  .a-sec{padding:64px 0!important}
+  .a-sec-w{padding-top:64px!important;padding-bottom:64px!important}
+  .a-h2{font-size:28px!important}
+  .a-pb{padding-bottom:64px!important}
+  .a-pt{padding-top:48px!important}
+  .a-mb{margin-bottom:32px!important}
+  .a-inv{margin-top:64px!important;padding-top:48px!important}
+  .a-build{padding:64px 0!important}
+  .rlay aside{order:-1}   /* Sara's mobile role board: the apply card above the description */
+  .a-rhero-in{padding-top:32px!important;padding-bottom:56px!important}
+  .a-rh1{font-size:34px!important}
+  .a-rmain{padding-top:64px!important;padding-bottom:48px!important}
+  .a-rlead{font-size:20px!important}
+  .a-rh2{margin:48px 0 16px!important;padding-top:32px!important;font-size:24px!important}
+  .a-apply{padding:64px 0 72px!important}
+  .a-legal{padding-top:48px!important;padding-bottom:72px!important}
+  .a-apply-w{padding-top:64px!important;padding-bottom:72px!important}
+  .a-pb72{padding-bottom:72px!important}
+  .a-intro-s{padding-top:64px!important;padding-bottom:48px!important}
+  .a-lead{font-size:20px!important}
+  .a-feat{margin-bottom:48px!important}
+  .a-form{padding:24px!important}
+  .a-cta{padding:48px 0!important}
+  .a-cta-h{font-size:30px!important}
+  /* (10 Dec, Krispin) the CTA buttons stack at one width (the column's), text centred */
+  .a-cta .a-btn{width:100%;justify-content:center;box-sizing:border-box}   /* CTA bands only; other buttons keep Sara's widths */
+}
+
+/* Sara's six diagram options (DiagramA to F), shown in place of the flow with ?diagram=A..F */
+.adg{display:none}
+.adg.is-on{display:block}
+
+/* (10 Dec, Krispin) article pages: Sara has no article design. Body column and type as her Legal page; pull quote and notes are common patterns */
+.art{max-width:760px;margin:0 auto}
+.art>p:first-child{margin-top:0}
+.art h2:first-child{margin-top:0}
+.art p{font-size:17px;line-height:1.75}
+.art strong{font-weight:600;color:#001334}
+.art .art-q{margin:48px 0;padding:0 0 0 28px;border-left:2px solid #EAB358}
+.art .art-q p{margin:0;font-family:'Space Grotesk',sans-serif;font-size:24px;font-weight:500;line-height:1.45;color:#001334}
+.art sup{line-height:0}
+.art .art-n{font-weight:600;color:#147A82;text-decoration:none;transition:color var(--ax-out) var(--ax-ease)}
+.art .art-n:hover,.art .art-n:focus-visible{color:#001334;text-decoration:underline;transition-duration:var(--ax-in)}
+.art-src{margin-top:64px;padding-top:40px;border-top:1px solid #DDD8CF}
+.art-src h2{margin-top:0!important}
+.art-src ol{margin:0;padding-left:24px}
+.art-src li{font-size:14px!important;line-height:1.65!important;overflow-wrap:anywhere;scroll-margin-top:24px}
+.art-src li:target{background:rgba(234,179,88,.18)}
+@media (max-width:767px){
+  .art-cover{margin-bottom:48px!important}
+  .art p{font-size:16px}
+  .art .art-q{margin:36px 0;padding-left:20px}
+  .art .art-q p{font-size:20px}
+  .art-meta{margin-top:24px!important;font-size:14px!important}
+}
+
+/* (10 Dec, Krispin) RIA Market Monitor: layout as the live page (copy and cover left, form right), on navy */
+.ria{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:64px;align-items:start}
+.ria-l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ria-form label{display:block}
+.ria-form input::placeholder{color:rgba(255,255,255,.75);font-weight:600;font-family:'Space Grotesk',sans-serif}
+.ria-form input:hover{border-color:rgba(243,241,236,.75)!important}
+.ria-form input:focus{border-color:#EAB358!important;box-shadow:0 0 0 1px #EAB358}
+@media (max-width:900px){.ria{grid-template-columns:minmax(0,1fr);gap:48px}}
+@media (max-width:767px){.ria-form .fields{grid-template-columns:minmax(0,1fr)}}

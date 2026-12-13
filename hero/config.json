@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-06-g-45",
+  "version": "2026-12-11-handoff",
   "scroll": {
     "scrollLen": 5000,
     "holdA": 0,
@@ -429,6 +429,7 @@
     "wmHdrX": 0.035,
     "wmHdrY": 0.044,
     "wmHdrH": 0.0416,
+    "wmHdrPx": 35,
     "wmDepth": -3,
     "heroStack": 1,
     "heroLogoRatio": 0.28,
@@ -1071,6 +1072,10 @@
       "aGlow": 0,
       "aNearCap": 0,
       "heroLogoRatio": 0.42,
+      "heroGapEm": 1.5,
+      "heroSubGap": 11,
+      "heroBtnGapM": 28,
+      "heroMobC": 0.5,
       "kShotR": 4,
       "lFov": 80
     }
@@ -1292,7 +1297,7 @@
     "jgGlow": 6,
     "jgGlowA": 0.35,
     "jgGroups": 5,
-    "jgHubR": 30,
+    "jgHubR": 34,
     "jgHubs": 25,
     "jgLabelMin": 10,
     "jgLabelPx": 16,
@@ -1353,14 +1358,14 @@
     "jbLandZ1": 9,
     "jbLandFade": 11,
     "jgTopGapM": 12,
-    "jgMobRot": 1,
+    "jgMobRot": 0,
     "jgMobStretch": 1,
     "jgHubGap": 4,
     "jbLandXM": 26.4,
     "jbLandZ0M": -34,
     "jbLandFadeM": 30,
     "jgRotMin": 1.05,
-    "jgMobStretchMax": 1.25,
+    "jgMobStretchMax": 1.5,
     "jgDenseRef": 390000,
     "jgDenseMin": 0.12,
     "jgRingGap": 6,
@@ -1529,9 +1534,7 @@
     "kMobY1": 19.5,
     "kMobTitleGap": 0,
     "lCsX": 0,
-    "kMobColShots": [
-      5
-    ],
+    "kMobColShots": [],
     "kMobDist2": 48
   },
   "trustSecurity": {
@@ -1660,7 +1663,9 @@
     "seaBrk0": 0.05,
     "seaBrk1": 1.0,
     "seaBrkKeep": 0.08,
-    "seaBrkB": 2.5
+    "seaBrkB": 2.5,
+    "seaBright": 4.5,
+    "seaSize": 1.2
   },
   "insights": {
     "nOn": 1,

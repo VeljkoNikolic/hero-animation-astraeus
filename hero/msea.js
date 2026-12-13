@@ -59,19 +59,34 @@ const css = `
 .ax-ms-sh{background:transparent !important}
 .ax-ms-dot,.ax-ms-sh{box-shadow:0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 24px #001334,0 0 24px #001334,0 0 24px #001334,0 0 24px #001334,0 0 24px #001334,0 0 24px #001334}
 /* (4 Dec, Sara call item 4, Krispin 18:21, S3; 18:23 50% stronger: 1.5 x the layers) readability: a navy shadow layered on the letters, so the waves dim under the words and stay gold around them, with no block shapes */
-.ax-ms-stage h2,.ax-ms-sub,.ax-ms-it,.ax-ms-soc{text-shadow:0 0 2px #001334,0 0 2px #001334,0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 10px #001334,0 0 24px #001334,0 0 24px #001334,0 0 24px #001334,0 0 24px #001334,0 0 24px #001334,0 0 24px #001334}
+/* (9 Dec, Krispin 15:07) desktop: the glow 70% less than the original, as the rest of the site (.75 to .3) */
+.ax-ms-stage h2,.ax-ms-sub,.ax-ms-it,.ax-ms-soc{text-shadow:0 0 2px rgba(0,19,52,.3),0 0 2px rgba(0,19,52,.3),0 0 10px rgba(0,19,52,.3),0 0 10px rgba(0,19,52,.3),0 0 10px rgba(0,19,52,.3),0 0 10px rgba(0,19,52,.3),0 0 10px rgba(0,19,52,.3),0 0 10px rgba(0,19,52,.3),0 0 10px rgba(0,19,52,.3),0 0 10px rgba(0,19,52,.3),0 0 10px rgba(0,19,52,.3),0 0 24px rgba(0,19,52,.3),0 0 24px rgba(0,19,52,.3),0 0 24px rgba(0,19,52,.3),0 0 24px rgba(0,19,52,.3),0 0 24px rgba(0,19,52,.3),0 0 24px rgba(0,19,52,.3)}   /* (8 Dec, Krispin 14:42) desktop: 25% less strong */
+/* (9 Dec, Krispin 15:20) mobile: 10% less (.5 to .45) */
+@media (max-width:767px){.ax-ms-stage h2,.ax-ms-sub,.ax-ms-it,.ax-ms-soc{text-shadow:0 0 2px rgba(0,19,52,.45),0 0 2px rgba(0,19,52,.45),0 0 10px rgba(0,19,52,.45),0 0 10px rgba(0,19,52,.45),0 0 10px rgba(0,19,52,.45),0 0 10px rgba(0,19,52,.45),0 0 10px rgba(0,19,52,.45),0 0 10px rgba(0,19,52,.45),0 0 10px rgba(0,19,52,.45),0 0 10px rgba(0,19,52,.45),0 0 10px rgba(0,19,52,.45),0 0 24px rgba(0,19,52,.45),0 0 24px rgba(0,19,52,.45),0 0 24px rgba(0,19,52,.45),0 0 24px rgba(0,19,52,.45),0 0 24px rgba(0,19,52,.45),0 0 24px rgba(0,19,52,.45)}}   /* (8 Dec, Krispin) mobile: the text glow at half strength */
 .ax-ms-void{position:absolute;inset:0;pointer-events:none}
 /* mobile: stacked, as Krispin's M TEXTS (left), desktop copy */
 .ax-msea.is-mob .ax-ms-stage{width:358px;height:auto}
 .ax-msea.is-mob .ax-ms-stage h2{position:relative;left:0;top:0;width:auto;text-align:left;white-space:normal;font-size:30px;line-height:1.15}
-.ax-msea.is-mob .ax-ms-sub{position:relative;left:0;top:0;width:auto;text-align:left;margin-top:10px;font-size:15px;line-height:1.3}.ax-msea.is-mob .ax-ms-badge{display:none}
+.ax-msea.is-mob .ax-ms-sub{position:relative;left:0;top:0;width:auto;text-align:left;margin-top:10px;font-size:15px;line-height:1.3}
 .ax-msea.is-mob .ax-ms-it{position:relative;left:0 !important;top:0 !important;width:auto;padding-left:34px;margin-top:22px}
 .ax-msea.is-mob .ax-ms-it.ax-ms-soc{padding-left:0;margin-top:26px}
 .ax-msea.is-mob .ax-ms-it h3{font-size:17px;margin-bottom:6px}.ax-msea.is-mob .ax-ms-soc h3{font-size:19px}
 .ax-msea.is-mob .ax-ms-it p{font-size:14px}
 .ax-msea.is-mob .ax-ms-dot{left:0 !important;top:1px !important;width:16px;height:16px}
 .ax-msea.is-mob .ax-ms-it .ax-ms-dot{position:absolute}
-.ax-msea.is-mob .ax-ms-ln{left:8px}`;
+.ax-msea.is-mob .ax-ms-ln{left:8px}
+.ax-ms-list,.ax-ms-in{display:contents}
+/* (7 Dec, Krispin) mobile: title and subline at the other sections' title sizes, left aligned, fixed; SOC 2, the badge and the six items
+   at card sizes (J, K and L cards) in a list that scrolls under them, faded at its edges; the next scroll at its end moves on */
+.ax-msea.is-mob .ax-ms-stage h2{font-size:var(--t-d3,27.5px);line-height:normal}
+.ax-msea.is-mob .ax-ms-sub{margin-top:13px;font-size:var(--t-body,14px);line-height:normal}
+.ax-msea.is-mob .ax-ms-list{display:block;position:relative;overflow:hidden;margin-top:0}
+.ax-msea.is-mob .ax-ms-in{display:block;position:relative;padding:0 0 8px}
+.ax-msea.is-mob .ax-ms-in>.ax-ms-sub{margin-bottom:24px}
+.ax-msea.is-mob .ax-ms-it.ax-ms-soc{margin-top:0}
+.ax-msea.is-mob .ax-ms-it h3{font-size:var(--t-bodyl,18.8px);line-height:normal}.ax-msea.is-mob .ax-ms-soc h3{font-size:calc(var(--t-bodyl,18.8px)*1.2)}
+.ax-msea.is-mob .ax-ms-it p{font-size:var(--t-body,14px);line-height:normal}
+.ax-msea.is-mob .ax-ms-badge.is-ok{display:block;position:relative;left:0 !important;top:0 !important;width:64px;margin-top:16px}`;
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 // desktop positions (1440 x 900 stage, Krispin's desktop layout): SOC 2 left; column A with its chain line; column B
 // (4 Dec, Sara's Figma "M Layout", 1:1; Krispin: clean grid, 14 px dots) rows 368 / 520 / 672; column A text x 624, dot centre
@@ -99,6 +114,10 @@ const segEls = [...stage.querySelectorAll('.ax-ms-seg')], badgeEl = stage.queryS
 [lnEl, ...segEls].forEach(e => { const sh = e.cloneNode(false); sh.classList.add('ax-ms-sh'); sh.setAttribute('aria-hidden', 'true'); e.before(sh);
   const sync = () => { sh.style.cssText = e.style.cssText; }; sync(); new MutationObserver(sync).observe(e, { attributes: true, attributeFilter: ['style'] }); });
 stage.append(lnEl, ...segEls);
+// (7 Dec, Krispin) the list (SOC 2, badge, items, links): a clip and a moving inner; display:contents on desktop, so the desktop layout is untouched
+const listEl = document.createElement('div'), inEl = document.createElement('div'); listEl.className = 'ax-ms-list'; inEl.className = 'ax-ms-in'; listEl.appendChild(inEl);
+[...stage.children].forEach(n => inEl.appendChild(n)); stage.appendChild(listEl);   /* (8 Dec, Krispin) mobile: the title and subline scroll with the list (the whole column); desktop: display:contents, same order */
+const LS = { s: 0, max: 0, no: 1, on: false };
 badgeEl.addEventListener('load', () => badgeEl.classList.add('is-ok')); if (badgeEl.complete && badgeEl.naturalWidth) badgeEl.classList.add('is-ok');
 const socEl = stage.querySelector('.ax-ms-soc'), aEls = [...stage.querySelectorAll('.ax-ms-a')], bEls = [...stage.querySelectorAll('.ax-ms-b')];
 const dotsFor = (els, x, mob) => els.forEach((e, i) => { const d = document.createElement('div'); d.className = 'ax-ms-dot'; e.appendChild(d); e._dot = d; });
@@ -144,7 +163,7 @@ const xOfJS = u => u >= S.seaKneeZ ? 1 : Math.pow(Math.hypot(S.seaCamY, S.seaCam
 const W3 = (w, u, t) => { const [qx, qz] = wJS(w, u, t), s = sOfJS(qz), h = hJS(qx, qz, t); return [qx * xOfJS(qz), h * (qz < S.seaKneeZ ? s * (S.seaCamZ - S.seaKneeZ) / (S.seaCamZ - zOfJS(qz)) : 1), zOfJS(qz), h]; };
 const wJS = (x, z, t) => [x + S.seaSway * Math.sin(0.22 * z + 0.4 * Math.sin(0.13 * x) + t * S.seaSwayS), z + 0.7 * S.seaSway * Math.sin(0.19 * x + 0.3 + t * S.seaSwayS * 0.8)];
 const U = { uT: { value: 0 }, uP: { value: 0 }, uPR: { value: 1 }, uAmp: { value: S.seaAmp }, uSway: { value: S.seaSway }, uSwayS: { value: S.seaSwayS }, uSpeed: { value: S.seaSpeed },
-  uA0: { value: S.tA0 }, uDA: { value: S.tDA }, uLock: { value: S.seaLockS }, uPre: { value: S.tPre }, uScat: { value: S.seaScatter }, uK0: { value: 1 }, uMinPx: { value: S.seaMinPx ?? 0 }, uHW: { value: 0.05 }, uOWK: { value: 1 }, uScatOn: { value: S.seaScatOn ?? 0 }, uLooseKeep: { value: 1 }, uLag: { value: new THREE.Vector3() },
+  uA0: { value: S.tA0 }, uDA: { value: S.tDA }, uLock: { value: S.seaLockS }, uPre: { value: S.tPre }, uScat: { value: S.seaScatter }, uK0: { value: 1 }, uMinPx: { value: S.seaMinPx ?? 0 }, uPxK: { value: 1 }, uHW: { value: 0.05 }, uOWK: { value: 1 }, uScatOn: { value: S.seaScatOn ?? 0 }, uLooseKeep: { value: 1 }, uLag: { value: new THREE.Vector3() },
   uCol: { value: new THREE.Vector3(...hex(S.colSea)) }, uCrC: { value: new THREE.Vector3(...hex(S.colCrest)) }, uCrest: { value: S.seaCrest }, uCrT: { value: S.seaCrestTint ?? 0.35 }, uLin: { value: S.seaLinear ? 1 : 0 }, uBright: { value: S.seaBright },
   uFar: { value: S.seaFar }, uBrk: { value: 0 }, uBrkKeep: { value: S.seaBrkKeep ?? 0.25 }, uBrkRow: { value: S.seaRow }, uBrkCol: { value: S.seaCol }, uBrkB: { value: S.seaBrkB ?? 1 }, uZ0: { value: -90 }, uFoot: { value: 0 }, uFootLen: { value: S.seaFootLen ?? 0.45 }, uLooseH: { value: S.seaLooseH ?? 1.2 }, uLooseBlur: { value: S.seaLooseBlur ?? 0.8 }, uKz: { value: S.seaKneeZ }, uKk: { value: S.seaStretchK }, uCamZ: { value: S.seaCamZ }, uFocus: { value: S.seaFocus }, uFocusFar: { value: S.seaFocusFar }, uFocusNear: { value: S.seaFocusNear }, uNearBlur: { value: S.seaNearBlur }, uBokeh: { value: S.seaBokeh }, uBokehDim: { value: S.seaBokehDim }, uShine: { value: S.seaShine }, uShineSpd: { value: S.seaShineSpd }, uCamY: { value: S.seaCamY }, uXp: { value: S.seaStretchXP }, uCore: { value: S.seaCore }, uBlur: { value: S.seaBlur }, uRef: { value: 20 }, uNOut: { value: 0 } };
 Object.assign(U, FL.uniforms);
@@ -152,7 +171,7 @@ const mat = new THREE.ShaderMaterial({ uniforms: U, transparent: true, depthWrit
   blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
   vertexShader: `
     attribute float aR; attribute float aB; attribute float aS; attribute float aBand; attribute float aK; attribute float aArr; attribute float aAsg;
-    uniform float uBrk, uBrkKeep, uBrkRow, uBrkCol, uBrkB, uOWK; float km = 0.0, kv = 1.0, kbr = 0.0; uniform vec3 uLag; uniform float uMinPx, uLooseKeep, uHW, uScatOn; uniform float uT, uP, uPR, uAmp, uSway, uSwayS, uSpeed, uA0, uDA, uLock, uPre, uScat, uK0, uCrest, uBright, uFar, uBlur, uRef, uZ0, uFoot, uFootLen, uLooseH, uLooseBlur, uKz, uKk, uCamZ, uCamY, uXp, uFocus, uFocusFar, uFocusNear, uNearBlur, uBokeh, uBokehDim, uShine, uShineSpd;
+    uniform float uBrk, uBrkKeep, uBrkRow, uBrkCol, uBrkB, uOWK; float km = 0.0, kv = 1.0, kbr = 0.0; uniform vec3 uLag; uniform float uPxK; uniform float uMinPx, uLooseKeep, uHW, uScatOn; uniform float uT, uP, uPR, uAmp, uSway, uSwayS, uSpeed, uA0, uDA, uLock, uPre, uScat, uK0, uCrest, uBright, uFar, uBlur, uRef, uZ0, uFoot, uFootLen, uLooseH, uLooseBlur, uKz, uKk, uCamZ, uCamY, uXp, uFocus, uFocusFar, uFocusNear, uNearBlur, uBokeh, uBokehDim, uShine, uShineSpd;
     float sOf(float u){ return u < uKz ? exp(uKk * (uKz - u)) : 1.0; }
 float zOf(float u){ return u < uKz ? uKz - (exp(uKk * (uKz - u)) - 1.0) / uKk : u; }
     // across: grows with the square root of the distance ratio, so the cross lines still converge with the perspective (s made them fan out)
@@ -216,7 +235,7 @@ float zOf(float u){ return u < uKz ? uKz - (exp(uKk * (uKz - u)) - 1.0) / uKk : 
       // (4 Dec, Krispin 17:57: particles blink on and off, like fireflies) a point smaller than a few screen pixels lights 1, 2 or 4 pixels
       // as it crosses the pixel grid, so it flashes; brighter waves (item 3) made it visible. Points below seaMinPx device pixels are drawn
       // at seaMinPx with the same total light (dimmer per pixel), so they glide instead of blinking. 0 = off
-      { float ps = aS * uPR * clamp(uRef / dz, 0.35, 2.2) * (1.0 + uBokeh * bl); if (ps < uMinPx){ vB *= (ps * ps) / (uMinPx * uMinPx); ps = uMinPx; } gl_PointSize = max(1.0, ps); }
+      { float ps = aS * uPR * uPxK * clamp(uRef / dz, 0.35, 2.2) * (1.0 + uBokeh * bl), mp = uMinPx * uPR * uPxK; if (ps < mp){ vB *= (ps * ps) / (mp * mp); ps = mp; } gl_PointSize = max(1.0, ps); }
       if (aK > 0.5 && fract(aR * 29.31) > uLooseKeep){ gl_PointSize = 0.0; gl_Position = vec4(9.0, 9.0, 9.0, 1.0); }   // (4 Dec, perf test) a share of the loose particles off
       /* (4 Dec, Krispin 13:42) scrolling on to the footer the sea's layer moves up with it; its bottom edge must not cut a straight line, so
          (as O's ocean did) the particles thin out towards the layer's bottom over uFootLen of the screen, only while the footer comes in */
@@ -286,12 +305,18 @@ function fit(){
   /* (6 Dec, Krispin 13:08, "Wide screen O": on a screen wider than 16:10 O's wave ended short of the sides) O's wave is laid out wider by
      how much wider the screen is than 16:10, plus a margin so it runs past the edges. 16:10 and narrower: unchanged */
   { const a = W / Math.max(1, H), r = S.seaOWideRef ?? 1.6; U.uOWK.value = a > r ? (a / r) * (S.seaOWideM ?? 1.15) : 1; } renderer.setSize(W, H, false); U.uPR.value = pr; U.uRef.value = S.seaRef ?? 18; camSet();
+  /* (9 Dec, Sara: the mesh gets thicker on smaller screens; her large monitor, 2557 x 1208 CSS px at 1x, is the look for every screen)
+     the grid's spacing on screen follows the screen height (the lens is fixed), points were a fixed size: points and their minimum
+     size now scale with the height against her 1208 px, in CSS pixels, so line weight and light per area match hers on any screen */
+  U.uPxK.value = Math.max(0.2, H / Math.max(1, S.seaRefH ?? 1208));
   const mob = tsMob(); wrapEl.classList.toggle('is-mob', mob);
   if (mob){ const M = S.mob || {}; stage.style.left = (M.side ?? 16) + 'px'; stage.style.top = (M.titleTop ?? 104) + 'px'; stage.style.width = (W - 2 * (M.side ?? 16)) + 'px'; stage.style.transform = '';
-    const sh = stage.offsetHeight, room = H - (M.titleTop ?? 104) - (M.bottom ?? 20), k = sh > room ? room / sh : 1; stage.style.transform = k < 1 ? `scale(${k.toFixed(3)})` : '';
+    stage.style.transform = '';   /* (7 Dec, Krispin) no shrink to fit: the list scrolls instead */
+    listEl.style.height = Math.max(80, H - (M.titleTop ?? 104) - listEl.offsetTop - (M.bottom ?? 24)) + 'px';
     // the chain line runs through the six dots
     const its = [...aEls, ...bEls], first = its[0], last = its[its.length - 1]; lnEl.style.left = '8px'; lnEl.style.top = (first.offsetTop + 9) + 'px'; lnEl.style.height = (last.offsetTop - first.offsetTop) + 'px';
-    headEl.style.top = (M.titleTop ?? 104) + 'px'; headEl.style.setProperty('--fh', (M.titlePx ?? 30) + 'px'); headEl.style.setProperty('--fs', (M.subPx ?? 15) + 'px'); fitK = 1; return; }
+    headEl.style.top = (M.titleTop ?? 104) + 'px'; headEl.style.setProperty('--fh', (M.titlePx ?? 30) + 'px'); headEl.style.setProperty('--fs', (M.subPx ?? 15) + 'px'); fitK = 1; lsApply(); return; }
+  listEl.style.height = ''; inEl.style.transform = ''; listEl.style.maskImage = listEl.style.webkitMaskImage = ''; LS.max = 0; LS.s = 0;
   // mobile order: A then B in one list; desktop: two columns
   stage.style.width = ''; const k = Math.min(W / 1440, H / 900); fitK = k; stage.style.transform = `scale(${k.toFixed(4)})`; stage.style.left = ((W - 1440 * k) / 2).toFixed(1) + 'px'; stage.style.top = ((H - 900 * k) / 2).toFixed(1) + 'px';
   const hd = G.dot / 2; aEls.forEach(e => { e._dot.style.left = (G.aC - hd - G.aX) + 'px'; e._dot.style.top = (G.dotY - hd) + 'px'; }); bEls.forEach(e => { e._dot.style.left = (G.bC - hd - G.bX) + 'px'; e._dot.style.top = (G.dotY - hd) + 'px'; });
@@ -370,8 +395,28 @@ function frame(){
   segEls.forEach((e, j) => { const a = (j < 2 ? S.cA : S.cB) + (j % 2) * S.cStep, g = R(a + 0.02, a + S.cStep + 0.02, mp); e.style.transform = `scaleY(${g.toFixed(3)})`; e.style.opacity = (1 - no).toFixed(3); }); }
   const lg = R(S.cA + 0.02, S.cA + 2 * S.cStep + 0.02, mp); lnEl.style.transform = `scaleY(${lg.toFixed(3)})`; lnEl.style.opacity = (1 - no).toFixed(3);
   voidEl.style.opacity = (R(S.cSoc - 0.05, S.cSoc + 0.05, mp) * (1 - no)).toFixed(3);
+  LS.no = no; if (tsMob()){ if (mp < 0.5 || no > 0.5) LS.s = 0; lsApply(); }   /* (8 Dec) M is always reached with the column at its top, from either side */
   if (needShow){ needShow = false; if (!MV.cov){ if (window.__axLMFrame) window.__axLMFrame(mp); draw(); } wrapEl.style.visibility = MV.cov ? 'hidden' : 'visible'; }
 }
+function lsApply(){ if (!tsMob()) return; const vis = listEl.clientHeight; LS.max = Math.max(0, inEl.offsetHeight - vis); LS.s = Math.max(0, Math.min(LS.max, LS.s));
+  inEl.style.transform = `translateY(${(-LS.s).toFixed(1)}px)`;
+  const fT = Math.min(16, LS.s), fB = Math.min(48, LS.max - LS.s), g = `linear-gradient(to bottom, transparent 0, #000 ${fT.toFixed(1)}px, #000 ${(vis - fB).toFixed(1)}px, transparent ${vis}px)`;
+  if (listEl.style.maskImage !== g){ listEl.style.maskImage = g; listEl.style.webkitMaskImage = g; } }
+// (7 Dec, Krispin) the list takes the scroll while it can move (registered before the page's own handlers, which it then stops); at
+// either end the scroll goes on to the page (N below, the room above)
+{ const can = d => tsMob() && shown && !MV.cov && mp > 0.97 && LS.no < 0.02 && ((d > 0 && LS.s < LS.max - 0.5) || (d < 0 && LS.s > 0.5));
+  const eat = e => { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); };
+  addEventListener('wheel', e => { if (!can(e.deltaY)) return; eat(e); LS.s += e.deltaY; lsApply(); }, { passive: false, capture: true });
+  /* (8 Dec, Krispin) a slight roadblock at either end: a swipe that starts with the column at its end is held for lsBlockPx (80) of travel
+     before the page takes it (on to N, or back to the room); the swipe that brings the end into view stops there */
+  let ty = null, ty0 = null, own = null;
+  const atEnd = d => tsMob() && shown && !MV.cov && mp > 0.97 && LS.no < 0.02 && ((d > 0 && LS.s >= LS.max - 0.5) || (d < 0 && LS.s <= 0.5));
+  addEventListener('touchstart', e => { ty = ty0 = e.touches[0] ? e.touches[0].clientY : null; own = null; }, { passive: true, capture: true });
+  addEventListener('touchmove', e => { if (ty === null || !e.touches[0]) return; const y = e.touches[0].clientY, d = ty - y;
+    if (own === null){ if (Math.abs(d) < 4) return; own = can(d) ? 'list' : atEnd(d) ? 'block' : false; }
+    if (own === 'block'){ if (Math.abs(ty0 - y) < (S.lsBlockPx ?? 80)){ eat(e); return; } own = false; return; }
+    if (!own) return; eat(e); LS.s += d; ty = y; lsApply(); }, { passive: false, capture: true });
+  addEventListener('touchend', e => { if (own) e.stopImmediatePropagation(); ty = ty0 = null; own = null; }, { capture: true }); }
 const t0 = performance.now();
 // (4 Dec, Krispin 14:03) scroll log: every sea frame (when drawn, the gap, the draw time, the wave clock, progress and camera), so a freeze shows
 let seaSkip = 0; let gLast = t0, gPrev = 0, gS = 0, gClock = 0, gHave = false; const gV = new THREE.Vector3(), gLp = new THREE.Vector3(), gCv = new THREE.Vector3();

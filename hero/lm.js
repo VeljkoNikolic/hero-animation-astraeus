@@ -115,23 +115,36 @@ function* seeds(A, wid, tgt, nR){
    mapping, the crossings, the sprouting, the buffers; at the end one off-screen draw uploads the buffers so the glide's first frame does not */
 function* buildG(SC, key){
   const t0 = performance.now(), tm = {}; let R = null, tS = t0;
+  const as03 = !!(window.__axLMobSig && window.__axLMobSig() && key === 'down' + window.__axLMobSig() + vpKey());   /* (8 Dec, Krispin) mobile: the room as it rests at 03, drawn off screen */
   LM.stage = 'capture issue';
-  const cap = window.__axRoomCapture ? window.__axRoomCapture() : null; tm.issue = Math.round(performance.now() - tS);
+  const cap = window.__axRoomCapture ? window.__axRoomCapture(as03) : null; tm.issue = Math.round(performance.now() - tS);
   LM.stage = 'capture read';
   if (cap){ tS = performance.now(); while (!(R = cap.poll())){ if (cap.failed || performance.now() - tS > CAP_MAX_MS){ if (cap.cancel) cap.cancel(); break; } LM.capWait = cap; yield 'fence'; } LM.capWait = null; tm.capWait = Math.round(performance.now() - tS); tm.read = R ? R.readMs : -1; }
   if (R && R.raw){ LM.stage = 'capture unpack'; tS = performance.now(); const { A: CA, B: CB, N } = R; let n = 0; for (let i = 0; i < N; i++){ if ((++LM.it & 4095) === 0 && performance.now() > LM.dl) yield; if (CB[i * 4 + 2] > 0.5) n++; }
     const D = new Float32Array(n * 6), KD = new Float32Array(n), IX = new Int32Array(n); let j = 0, jk = 0;
     for (let i = 0; i < N; i++){ if ((++LM.it & 4095) === 0 && performance.now() > LM.dl) yield; if (CB[i * 4 + 2] <= 0.5) continue; D[j++] = CA[i * 4]; D[j++] = CA[i * 4 + 1]; D[j++] = CA[i * 4 + 2]; D[j++] = CA[i * 4 + 3]; D[j++] = CB[i * 4]; D[j++] = CB[i * 4 + 1]; IX[jk] = i; KD[jk++] = CB[i * 4 + 3]; }
     R = { data: D, kind: KD, src: IX, n, N, ms: R.ms, col: R.col, core: R.core, coreK: R.coreK, bright: R.bright, cap: R.cap }; tm.unpack = Math.round(performance.now() - tS); }
-  if (!R){ tS = performance.now(); R = window.__axRoomData && window.__axRoomData(); tm.syncCap = Math.round(performance.now() - tS); if (window.__axTRmark) window.__axTRmark('lm: capture fell back to the blocking read', tm.syncCap + ' ms'); }
+  if (!R){ tS = performance.now(); R = window.__axRoomData && window.__axRoomData(as03); tm.syncCap = Math.round(performance.now() - tS); if (window.__axTRmark) window.__axTRmark('lm: capture fell back to the blocking read', tm.syncCap + ' ms'); }
   if (!R) return null;
   LM.stage = 'ndc';
   tS = performance.now(); const W = yield* SC.ndcGen(); tm.ndc = Math.round(performance.now() - tS); tS = performance.now();
   LM.stage = 'filter';
   const A = SC.pts.geometry.attributes, nAll = A.position.count, wid = [];
   for (let i = 0; i < nAll; i++){ if ((++LM.it & 511) === 0 && performance.now() > LM.dl) yield; const x = W[i * 3], y = W[i * 3 + 1]; if (!(W[i * 3 + 2] > 0 && Math.abs(x) <= C0.mg && Math.abs(y) <= C0.mg)) continue; if (A.aK.getX(i) > 0.5 && (A.aR.getX(i) * 29.31 % 1) > SC.U.uLooseKeep.value) continue; wid.push(i); }
+  /* (8 Dec, Krispin: desktop, on the way back into the room the far-left wall, column and plant faded in) the way back plays the way down in
+     reverse and lands on the room's centre view; a way down that leaves from a zone (camera turned) had only taken the room particles on screen
+     then. Room particles off screen in that view but on screen in the centre view take part too: they leave from (and return to) beyond the
+     edge of the screen. Desktop only (mobile: its own 03 preparation) */
+  let homeOn = null;
+  if (!as03 && R.src && key.startsWith('down') && !key.startsWith('down-1,-1,0') && window.__axRoomCapture && !(window.__axLMobSig && window.__axLMobSig())){
+    LM.stage = 'home capture'; tS = performance.now(); const c2 = window.__axRoomCapture('home'); let R2 = null;
+    if (c2){ while (!(R2 = c2.poll())){ if (c2.failed || performance.now() - tS > CAP_MAX_MS){ if (c2.cancel) c2.cancel(); break; } LM.capWait = c2; yield 'fence'; } LM.capWait = null; }
+    if (R2 && R2.raw){ const { A: HA, B: HB, N: HN } = R2; homeOn = new Uint8Array(HN);
+      for (let i = 0; i < HN; i++){ if ((++LM.it & 4095) === 0 && performance.now() > LM.dl) yield; if (HB[i * 4 + 2] > 0.5 && Math.abs(HA[i * 4]) <= 1 && Math.abs(HA[i * 4 + 1]) <= 1) homeOn[i] = 1; } }
+    tm.home = Math.round(performance.now() - tS); }
   const D = R.data, KD = R.kind, rid = [];
-  for (let i = 0; i < R.n; i++){ if ((++LM.it & 511) === 0 && performance.now() > LM.dl) yield; const k = Math.round(KD[i]), x = D[i * 6], y = D[i * 6 + 1]; if (Math.abs(x) <= 1 && Math.abs(y) <= 1 && ((k >= 16 && k <= 19) || k === 31)) rid.push(i); }
+  for (let i = 0; i < R.n; i++){ if ((++LM.it & 511) === 0 && performance.now() > LM.dl) yield; const k = Math.round(KD[i]), x = D[i * 6], y = D[i * 6 + 1]; if (!((k >= 16 && k <= 19) || k === 31)) continue;
+    if (Math.abs(x) <= 1 && Math.abs(y) <= 1) rid.push(i); else if (homeOn && homeOn[R.src[i]]){ rid.push(i); tm.homeAdd = (tm.homeAdd || 0) + 1; } }
   const nW = wid.length, nR = rid.length; if (!nW || !nR) return null;
   const px = new Float32Array(nW), py = new Float32Array(nW), rx = new Float32Array(nR), ry = new Float32Array(nR);
   for (let j = 0; j < nW; j++){ px[j] = W[wid[j] * 3]; py[j] = W[wid[j] * 3 + 1]; } for (let i = 0; i < nR; i++){ rx[i] = D[rid[i] * 6]; ry[i] = D[rid[i] * 6 + 1]; }
@@ -267,11 +280,18 @@ function roomFade(o){ if (!roomCv) roomCv = document.querySelector('canvas.ax-ca
   const SC = window.__axSeaCore; if (!SC || !window.__axRoomData || !window.__axAt || !window.__axLSig) return;
   const at = window.__axAt(), mp = SC.shown ? (window.__axMHook ? window.__axMHook.p : 0) : 0; let want = null;
   if (!at.anim){
-    if (at.L && mp < 0.0005 && !(window.__axLBusy && window.__axLBusy())) want = 'down' + window.__axLSig() + vpKey();
-    else if (at.M && mp > 0.99 && SC.camTO < 1e-3){
+    const ms03 = window.__axLMobSig && window.__axLMobSig();   /* (8 Dec, Krispin) mobile: the way down is always from 03, prepared from the moment the room is reached, whatever the view */
+    if (ms03 && (at.Lr ?? at.L) && mp < 0.0005) want = 'down' + ms03 + vpKey();
+    else if ((at.Lr ?? at.L) && mp < 0.0005 && !(window.__axLBusy && window.__axLBusy())) want = 'down' + window.__axLSig() + vpKey();
+    else if ((at.Mr ?? at.M) && mp > 0.99 && SC.camTO < 1e-3){   /* (8 Dec) the way back is prepared wherever the page rests in M, as the way down in the room */
       if (window.__axLSig() !== '-1,-1,0'){ if (window.__axLHome) window.__axLHome(); LM.homeT = performance.now(); }   // the way back lands on the centre view
       else if (performance.now() - LM.homeT > 150 && !window.__axLMRevOK()) want = 'up-1,-1,0' + vpKey(); } }
-  if (LM.job && ((want && LM.job.key !== want) || (!at.L && !at.M))) cancelJob();   // a moment with no wish (the camera settling) does not drop the work
+  if (LM.job && ((want && LM.job.key !== want) || (!(at.Lr ?? at.L) && !(at.Mr ?? at.M)))) cancelJob();   /* (8 Dec, Krispin option C) built wherever the page rests in the room (at.Lr), not only at the exact stop */   // a moment with no wish (the camera settling) does not drop the work
   if (want && !LM.cache.has(want) && !LM.job && !LM.failed.has(want)) LM.job = { key: want, gen: buildG(SC, want), t0: performance.now(), frames: 0, maxStep: 0, work: 0, maxAt: '' };
-  if (LM.job) runJob(at.wait ? LM.budWait : LM.bud); })();   /* (5 Dec, 20:03) while a glide waits for it, the job gets 24 ms a frame (was 12): the wait is about a third as long */
+  /* (11 Dec, Krispin; Sara call 10 Dec: Advisors to Firm Leadership "really choppy", desktop) the job pauses while the room's camera moves
+     between zones on desktop: its frames overran their budget (Krispin's log: 45 ms a frame on average, up to 177 ms, with the job running;
+     1.8 ms without), so every turn played at a few frames a second. It is not dropped; it goes on once the camera is still, and as before
+     whenever a glide is waiting for it. Mobile unchanged */
+  const lMove = !(window.__axLMobSig && window.__axLMobSig()) && !at.wait && !!(window.__axLBusy && window.__axLBusy());
+  if (LM.job && !lMove) runJob(at.wait ? LM.budWait : LM.bud); })();   /* (5 Dec, 20:03) while a glide waits for it, the job gets 24 ms a frame (was 12): the wait is about a third as long */
 window.__axLM = { LM };

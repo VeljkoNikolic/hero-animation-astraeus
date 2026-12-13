@@ -213,9 +213,85 @@
     });
   }
 
+  // (7 Dec, Krispin; Figma "Mobile Structure") mobile E: the same copy, one item at a time. E1 is the title over the sphere, as before.
+  // From E2 the title fades out, the sphere is larger and lower (bleeding off both sides, hero.js), one product screen at a time
+  // orbits in from the right to the front, as on desktop, centred on the sphere, and the active item's text fades in under it, with
+  // the desktop counter ("01 – 03", gold) above it as an eyebrow. The text keeps its natural height; the screen shrinks to leave room
+  /* (7 Dec, Krispin 10:41) mobile: screen 3 (Lens) laid out wider so it has the height of screens 1 and 2 at the text width. The prompt
+     stretches, the two number cards share the extra width (white space on their right), the chart plot stretches horizontally and its
+     month labels and legend move with it (text is not scaled). lw = 529 restores the desktop layout */
+  function lensSet(N, lw){
+    if (!N || +N.dataset.lw === lw) return; const L = N.querySelector('.ax-pj-lens'); if (!L) return; N.dataset.lw = lw;
+    const base = 529, ex = lw - base, on = ex > 0.5, q = L.querySelector('.ax-pj-q'), card = L.querySelector('.axps-023'), k0 = L.querySelector('.axps-023-kc0'), k1 = L.querySelector('.axps-023-kc1'), cg = L.querySelector('.ax-pj-cg');
+    N.dataset.w = String(on ? lw : base); L.style.width = on ? lw + 'px' : ''; if (q) q.style.width = on ? (lw - 40) + 'px' : ''; if (card) card.style.width = on ? lw + 'px' : '';
+    const kw = (lw - 48) / 2; if (k0) k0.style.width = on ? kw + 'px' : ''; if (k1){ k1.style.width = on ? kw + 'px' : ''; k1.style.left = on ? (28 + kw) + 'px' : ''; }
+    if (!cg) return; const svg = cg.querySelector('svg'), sx = 1 + ex / (510 * 0.8);
+    if (svg){ svg.setAttribute('preserveAspectRatio', on ? 'none' : 'xMidYMid meet'); svg.setAttribute('width', on ? (510 * sx).toFixed(2) : '510'); svg.style.overflow = 'visible'; }
+    cg.querySelectorAll('[class*="axps-023-t-x"]').forEach(e => { e.style.translate = ''; const c = (parseFloat(getComputedStyle(e).left) || 0) + e.offsetWidth / 2; e.style.translate = on ? ((c - 60) * (sx - 1)).toFixed(2) + 'px 0' : ''; });
+    cg.querySelectorAll('.axps-023-t-lu,.axps-023-t-lb,.axps-023-t-ld').forEach(e => { e.style.translate = on ? (510 * (sx - 1)).toFixed(2) + 'px 0' : ''; });
+    delete N.dataset.kf;
+  }
+  function stepM(o){
+    const { t, W, H, vis } = o, e0 = Math.min(1, Math.max(0, o.cbE[0])), a = Math.min(2, Math.max(0, t - 1)), s = Math.round(a), app = appear(o);
+    const cp = o.copy, hc = (window.axHero && window.axHero.config && window.axHero.config.story) || {}, TK = hc.eMobTextK ?? 1.25;
+    // (7 Dec, Krispin 10:30) E1: the title centred on the screen, both ways
+    if (o.title){ const cw = W - 2 * (parseFloat(cp.style.left) || 16); o.title.style.textAlign = 'center'; o.title.style.width = cw.toFixed(0) + 'px'; o.title.style.maxWidth = 'none'; cp.style.width = cw.toFixed(0) + 'px';   // (10:36) the title box spans the column, so the centring is to the screen
+      cp.style.top = (H / 2 - o.title.offsetTop - o.title.offsetHeight / 2).toFixed(1) + 'px'; }
+    const cTop = parseFloat(cp.style.top) || 0;
+    if (o.title){ const f = +(o.title.style.opacity || 1); o.title.style.opacity = (f * (1 - sm(e0 / 0.5))).toFixed(3); }
+    /* (7 Dec, Krispin 09:44) the item text eMobTextK (1.25) x larger. The visible items are runtime copies outside the column's layout
+       (aria-hidden), so the column, and with it the E1 title's place, keeps the size of the original items; the originals stay
+       in the page for reading tools, invisible */
+    if (!st.mw){ st.mw = document.createElement('div'); st.mw.className = 'ax-e-mob'; st.mw.setAttribute('aria-hidden', 'true');
+      st.mw.style.cssText = 'position:absolute;left:0;top:0;pointer-events:none';
+      st.cntM = document.createElement('div'); st.cntM.className = 'ax-e-cnt'; st.mw.appendChild(st.cntM);
+      st.mb = o.blocks.map(b => { const c = b.cloneNode(true); c.removeAttribute('data-ax'); c.style.cssText = 'position:absolute;left:0;top:0;width:100%;margin:0'; st.mw.appendChild(c); return c; });
+      cp.appendChild(st.mw); }
+    const fk = W + 'x' + H + ':' + TK + ':' + (document.fonts ? document.fonts.status : '');
+    if (st.mfk !== fk){ st.mfk = fk; const b0 = o.blocks[0], h3 = b0.querySelector('h3'), p = b0.querySelector('p'), fs = e => parseFloat(getComputedStyle(e).fontSize) || 16;
+      const body = parseFloat(getComputedStyle(cp).getPropertyValue('--t-body')) || fs(p);
+      st.mb.forEach(c => { const ch = c.querySelector('h3'), cpp = c.querySelector('p'); if (ch) ch.style.fontSize = (fs(h3) * TK).toFixed(2) + 'px'; if (cpp){ cpp.style.fontSize = (fs(p) * TK).toFixed(2) + 'px'; cpp.style.position = 'static'; cpp.style.top = 'auto'; } c.style.opacity = '0'; });
+      st.cntM.style.cssText = 'position:absolute;left:0;font:600 ' + (body * 0.8 * TK).toFixed(2) + 'px/1.2 "Public Sans",sans-serif;letter-spacing:0;color:#EAB358;white-space:nowrap';
+      st.cntG = body * 1.32; }
+    st.mw.style.width = (W - 2 * (parseFloat(cp.style.left) || 16)).toFixed(0) + 'px';
+    o.blocks.forEach(b => { b.style.opacity = '0'; b.style.pointerEvents = 'none'; });
+    const C9 = st.cntM; C9.textContent = '0' + (s + 1) + ' – 03';
+    const cntH = C9.offsetHeight, cntG = st.cntG || 20;
+    let tH = 0; st.mb.forEach(c => { tH = Math.max(tH, c.offsetHeight); }); tH += cntH + cntG;
+    { const ar12 = Math.max(...o.nodes.slice(0, 2).map(N => (+N.dataset.h) / (+N.dataset.w))); lensSet(o.nodes[2], Math.max(529, Math.round(470 / ar12))); }
+    const S = o.sph, ar0 = Math.max(...o.nodes.map(N => (+N.dataset.h) / (+N.dataset.w))), wk = () => 1;   // (10:36, Krispin) every screen the text block's width (no desktop compaction)
+    const gap = (hc.eMobGap ?? 0.057) * H, bot = H - (hc.eMobBot ?? 24);
+    /* (7 Dec, Krispin 10:30: screens much larger) the text sits at the bottom (eMobBot from the edge); the screen fills the band between
+       the header and the text: the full content width where the height allows, centred in the band */
+    const side = parseFloat(cp.style.left) || 16, top0 = (window.axHero && window.axHero.config && window.axHero.config.wordmark && window.axHero.config.wordmark.heroHdrPx) || 120;
+    /* (10:48, Krispin) screen and text as one group, a short gap (eMobGapPx 32) between them, centred on the screen (kept below the
+       header and above the bottom margin). The slot takes the tallest screen, so the text does not move between steps */
+    const gap2 = hc.eMobGapPx ?? 32, room = Math.max(80, bot - top0 - gap2 - tH);
+    const hS = Math.max(...o.nodes.map(N => { const a = (+N.dataset.h) / (+N.dataset.w); return Math.min(W - 2 * side, room / a) * a; }));
+    const gH = hS + gap2 + tH, gTop = Math.min(Math.max(top0, S.y - gH / 2), bot - gH)   /* (10:58, Krispin) centred on the sphere (kept below the header and above the bottom margin) */, yText = gTop + hS + gap2, band = room, cyS = gTop + hS / 2;
+    st.mw.style.top = (yText - cTop).toFixed(1) + 'px';
+    const tIn = sm((e0 - 0.5) / 0.5);
+    let cOp = 0;
+    st.mb.forEach((c, i) => { const ki = Math.max(0, 1 - Math.abs(a - i) * 2), op = sm(ki) * tIn * vis; cOp = Math.max(cOp, op);
+      c.style.opacity = op.toFixed(3); c.style.top = (cntH + cntG).toFixed(1) + 'px'; });
+    C9.style.top = '0px'; C9.style.opacity = cOp.toFixed(3);
+    // screens: the desktop orbit (right -> front -> left), radius wide enough that the side places are off screen; a screen shows only
+    // as it swings to the front, so one screen at a time comes in from the right and leaves to the left
+    const Rx = W * (hc.eMobRx ?? 0.8), TAU = 2 * Math.PI / 3;
+    o.nodes.forEach((N, j) => {
+      let th = Math.PI / 2 - (j - a) * TAU, em = 1;
+      if (j === 0){ const e = sm(app / 0.85); th -= Math.PI * (1 - e); em = e; }
+      else if (j === 1){ const e = sm((app - 0.2) / 0.8); th -= (Math.PI / 3) * (1 - e); em = e; }
+      else { em = sm((th + Math.PI / 2) / (Math.PI / 3)); }
+      const wJ = Math.max(120, Math.min(W - 2 * side, band / ((+N.dataset.h) / (+N.dataset.w)))), d = (Math.sin(th) + 1) / 2, sc = (0.42 + 0.58 * d * d), w = wJ * sc, x = W / 2 + Rx * Math.cos(th) - w / 2, cy = cyS;   // (10:36) each screen its own fit: the text width where its height allows
+      const rest = sm(1 - Math.abs(a - Math.round(a)) / 0.06) * sm((app - 0.94) / 0.06);
+      placeC(N, x, cy, w, wJ / (+N.dataset.w), app > 0.002 ? sm((d - 0.3) / 0.6) * em * vis : 0, 10 + Math.round(d * 10), (1 - d) * 2 + 4 * (1 - em), rest);
+    });
+  }
+
   window.__axEHook = {
     on: () => ['a', 'c', 'e', 'h'].includes(st.mode),
-    step(o){ st.dbg = { sph: o.sph, W: o.W, H: o.H }; ({ a: stepA, c: stepC, e: stepE, h: stepH })[st.mode](o); },
+    step(o){ st.dbg = { sph: o.sph, W: o.W, H: o.H }; if (document.querySelector('.ax-mobile')){ if (st.mw) st.mw.style.display = ''; stepM(o); return; } if (st.mw) st.mw.style.display = 'none'; if (o.nodes[2] && o.nodes[2].dataset.lw) lensSet(o.nodes[2], 529); ({ a: stepA, c: stepC, e: stepE, h: stepH })[st.mode](o); },
     setMode(m){ st.mode = m; const h = window.axHero; if (st.cnt) st.cnt.style.display = 'none'; st.colH = null; st.app = null; st.h = null; const cp = document.querySelector('[data-ax="copy"]'); if (cp) cp.style.width = '';
       if (h && h.config && st.base && m === 'off'){ const cfg = JSON.parse(JSON.stringify(h.config)); cfg.story.eSphX = st.base.eSphX; cfg.story.eSphR = st.base.eSphR; h.apply(cfg); }
       else applySphere();

@@ -152,18 +152,42 @@ body{font-family:var(--ax-body);overflow-x:hidden}
 .ax-menu.is-open{opacity:1}
 .ax-menu-logo{position:absolute;fill:var(--ax-white)}
 .ax-menu-nav{position:absolute;left:0;top:0}
-.ax-menu-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.15em}
-.ax-menu-list a{display:inline-block;padding:.08em 0;font:700 calc(var(--t-d3,58px)*var(--mf,1))/1.15 var(--ax-display);letter-spacing:0;
+.ax-menu-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:0}
+.ax-menu-list a{display:inline-block;padding:11px 0;font:400 22px/1.3 var(--ax-body);letter-spacing:0;
   color:var(--ax-white);text-decoration:none;opacity:0;transform:translateY(12px);border-radius:4px;
-  background:linear-gradient(currentColor,currentColor) 0 100%/0 2px no-repeat;
+  background:linear-gradient(currentColor,currentColor) 0 calc(100% - 9px)/0 1px no-repeat;
   transition:opacity .3s ease-out,transform .3s ease-out,color .2s ease-out,background-size .2s ease-out}
 .ax-menu.is-open .ax-menu-list a{opacity:1;transform:none}
 .ax-menu.is-open li:nth-child(2) a{transition-delay:.04s}
 .ax-menu.is-open li:nth-child(3) a{transition-delay:.08s}
 .ax-menu.is-open li:nth-child(4) a{transition-delay:.12s}
-.ax-menu-list a:hover{background-size:100% 2px}
+.ax-menu-list a:hover{background-size:100% 1px}
 .ax-menu-list a[aria-current="page"]{color:var(--ax-gold)}
 .ax-menu-list a:focus-visible{outline:2px solid var(--ax-gold);outline-offset:4px;box-shadow:0 0 0 6px var(--ax-midnight)}
+/* (7 Dec, Krispin) mobile menu = the desktop nav bar: same items and links; Product, Resources and Company open as an accordion
+   (one at a time); top-level items in the desktop nav type (Public Sans 22, underline on hover and when open), the sub-items in the desktop dropdown's (Public Sans 18, gold on hover);
+   Contact us (the desktop pill) is pinned at the bottom; the list scrolls above it when a group is open */
+.ax-menu-nav{bottom:calc(var(--mcta,50px) + 48px + env(safe-area-inset-bottom,0px));overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.ax-menu-b{display:inline-flex;align-items:center;gap:8px;padding:11px 0;margin:0;border:0;cursor:pointer;text-align:left;
+  font:400 22px/1.3 var(--ax-body);letter-spacing:0;color:var(--ax-white);border-radius:4px;
+  background:linear-gradient(currentColor,currentColor) 0 calc(100% - 9px)/0 1px no-repeat;
+  opacity:0;transform:translateY(12px);transition:opacity .3s ease-out,transform .3s ease-out,background-size .2s ease-out}
+.ax-menu-b:hover{background-size:calc(100% - 18px) 1px}
+.ax-menu.is-open .ax-menu-b{opacity:1;transform:none}
+.ax-menu-b:focus-visible{outline:2px solid var(--ax-gold);outline-offset:4px;box-shadow:0 0 0 6px var(--ax-midnight)}
+.ax-menu-dd.is-open .ax-menu-b{background-size:calc(100% - 18px) 1px}
+.ax-menu-chev{width:10px;height:auto;flex:none;transition:transform .2s ease-out}
+.ax-menu-dd.is-open .ax-menu-chev{transform:rotate(180deg)}
+.ax-menu-p{list-style:none;margin:0;padding:0 0 8px 16px}
+.ax-menu-list .ax-menu-p a{display:block;padding:9px 0;font:400 18px/1.3 "Public Sans",system-ui,sans-serif;color:var(--ax-white);background:none;
+  opacity:1;transform:none;transition:color .15s}
+.ax-menu-list .ax-menu-p a:hover,.ax-menu-list .ax-menu-p a:focus-visible{color:var(--ax-gold)}
+.ax-menu.is-open li:nth-child(5) > a,.ax-menu.is-open li:nth-child(5) > .ax-menu-b{transition-delay:.16s}
+.ax-menu.is-open li:nth-child(6) > a,.ax-menu.is-open li:nth-child(6) > .ax-menu-b{transition-delay:.2s}
+.ax-menu.is-open li:nth-child(7) > a,.ax-menu.is-open li:nth-child(7) > .ax-menu-b{transition-delay:.24s}
+.ax-menu.is-open li:nth-child(2) > .ax-menu-b{transition-delay:.04s}
+.ax-menu .ax-menu-cta{position:absolute;bottom:calc(24px + env(safe-area-inset-bottom,0px));--nk:1;opacity:0;transition:opacity .3s ease-out .2s,background-color .15s}
+.ax-menu.is-open .ax-menu-cta{opacity:1}
 
 /* ---------- Mobile profile (767 px and below; class set by the bundle) ----------
    Text sizes come from the mobile values of the type levels.
@@ -509,7 +533,7 @@ body{font-family:var(--ax-body);overflow-x:hidden}
 .ax-pj-q p{margin:0;flex:1}
 .ax-pj-q svg{flex:none}
 .ax-pj-q span + span::before{content:" "}   /* (20 Nov) the Lens question spans the two cards below, at a readable size */
-.ax-mobile .ax-pj{display:none}
+/* (7 Dec, Krispin) mobile E shows the product screens, one at a time (eexp.js stepM) */
 .ax-static .ax-pj{display:none}
 
 /* (20 Nov) Foundation card: three paragraphs; the body steps down so the copy fits above the counter */
@@ -653,10 +677,18 @@ body{font-family:var(--ax-body);overflow-x:hidden}
 /* (3 Dec, final copy, Sara's Figma 1440 x 900) G, H, I: titles Space Grotesk Bold 50 (line 64), bodies Public Sans 25 (line 29);
    G statement box 1116, H and I boxes 1226, I body 1008; title to body 40, H body to body 12; black 25% blur 4 shadow; plain wrap */
 .ax-root:not(.ax-mobile) .ax-wwd{font-size:calc(var(--t-body)*2*var(--tsw,1));line-height:1.28;width:calc(var(--t-body)*44.64*var(--tsw,1));text-wrap:wrap;text-shadow:0 0 4px rgba(0,0,0,.25)}
+/* (11 Dec, Krispin; call with Sara 10 Dec) What we do (G) on two lines on desktop, "existing" closing the first line (a desktop-only break
+   in the copy): the box takes the width of the longer line, up to the page width */
+.ax-root:not(.ax-mobile) .ax-wwd{width:max-content}
 .ax-root:not(.ax-mobile) .ax-problem{width:calc(var(--t-body)*49.04*var(--tsp,1));text-shadow:0 0 4px rgba(0,0,0,.25)}
 .ax-root:not(.ax-mobile) .ax-problem-title{margin-bottom:calc(var(--t-body)*1.6*var(--tsp,1));font-size:calc(var(--t-body)*2*var(--tsp,1));line-height:1.28;text-wrap:wrap}
 .ax-root:not(.ax-mobile) .ax-problem p{line-height:1.16;text-wrap:wrap}
 .ax-root:not(.ax-mobile) .ax-problem p + p{margin-top:calc(var(--t-body)*.48*var(--tsp,1))}
+/* (7 Dec, Krispin) mobile H: title and body left aligned, the box on the 16 px gutters as E */
+.ax-mobile .ax-problem{text-align:left;width:calc(var(--vw)*100 - 32px)}
+/* (7 Dec, Krispin) mobile I: the same, title and body left aligned on the 16 px gutters */
+.ax-mobile .ax-solution{text-align:left;width:calc(var(--vw)*100 - 32px)}
+.ax-mobile .ax-solution p{margin:0}
 .ax-root:not(.ax-mobile) .ax-solution{width:calc(var(--t-body)*49.04*var(--tss,1));text-shadow:0 0 4px rgba(0,0,0,.25)}
 .ax-root:not(.ax-mobile) .ax-solution-title{margin-bottom:calc(var(--t-body)*1.6*var(--tss,1));font-size:calc(var(--t-body)*2*var(--tss,1));line-height:1.28;text-wrap:wrap}
 .ax-root:not(.ax-mobile) .ax-solution p{max-width:calc(var(--t-body)*40.32*var(--tss,1));line-height:1.16;text-wrap:wrap}
@@ -806,7 +838,12 @@ html.ax-nobar::-webkit-scrollbar,html.ax-nobar body::-webkit-scrollbar{display:n
    Cards, labels with their own boxes and the footer keep their own look */
 /* (18:30) outside M: the S3 strength (M keeps 1.5 x); (18:32) 20% less: 1 + 5 + 3 layers (was 1 + 6 + 4) */
 /* (18:35) 10% less again: each layer at 90% */
-:root{--ax-tsh:0 0 2px rgba(0,19,52,.9),0 0 10px rgba(0,19,52,.9),0 0 10px rgba(0,19,52,.9),0 0 10px rgba(0,19,52,.9),0 0 10px rgba(0,19,52,.9),0 0 10px rgba(0,19,52,.9),0 0 24px rgba(0,19,52,.9),0 0 24px rgba(0,19,52,.9),0 0 24px rgba(0,19,52,.9);--ax-tsh-k:0 0 2px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.9),0 0 24px rgba(0,0,0,.9),0 0 24px rgba(0,0,0,.9),0 0 24px rgba(0,0,0,.9)}
+/* (8 Dec, Krispin 14:42) desktop: the text glow 25% less strong (each layer .9 to .675); mobile keeps its own half-strength values below */
+/* (9 Dec, Krispin 15:07, Sara call open item) desktop: the text glow 70% less than the original (each layer .9 to .27); mobile unchanged */
+:root{--ax-tsh:0 0 2px rgba(0,19,52,.27),0 0 10px rgba(0,19,52,.27),0 0 10px rgba(0,19,52,.27),0 0 10px rgba(0,19,52,.27),0 0 10px rgba(0,19,52,.27),0 0 10px rgba(0,19,52,.27),0 0 24px rgba(0,19,52,.27),0 0 24px rgba(0,19,52,.27),0 0 24px rgba(0,19,52,.27);--ax-tsh-k:0 0 2px rgba(0,0,0,.27),0 0 10px rgba(0,0,0,.27),0 0 10px rgba(0,0,0,.27),0 0 10px rgba(0,0,0,.27),0 0 10px rgba(0,0,0,.27),0 0 10px rgba(0,0,0,.27),0 0 24px rgba(0,0,0,.27),0 0 24px rgba(0,0,0,.27),0 0 24px rgba(0,0,0,.27)}
+/* (8 Dec, Krispin) mobile: the text glow at half strength (each layer .9 to .45) */
+/* (9 Dec, Krispin 15:20) mobile: the text glow 10% less (each layer .45 to .405) */
+@media (max-width:767px){:root{--ax-tsh:0 0 2px rgba(0,19,52,.405),0 0 10px rgba(0,19,52,.405),0 0 10px rgba(0,19,52,.405),0 0 10px rgba(0,19,52,.405),0 0 10px rgba(0,19,52,.405),0 0 10px rgba(0,19,52,.405),0 0 24px rgba(0,19,52,.405),0 0 24px rgba(0,19,52,.405),0 0 24px rgba(0,19,52,.405);--ax-tsh-k:0 0 2px rgba(0,0,0,.405),0 0 10px rgba(0,0,0,.405),0 0 10px rgba(0,0,0,.405),0 0 10px rgba(0,0,0,.405),0 0 10px rgba(0,0,0,.405),0 0 10px rgba(0,0,0,.405),0 0 24px rgba(0,0,0,.405),0 0 24px rgba(0,0,0,.405),0 0 24px rgba(0,0,0,.405)}}
 [data-ax=hero-statement],[data-ax=hero-sub],[data-ax=scroll-cue],[data-ax=question],[data-ax=what-we-do],[data-ax=solution],[data-ax=copy],[data-ax=claims],[data-ax=k-title],[data-ax=l-title],.ax-k-hov-txt,.ax-n-h h2,.ax-n-h p,.ax-o-h h2,.ax-o-h p{text-shadow:var(--ax-tsh)!important}
 [data-ax=problem]{text-shadow:var(--ax-tsh-k)!important}
 
@@ -815,7 +852,7 @@ html.ax-nobar::-webkit-scrollbar,html.ax-nobar body::-webkit-scrollbar{display:n
    Shows with the docked logo (after the hero), right edge on the page gutter, centred on the logo; sized by --nk (set by the bundle).
    Dropdowns (Krispin: simple, in the site's style): the K label card's navy panel, white items, gold on hover. Mobile keeps the menu button */
 .ax-nav{position:fixed;top:0;right:0;display:flex;align-items:center;gap:calc(80px * var(--nk,1));opacity:0;visibility:hidden;transform:translateY(-50%);
-  font:400 calc(22px * var(--nk,1))/1.2 var(--ax-body);color:var(--ax-white);text-shadow:0 0 calc(10px * var(--nk,1)) #001334,0 0 calc(10px * var(--nk,1)) #001334,0 0 calc(24px * var(--nk,1)) #001334}
+  font:400 calc(22px * var(--nk,1))/1.2 var(--ax-body);color:var(--ax-white);text-shadow:0 0 calc(10px * var(--nk,1)) rgba(0,19,52,.75),0 0 calc(10px * var(--nk,1)) rgba(0,19,52,.75),0 0 calc(24px * var(--nk,1)) rgba(0,19,52,.75)}
 .ax-nav-l{list-style:none;margin:0;padding:0;display:flex;align-items:center;gap:calc(40px * var(--nk,1))}
 .ax-nav-l > li{position:relative}
 .ax-nav-a,.ax-nav-b{display:inline-flex;align-items:center;gap:calc(8px * var(--nk,1));margin:0;padding:calc(6px * var(--nk,1)) 0;border:0;background:none;color:inherit;font:inherit;text-shadow:inherit;text-decoration:none;cursor:pointer;
@@ -862,7 +899,57 @@ html.ax-nobar::-webkit-scrollbar,html.ax-nobar body::-webkit-scrollbar{display:n
 .ax-f-cta{display:inline-flex;align-items:center;justify-content:center;padding:14px 30px;border-radius:100px;background:#ffffff;color:#000000;font:700 18px/normal var(--ax-body);text-decoration:none;white-space:nowrap}
 .ax-f-cta:hover{background-color:#ebebeb}
 @media (max-width:767px){ .ax-f-r{display:flex;flex-wrap:wrap;gap:40px} .ax-f-cta{margin-top:24px} }
+@media (max-width:767px){ .ax-f-r{flex-direction:column;flex-wrap:nowrap} }   /* (8 Dec, Sara call item 12) mobile footer: one column */
 .ax-f-copy{white-space:nowrap}   /* (5 Dec) one line, as in Figma */
 /* (5 Dec, Krispin 16:11) footer (and nav) weights read heavier than Figma: the code already uses Figma's weights (Bold 700, Regular 400).
    Light text on navy draws heavier in Chrome on macOS with subpixel smoothing; Figma draws it with greyscale smoothing */
 .ax-footer,.ax-nav{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+
+/* (7 Dec, Krispin, option B) mobile K 01: the diagram under the copy at full width (height from its aspect); copy and diagram scroll inside the card */
+.ax-mobile .ax-k-frame.is-kscr .ax-k-shot{bottom:auto;height:var(--ksh,240px)}
+/* (7 Dec, Krispin) the claim line gold, as on desktop */
+.ax-mobile .ax-k-card .ax-k-claim{color:var(--ax-gold);font-weight:600}
+/* (7 Dec, Krispin) mobile K 01: the "Deploy on your terms" paragraph hidden, for room for the diagram (mobile only; desktop keeps it) */
+/* (9 Dec, Sara call item 9) shown again on mobile: Sara needs the text (the card scrolls; its bottom fade shows there is more) */
+/* (7 Dec, Krispin, Figma sketch) mobile K: Learn more as a gold underlined text link (the 25 Nov link style), to save space */
+.ax-root.ax-mobile .ax-k-card .ax-k-more{margin-top:.8em}
+.ax-root.ax-mobile .ax-k-card .ax-k-more-a.ax-btn,.ax-root.ax-mobile .ax-k-card .ax-k-more-a.ax-btn:hover,.ax-root.ax-mobile .ax-k-card .ax-k-more-a.ax-btn:active{display:inline;height:auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none;font:inherit;color:var(--ax-gold);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:.22em}
+.ax-root.ax-mobile .ax-k-card .ax-k-more-a.ax-btn .ax-btn-l{display:inline;padding:0}
+.ax-root.ax-mobile .ax-k-card .ax-k-more{padding-bottom:4px}   /* the underline sits below the line box; the card's scroll mask clips at the card's edge */
+.ax-root.ax-mobile .ax-k-card .ax-k-more-a.ax-btn:active{opacity:.75}
+.ax-root.ax-mobile .ax-k-card .ax-k-more-a.ax-btn:focus-visible{outline:2px solid var(--ax-gold);outline-offset:4px}
+
+/* (7 Dec, Krispin) mobile L: the card's close (as J and K) at the left end of its strip; the swipe hint in place of the call to action */
+.ax-l-mcard .ax-l-mc-x{position:static;display:flex;flex:none;align-items:center;justify-content:center;width:56px;height:56px;box-sizing:border-box;margin:0 -1px 0 0;border:1px solid rgba(255,255,255,.3);border-radius:0;background:none;color:inherit}
+.ax-l-mcta .ax-l-swipe{display:block;margin:10px auto 0}
+/* (8 Dec, Sara and Krispin) mobile J: the section title above the cards ("One Connected Foundation…") removed on mobile only;
+   its room spread over the card (the step title is not moved up to where the title was) */
+.ax-mobile .ax-diff-title{display:none}
+.ax-mobile .ax-diff-block[data-ax-step]{margin-top:var(--jMobTop,40px)}
+/* (9 Dec, Sara call item 5) mobile hero: the subheader at the next section's body size (E's copy, --t-caption) */
+.ax-root.ax-mobile .ax-hero-sub{line-height:1.3}
+/* (9 Dec, Krispin) hero statement line breaks: desktop "AI-Native Infrastructure / for Wealth Management"; mobile "AI-Native /
+   Infrastructure for / Wealth Management", on one line each (the statement shrinks to fit the width instead of wrapping) */
+.ax-br-m{display:none}
+.ax-root.ax-mobile .ax-br-m{display:inline}
+.ax-root.ax-mobile .ax-br-d{display:none}
+.ax-root.ax-mobile .ax-hero-statement{white-space:nowrap;max-width:none}
+/* (9 Dec, Sara call item 6, Krispin option A) mobile room body: one paragraph (no forced break after the first sentence), plain wrap
+   that avoids a one-word last line, instead of balancing the lines (which built a pyramid) */
+.ax-root.ax-mobile .ax-l-title p{text-wrap:pretty}
+.ax-root.ax-mobile .ax-l-title p br{display:none}
+/* (9 Dec, Sara call item 7) mobile room labels: the desktop label without its arrow, one line, centred over the trigger */
+.ax-root.ax-mobile .ax-l-lab .ax-k-lab-arr{display:none}
+.ax-root.ax-mobile .ax-l-lab .ax-k-lab-t{white-space:nowrap;text-align:center}
+/* (9 Dec, Sara call item 8) mobile room cards: the zone's subheader (first line under the name) as the product cards' claim: gold, 600 */
+.ax-l-mcard .ax-l-mc-z p:first-of-type{color:var(--ax-gold);font-weight:600}
+/* (9 Dec, Krispin) mobile room labels at the room's body copy size */
+.ax-root.ax-mobile .ax-l-marks .ax-l-lab .ax-k-lab-t{font-size:var(--t-body)}
+
+/* (9 Dec, Krispin: keep Sara's desktop spacing mix, mobile at 0.55 of desktop) title to body: G/H/I/K 40 -> 22, L/M 24 -> 13;
+   H body to body 12 -> 7 */
+.ax-root.ax-mobile .ax-problem-title,.ax-root.ax-mobile .ax-solution-title,.ax-root.ax-mobile .ax-k-title:not(.ax-l-title) h2{margin-bottom:22px}
+.ax-root.ax-mobile .ax-problem-title + p,.ax-root.ax-mobile .ax-solution-title + p,.ax-root.ax-mobile .ax-k-title:not(.ax-l-title) h2 + p{margin-top:0}
+.ax-root.ax-mobile .ax-problem p + p{margin-top:7px}
+.ax-root.ax-mobile .ax-l-title h2{margin-bottom:13px}
+.ax-root.ax-mobile .ax-l-title h2 + p{margin-top:0}

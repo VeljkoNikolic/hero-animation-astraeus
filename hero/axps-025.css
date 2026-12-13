@@ -1,0 +1,10 @@
+/* (9 Dec, Sara: K 05 Lens popup "Goal status by type"; her colours, 45% less saturated, option C chosen by Krispin) */
+.axps-025{position:relative;width:700px;height:360px;overflow:hidden;contain:layout paint;background:#F3F1EC;font-family:Inter,ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialiased;color:#1F1D1A;--c1:#C4718F;--c2:#D6A173;--c3:#66A966}
+.axps-025-t{position:absolute;left:13px;top:15px;font:600 12.4px/1.2 Inter,ui-sans-serif,system-ui,sans-serif;color:#1F1D1A}
+.axps-025-s{position:absolute;left:13px;top:31px;font:400 10px/1.2 Inter,ui-sans-serif,system-ui,sans-serif;color:#3F3B35}
+.axps-025-l{position:absolute;width:100.6px;left:0;text-align:right;font:400 9.4px/1 Inter,ui-sans-serif,system-ui,sans-serif;color:#2E2B27}
+.axps-025-g{position:absolute;top:58px;height:271.9px;width:1px;background:#E1DDD6}
+.axps-025-b{position:absolute;height:21.5px;box-sizing:border-box;border:1px solid rgba(40,32,20,.55);border-radius:3.5px;display:flex;align-items:center;justify-content:center;font:600 8.6px/1 Inter,ui-sans-serif,system-ui,sans-serif;color:#1F1D1A}
+.axps-025-b.c1{background:var(--c1)}.axps-025-b.c2{background:var(--c2)}.axps-025-b.c3{background:var(--c3)}
+.axps-025-x{position:absolute;top:329.8px;font:400 7.6px/1 Inter,ui-sans-serif,system-ui,sans-serif;color:#5C5750;transform:translateX(-50%)}
+.axps-025-ax{position:absolute;top:319.9px;left:106.6px;width:562.8px;height:1px;background:#BDB7AD}

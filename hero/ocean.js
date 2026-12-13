@@ -29,14 +29,15 @@ const css = `
 .ax-o-h h2{margin:0 auto;max-width:var(--hw,16em);font:700 var(--fh,52px)/var(--hl,1.08) var(--ax-display);letter-spacing:0;text-shadow:var(--hsh,none)}
 .ax-o-h p{margin:var(--pg,.7em) auto 0;max-width:var(--pw,44em);font:400 var(--fs,22px)/var(--pl,1.4) var(--ax-body);text-shadow:var(--psh,none)}
 .ax-o-h .ax-btn{margin-top:var(--bt,32px);color:var(--ax-white);text-decoration:none;pointer-events:auto}
-.ax-o-h .ax-btn{color:#000000}`;
+.ax-o-h .ax-btn{color:#000000}
+@media (max-width:767px){.ax-o-br{display:none}}   /* (9 Dec, Krispin) desktop: the title breaks after "With"; mobile wraps as it fits */`;
 const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 const el = document.createElement('section'); el.className = 'ax-o'; el.setAttribute('data-ax', 'o'); el.setAttribute('aria-label', 'Contact us');
-el.innerHTML = '<canvas class="ax-o-cv" aria-hidden="true"></canvas><div class="ax-o-h"><h2>What Could Your Firm Do With More Capacity?</h2>' +
-  '<p>Bring us a workflow your team wants to improve. We’ll show how Astraeus connects the data, supports the work and fits your operating model.</p>' +
-  '<a class="ax-btn" href="#" data-ax="o-contact"><span class="ax-btn-l">See us in action</span></a></div>';
+el.innerHTML = '<canvas class="ax-o-cv" aria-hidden="true"></canvas><div class="ax-o-h"><h2>What Could Your Firm Do With<br class="ax-o-br"> More Capacity?</h2>' +
+  '<p>Bring us a workflow your team wants to improve. We’ll show how Astraeus connects the data, supports the work, and fits your operating model.</p>' +
+  '<a class="ax-btn" href="contact.html" data-ax="o-contact"><span class="ax-btn-l">See us in action</span></a></div>';
 document.body.appendChild(el);
-el.querySelector('a[href="#"]').addEventListener('click', e => e.preventDefault());   // placeholder until the contact destination exists
+// (10 Dec, Krispin) the button opens the Contact page (was a # placeholder until the page existed)
 /* (4 Dec, Krispin 13:30) contact.oSea 1: O shows the M and N sea (msea.js), its camera carried on to O's eye line; this file keeps the
    copy, the button, the logo and the footer move, and no longer draws its own ocean. oSea 0 brings the ocean back */
 /* (5 Dec, Krispin 17:29) contact.oSea 2, the O ending: the M and N sea carries on into O while its camera comes down (msea.js, seaOCam1);
@@ -165,11 +166,16 @@ function layout(){
   head.style.top = (h * O.oTitleTop) + 'px'; head.style.setProperty('--fh', Math.max(30, 52 * k) + 'px'); head.style.setProperty('--fs', Math.max(15, 22 * k) + 'px'); head.style.setProperty('--bt', Math.max(20, 32 * k) + 'px');
   /* (3 Dec, final copy, Sara's Figma 1440 x 900) desktop: title Space Grotesk Bold 55 (line 70) in a 1226 box, top 274, black 25% blur 4
      shadow; 20 to the body (Public Sans 25, line 29) in a 947 box, 50% shadow; 50 to the button */
-  if (w >= 768){ head.style.top = (274 * k) + 'px';
+  if (w >= 768){ head.style.top = (274 * k) + 'px'; head.style.padding = '';
     for (const [k9, v9] of [['--fh', 55 * k + 'px'], ['--hl', '1.273'], ['--hw', 1226 * k + 'px'], ['--fs', 25 * k + 'px'], ['--pl', '1.16'], ['--pw', 947 * k + 'px'], ['--pg', 20 * k + 'px'], ['--bt', 50 * k + 'px'], ['--hsh', '0 0 4px rgba(0,0,0,.25)'], ['--psh', '0 0 4px rgba(0,0,0,.5)']]) head.style.setProperty(k9, v9); }
-  else for (const k9 of ['--hl', '--hw', '--pl', '--pw', '--pg', '--hsh', '--psh']) head.style.removeProperty(k9);
+  else { for (const k9 of ['--hl', '--hw', '--pl', '--pw', '--hsh', '--psh']) head.style.removeProperty(k9);
+    /* (9 Dec, Krispin: Sara's desktop 20 / 50 at 0.55) mobile: body 14 like the other sections, 11 title to body, 27.5 body to button */
+    head.style.setProperty('--fs', '14px'); head.style.setProperty('--pg', '11px'); head.style.setProperty('--bt', '27.5px');
+    /* (9 Dec, Krispin) mobile: 16 px side padding like the other sections; the block centred on the screen */
+    head.style.padding = '0 16px'; head.style.top = Math.max(0, (h - head.offsetHeight) / 2).toFixed(1) + 'px'; }
 }
 addEventListener('resize', layout); layout();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { vpKey = ''; layout(); });   // re-centre once the fonts have set the block's height
 
 // ---- N to O: take the wall over. Sea and wall particles are matched by screen column and, within a column, top to bottom, so each
 // falls about straight down; a wall particle used more than once seeds an extra particle (start brightness 0, a small scatter)
