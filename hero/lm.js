@@ -251,7 +251,11 @@ window.__axLMFrame = mp => {
   if (mid && !e && LM.noTr !== LM.glideSig){ LM.noTr = LM.glideSig; if (window.__axTRmark) window.__axTRmark('lm: no transition this pass', LM.glideSig); }
   if (mid && e && LM.pts !== e.pts) use(e);
   if (mid && e){ LM.pts.visible = true; SC.pts.visible = false; window.__axLMHide = true; LM.mat.uniforms.uLMp.value = mp; roomFade(1); liveU(e, SC); }
-  else { if (window.__axLLive) window.__axLLive.used = false; if (LM.pts) LM.pts.visible = false; if (SC.pts) SC.pts.visible = true; window.__axLMHide = mp >= 0.9995; roomFade(mid ? 1 - Math.min(1, mp / 0.3) : 1); }
+  else { if (window.__axLLive) window.__axLLive.used = false; if (LM.pts) LM.pts.visible = false; if (SC.pts) SC.pts.visible = true; window.__axLMHide = mp >= 0.9995; const ro = mid ? 1 - Math.min(1, mp / 0.3) : 1;
+    /* (14 Dec, Octo, AS-215) arriving at M: the hide flag and the canvas back to full landed in the same frame, so a frame the room had
+       already drawn showed at full opacity for an instant under the sea (the office flash). The canvas now returns to full two frames
+       later, once the room's loop has drawn with the flag set */
+    if (ro >= 0.999 && roomOp < 0.999 && mp >= 0.9995){ if (!LM.roomBack){ LM.roomBack = true; requestAnimationFrame(() => requestAnimationFrame(() => { LM.roomBack = false; if (LM.lastMp >= 0.9995) roomFade(1); })); } } else roomFade(ro); }
   LM.lastMp = mp; };
 /* (6 Dec) the way back with the camera travelling (astraeus-hero.js mOvRun): the room particles aim at the room as it is drawn now, read back
    from the room's layer (__axLLive); used only for the transition that read was made for. used tells the room's layer to draw the landed ones */
