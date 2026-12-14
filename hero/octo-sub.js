@@ -13,8 +13,12 @@
     var m = parseFloat(getComputedStyle(el).scrollMarginTop);
     return isNaN(m) ? 0 : m;
   }
+  function headerOffset() {                      // as Webflow's own anchor scroll: a fixed <header> keeps the target below it
+    var h = document.querySelector('header, body > .header, body > .w-nav');
+    return h && getComputedStyle(h).position === 'fixed' ? h.offsetHeight : 0;
+  }
   function targetY(el) {
-    var y = el.getBoundingClientRect().top + window.pageYOffset - marginTop(el);
+    var y = el.getBoundingClientRect().top + window.pageYOffset - marginTop(el) - headerOffset();
     var max = doc.scrollHeight - window.innerHeight;
     return Math.max(0, Math.min(y, max));
   }
