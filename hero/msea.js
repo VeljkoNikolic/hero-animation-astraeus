@@ -318,7 +318,11 @@ function fit(){
     headEl.style.top = (M.titleTop ?? 104) + 'px'; headEl.style.setProperty('--fh', (M.titlePx ?? 30) + 'px'); headEl.style.setProperty('--fs', (M.subPx ?? 15) + 'px'); fitK = 1; lsApply(); return; }
   listEl.style.height = ''; inEl.style.transform = ''; listEl.style.maskImage = listEl.style.webkitMaskImage = ''; LS.max = 0; LS.s = 0;
   // mobile order: A then B in one list; desktop: two columns
-  stage.style.width = ''; const k = Math.min(W / 1440, H / 900); fitK = k; stage.style.transform = `scale(${k.toFixed(4)})`; stage.style.left = ((W - 1440 * k) / 2).toFixed(1) + 'px'; stage.style.top = ((H - 900 * k) / 2).toFixed(1) + 'px';
+  stage.style.width = ''; const k = Math.min(W / 1440, H / 900); fitK = k;
+  /* (15 Dec, Octo, AS-224) as the hero's stage: on Safari 18+ a scale above 1 goes as CSS zoom (crisp type), else as the transform. With zoom the
+     element's own left and top are zoomed too, so they are set in unzoomed px */
+  { const z = k > 1 && (window.__axBigZoom ? window.__axBigZoom() : (() => { const ua = navigator.userAgent; return /AppleWebKit/.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS/.test(ua) && +((ua.match(/Version\/(\d+)/) || [])[1] || 0) >= 18; })()), lf = (W - 1440 * k) / 2, tp = (H - 900 * k) / 2;
+    stage.style.zoom = z ? k.toFixed(4) : ''; stage.style.transform = z ? '' : `scale(${k.toFixed(4)})`; stage.style.left = (z ? lf / k : lf).toFixed(1) + 'px'; stage.style.top = (z ? tp / k : tp).toFixed(1) + 'px'; }
   const hd = G.dot / 2; aEls.forEach(e => { e._dot.style.left = (G.aC - hd - G.aX) + 'px'; e._dot.style.top = (G.dotY - hd) + 'px'; }); bEls.forEach(e => { e._dot.style.left = (G.bC - hd - G.bX) + 'px'; e._dot.style.top = (G.dotY - hd) + 'px'; });
   // connectors: vertical, dot centre to dot centre, two per column (A top-middle, A middle-bottom, B top-middle, B middle-bottom)
   segEls.forEach((e, j) => { const x = j < 2 ? G.aC : G.bC, r = j % 2; e.style.left = (x - 0.5) + 'px'; e.style.top = (G.rows[r] + G.dotY) + 'px'; e.style.height = (G.rows[r + 1] - G.rows[r]) + 'px'; });

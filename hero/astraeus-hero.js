@@ -228,6 +228,8 @@ const HDR_PX = () => C.wmHdrPx ?? 35;
 const vpScale = () => (innerHeight < C.minH ? innerHeight / Math.max(1, C.minH) : bigK());
 // (4 Dec) rects in stage layout px: the stage is scaled by vpScale, so screen rects are divided by it (pointer positions likewise, PX)
 window.__axVPK = vpScale;
+window.__axBigZoom = (() => { const ua = navigator.userAgent, saf = /AppleWebKit/.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS/.test(ua), v = +((ua.match(/Version\/(\d+)/) || [])[1] || 0);
+  return () => { const q = new URLSearchParams(location.search).get('ax-bigzoom'), m = q != null ? q : (C.bigZoom ?? 'safari'); return m === 1 || m === '1' ? true : m === 0 || m === '0' ? false : (saf && v >= 18); }; })();   /* (15 Dec, Octo, AS-224) */
 // (4 Dec, Krispin) K cards: no line ends with a single word on it. The last two words of each paragraph and bullet are joined by a
 // non-breaking space, so a short last line always carries at least two words (works in every browser; text-wrap: pretty adds to it where supported)
 document.querySelectorAll('.ax-k-card p, .ax-k-card li').forEach(n => { const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let t, last = null;
@@ -4685,7 +4687,12 @@ function updateVP(){
   // mobile layout unit (logo and spacing)
   typeK = typeFactor(w);
   stage.style.setProperty('--tvw', (w / 100 * typeK) + 'px');
-  stage.style.width = w + 'px'; stage.style.height = h + 'px'; stage.style.transform = k !== 1 ? `scale(${k})` : 'none';
+  stage.style.width = w + 'px'; stage.style.height = h + 'px';
+  /* (15 Dec, Octo, AS-224: on a 1x monitor Safari showed every word of the scaled stage blurred) WebKit rasterises the text of a
+     transform-scaled layer at 1x and stretches the bitmap; Chrome re-rasterises at the scale. Safari 18+ (standard CSS zoom, the same
+     getBoundingClientRect and pointer maths as the transform) gets the large-screen scale as zoom, which lays the type out at its real size.
+     Config bigZoom: 'safari' (default), 1 (all browsers), 0 (transform everywhere); ?ax-bigzoom=1|0 overrides for a test */
+  { const z = window.__axBigZoom(); stage.style.zoom = z && k > 1 ? String(k) : ''; stage.style.transform = !z && k !== 1 ? `scale(${k})` : 'none'; if (z && k < 1) stage.style.transform = `scale(${k})`; }
   stage.style.setProperty('--vw', (w / 100) + 'px');
   renderer.setPixelRatio(Math.min(devicePixelRatio, prCap) * Math.max(1, k)); renderer.setSize(w, h, false);   // (4 Dec) scaled-up stage renders at full screen resolution
   const pr = renderer.getPixelRatio(); rt.setSize(Math.round(w * pr), Math.round(h * pr));
