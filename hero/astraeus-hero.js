@@ -1271,6 +1271,11 @@ const wmCol = new THREE.Mesh(wmGeo, new THREE.MeshBasicMaterial({ map:wmTex, tra
 const wmDepth = new THREE.Mesh(wmGeo, new THREE.MeshBasicMaterial({ map:wmTex, alphaTest:0.5, colorWrite:false }));
 wmCol.renderOrder = -1; wmDepth.renderOrder = -2;
 camera.add(wmDepth); camera.add(wmCol);
+/* (15 Dec, Octo, AS-221: the logo looked doubled on O and jumped on the way back to N) while the page logo (the SVG) stands in for the
+   wordmark (ocean.js sets its opacity to 1 from the first O frame), the drawn wordmark was still under it until the ocean's own canvas
+   took over, and the two renderings (a textured quad, softer on a 2x screen once the pixel ratio drops to 1, and the crisp SVG) sat on top
+   of each other. The quad now goes while the SVG shows and comes back when it hides */
+window.__axWmHide = on => { wmCol.visible = wmDepth.visible = !on; };
 // Menu logo: a copy of the page logo
 if (el.menu && logoSvg){ const c = logoSvg.cloneNode(true); c.removeAttribute('class'); c.setAttribute('class', 'ax-menu-logo'); el.menu.insertBefore(c, el.menu.firstChild); }
 
@@ -2835,8 +2840,10 @@ const kObj = (() => {
           if (now){ done(); return; }
           /* (1 Dec, QA 22: a stop before settling back) the copy's shadow blends back to the collage's own (is-big off), pieces lying over it
              (the phone on 03) fade in on top, and the hand-over happens on the frame the travel ends (transitionend), so nothing changes there */
-          w.classList.add('is-back'); w.classList.remove('is-big', 'is-pre'); if (w._shRest) w._shRest(); el.classList.add('is-fb'); (w._cov || []).forEach(v => v.classList.add('is-in')); w.style.transform = w._start; c.style.clipPath = w._clip0;
-          w.addEventListener('transitionend', ev => { if (ev.target === w && ev.propertyName === 'transform') done(); }); setTimeout(done, 450); };
+          w.classList.add('is-back'); w.classList.remove('is-big', 'is-pre'); el.classList.add('is-fb'); (w._cov || []).forEach(v => v.classList.add('is-in'));
+          if (w._kf){ w._twEnd = done; kfTween(w, w._k == null ? 1 : w._k, 0, 350); }   /* (15 Dec, Octo, AS-218) the way back on the same clock; w._shRest is what the tween lands on */
+          else { if (w._shRest) w._shRest(); w.style.transform = w._start; c.style.clipPath = w._clip0; w.addEventListener('transitionend', ev => { if (ev.target === w && ev.propertyName === 'transform') done(); }); }
+          setTimeout(done, 450); };
         kfOpen = (el) => { if (kfOn === el) return; if (kfOn) kfClose(); const src = el.firstElementChild; if (!src) return;
           const sr = BR(src), br = BR(shotBox), vr = BR(el); srcR = vr;
           const w = document.createElement('div'), c = document.createElement('div'), x = document.createElement('div');
@@ -2860,7 +2867,7 @@ const kObj = (() => {
           const i0 = [vr.top - sr.top, sr.right - vr.right, sr.bottom - vr.bottom, vr.left - sr.left].map(v => Math.max(0, v / s0));
           const sh = ph ? null : document.createElement('div'); if (sh){ sh.className = 'ax-kf-sh'; w.insertBefore(sh, c); }
           const shAt = (t, r, b2, l, rr) => { if (!sh) return; Object.assign(sh.style, { left:l.toFixed(2) + 'px', top:t.toFixed(2) + 'px', width:Math.max(0, nw - l - r).toFixed(2) + 'px', height:Math.max(0, nh - t - b2).toFixed(2) + 'px', borderRadius:rr.toFixed(2) + 'px' }); };
-          w._shRest = () => shAt(i0[0], i0[1], i0[2], i0[3], r0);
+          w._shRest = () => shAt(i0[0], i0[1], i0[2], i0[3], r0); w._shAt = shAt;
           w.classList.toggle('ax-kf-ns', el.classList.contains('ax-kc-w'));   // (1 Dec) the worker cards have no shadow in the collage: their copy starts and ends without one
           /* (1 Dec, QA 22) pieces drawn over this one in the collage (the phone on 03): a copy of each sits on top at first and fades out as
              this piece comes forward; on release it fades back in, so the piece is under them again before the hand-over */
@@ -2879,20 +2886,39 @@ const kObj = (() => {
                  (shadows, the ring's fill and glow) never darken while it fades. Before the copy shows, that area is the piece itself */
               const clipTo = () => { if (!cw.isConnected) return; const L0 = BR(lay); let q = vr, rr = r0 * s0;
                 if (!w.classList.contains('is-pre') && sh){ q = BR(sh); rr = (parseFloat(getComputedStyle(sh).borderTopLeftRadius) || 0) * (q.width / Math.max(1, sh.offsetWidth)); }
-                cw.style.clipPath = `inset(${(q.top - L0.top).toFixed(2)}px ${(L0.right - q.right).toFixed(2)}px ${(L0.bottom - q.bottom).toFixed(2)}px ${(q.left - L0.left).toFixed(2)}px round ${rr.toFixed(2)}px)`;
-                requestAnimationFrame(clipTo); };
-              clipTo(); } }
-          const endT = (() => { const W = vw * s1, H = vh * s1, cl = (v, a, b) => Math.min(Math.max(v, a), b);   // (13 Nov) grows in place: the visible part centred on where it sits, kept inside the screenshot area
+                cw.style.clipPath = `inset(${(q.top - L0.top).toFixed(2)}px ${(L0.right - q.right).toFixed(2)}px ${(L0.bottom - q.bottom).toFixed(2)}px ${(q.left - L0.left).toFixed(2)}px round ${rr.toFixed(2)}px)`; };
+              cw._clipTo = clipTo;   /* (15 Dec, Octo, AS-218) clipped from the tween's frame, no longer from its own loop a frame behind */
+              const tick = () => { if (!cw.isConnected) return; if (!w._tw) clipTo(); requestAnimationFrame(tick); }; clipTo(); tick(); } }
+          const endN = (() => { const W = vw * s1, H = vh * s1, cl = (v, a, b) => Math.min(Math.max(v, a), b);   // (13 Nov) grows in place: the visible part centred on where it sits, kept inside the screenshot area
             const tx = cl((vr.left + vr.right) / 2 - br.left - W / 2, 0, br.width - W) - cL * s1, ty = cl((vr.top + vr.bottom) / 2 - br.top - H / 2, 0, br.height - H) - cT * s1;
-            return `translate(${tx.toFixed(2)}px, ${ty.toFixed(2)}px) scale(${s1.toFixed(5)})`; })();
+            return [tx, ty, s1]; })(), endT = `translate(${endN[0].toFixed(2)}px, ${endN[1].toFixed(2)}px) scale(${s1.toFixed(5)})`;
+          /* (15 Dec, Octo, AS-218: corners flicker while a piece grows or returns) the copy's transform ran as a CSS transition on the
+             compositor, its clip and the shadow plate's box (left, top, width, height, radius) as transitions on the main thread, and the
+             cover's clip was read from the plate one frame later: three clocks, a frame apart, so at the rounded corners a sliver of
+             shadow plate or cover showed past the copy's edge. One JS tween now writes transform, clip and plate in the same frame */
+          const startN = [sr.left - br.left, sr.top - br.top, s0], clipN0 = ph ? [0, 0, 0, 0, 0] : [i0[0], i0[1], i0[2], i0[3], r0], clipN1 = ph ? [0, 0, 0, 0, 0] : [cT, cR, cB, cL, 10 / s1];
+          w._kf = { startN, endN, clipN0, clipN1, sh, ph, c, shAt: w._shAt };
           const endC = ph ? 'inset(0px round 0px)' : `inset(${cT.toFixed(2)}px ${cR.toFixed(2)}px ${cB.toFixed(2)}px ${cL.toFixed(2)}px round ${(10 / s1).toFixed(2)}px)`;
           w.classList.add('is-pre'); w.style.transform = endT; w._shRest();
           kfOn = el; wrapF = w; clipF = c;
           requestAnimationFrame(() => requestAnimationFrame(() => { if (kfOn !== el || wrapF !== w) return;
             w.style.transform = start; void w.offsetWidth; w.classList.remove('is-pre'); void w.offsetWidth;
             w._cov.forEach(v => v.classList.remove('is-in'));
-            el.classList.add('is-f'); w.classList.add('is-on', 'is-big'); w.style.transform = endT; c.style.clipPath = endC; shAt(cT, cR, cB, cL, 10 / s1);
+            el.classList.add('is-f'); w.classList.add('is-on', 'is-big'); kfTween(w, 0, 1, 450); void endC; void endT;
             shotBox.classList.add('is-kf'); })); };
+        /* (15 Dec, Octo, AS-218) the focus travel: one rAF loop, cubic-bezier(.45,0,.2,1) as the transitions had, from k0 to k1 of the way
+           (0 = in the collage, 1 = enlarged). The shadow itself (box-shadow) still blends through its CSS transition */
+        const kfBez = (() => { const ax = .45, ay = 0, bx = .2, by = 1, X = t => 3 * ax * t * (1 - t) * (1 - t) + 3 * bx * t * t * (1 - t) + t * t * t, Y = t => 3 * ay * t * (1 - t) * (1 - t) + 3 * by * t * t * (1 - t) + t * t * t;
+          return x => { let lo = 0, hi = 1, t = x; for (let i = 0; i < 24; i++){ t = (lo + hi) / 2; if (X(t) < x) lo = t; else hi = t; } return Y(t); }; })();
+        const kfTween = (w, k0, k1, ms) => { const K = w._kf; if (!K) return; if (w._tw) cancelAnimationFrame(w._tw); const t0 = performance.now(), mix = (a, b, k) => a + (b - a) * k;
+          w.style.transition = 'none'; K.c.style.transition = 'none'; if (K.sh) K.sh.style.transition = 'box-shadow ' + (k1 > k0 ? '.45s' : '.35s') + ' cubic-bezier(.45,0,.2,1)';
+          const at = k => { const T = K.startN.map((v, i) => mix(v, K.endN[i], k)), C0 = K.clipN0.map((v, i) => mix(v, K.clipN1[i], k));
+            w.style.transform = `translate(${T[0].toFixed(2)}px, ${T[1].toFixed(2)}px) scale(${T[2].toFixed(5)})`;
+            K.c.style.clipPath = K.ph ? 'inset(0px round 0px)' : `inset(${C0[0].toFixed(2)}px ${C0[1].toFixed(2)}px ${C0[2].toFixed(2)}px ${C0[3].toFixed(2)}px round ${C0[4].toFixed(2)}px)`;
+            if (K.sh) K.shAt(C0[0], C0[1], C0[2], C0[3], C0[4]); };
+          const f = now => { const p = Math.min(1, (now - t0) / ms), k = mix(k0, k1, kfBez(p)); at(k); w._k = k; (w._cov || []).forEach(v => v._clipTo && v._clipTo());
+            if (p < 1) w._tw = requestAnimationFrame(f); else { w._tw = 0; if (w._twEnd) w._twEnd(); } };
+          w._tw = requestAnimationFrame(f); };
         // hover intent: a piece opens once the pointer rests on it for a moment, so passing over a piece on the way to another
         // does not open it; off every piece (and off the focused one) it closes at once
         const inR = (r, e) => r && PX(e.clientX) >= r.left && PX(e.clientX) <= r.right && PX(e.clientY) >= r.top && PX(e.clientY) <= r.bottom;
@@ -3248,7 +3274,12 @@ const kObj = (() => {
     // the text fades in over the last 55%. Text keeps inside the page margins. Room additions: hover shows the title only, a click
     // opens the line and body below it; the clicked trigger keeps K's active fill
     const T = Math.max(0.05, C.kHovT ?? 0.3), rg = C.kHovRing ?? 0.55;
-    ltr.forEach((t, i) => { _m.fromArray(lAnch[i]).multiplyScalar(S).project(camera); const bh = _m.z > 1, x = (_m.x * 0.5 + 0.5) * r.width, y = (0.5 - _m.y * 0.5) * r.height;
+    ltr.forEach((t, i) => { _m.fromArray(lAnch[i]).multiplyScalar(S).project(camera); const bh = _m.z > 1; let x = (_m.x * 0.5 + 0.5) * r.width, y = (0.5 - _m.y * 0.5) * r.height;
+      /* (15 Dec, Octo, AS-216: the text and its surroundings shimmered as the slide came to a stop) the camera spring creeps for about 3 s
+         at a few hundredths of a pixel a frame, and text on a layer re-sampled at every fractional offset. Once the move is slow (under
+         lSettlePx a frame) the trigger, line and text sit on device pixels; the fast part of the slide stays fractional (QA 26) */
+      { const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1)), q = v => Math.round(v * dpr) / dpr, slow = t.px != null && Math.hypot(x - t.px, y - t.py) < (C.lSettlePx ?? 0.35);
+        if (slow){ x = q(x); y = q(y); } t.px = x; t.py = y; }
       const tf = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`; t.b.style.transform = tf + ' translate(-50%, -50%)'; t.h.style.transform = tf;   /* (2 Dec, QA 26) fractional, on own layers (CSS): the trigger, line and text slide with the camera instead of being redrawn and snapped to whole pixels each frame */ t.b.style.visibility = bh ? 'hidden' : ''; t.h.style.visibility = bh || lMobOn() ? 'hidden' : '';
       const on = i === lHov || i === lAct; t.k = Math.max(0, Math.min(1, (t.k || 0) + (on ? 1 : -1) * dt / T)); const hk = sm(t.k);
       t.h.classList.toggle('is-x', i === lAct); t.b.classList.toggle('is-active', i === lAct);

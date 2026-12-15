@@ -229,7 +229,7 @@ addEventListener('scroll', () => { if (p > 0.0005) footMove(); }, { passive: tru
 function frame(now){
   raf = 0; const on = p > 0.0005;
   if (window.__axNHook && window.__axNHook.fade) window.__axNHook.fade(1 - sm(O.oNOut0, Math.max(O.oNOut0 + 0.01, O.oNOut), p));   // (26 Nov) the wall starts falling first; the Insights copy leaves while it falls
-  if (!on){ window.__axSeaFade = 0; el.style.mixBlendMode = ''; if (window.__axMHook && window.__axMHook.cover) window.__axMHook.cover(false); taken = false; el.style.transform = ''; if (SEA){ const sw = document.querySelector('.ax-msea'); if (sw) sw.style.transform = ''; } el.style.visibility = 'hidden'; el.style.opacity = 0; if (logo) logo.style.opacity = ''; return; }   // (2 Dec, QA 39) the wall layer back first
+  if (!on){ window.__axSeaFade = 0; el.style.mixBlendMode = ''; if (window.__axMHook && window.__axMHook.cover) window.__axMHook.cover(false); taken = false; el.style.transform = ''; if (SEA){ const sw = document.querySelector('.ax-msea'); if (sw) sw.style.transform = ''; } el.style.visibility = 'hidden'; el.style.opacity = 0; if (logo) logo.style.opacity = ''; if (window.__axWmHide) window.__axWmHide(false); return; }   // (2 Dec, QA 39) the wall layer back first   /* (15 Dec, Octo, AS-221) the drawn wordmark back as the SVG hides */
   if (HYB){ const m = p >= O.oMorph0;   // the ending: the sea until oMorph0, then this ocean takes the sea's particles over
     if (!m) window.__axSeaFade = 0;
     // from oPrep before the hand-over the take runs a few ms per frame and repeats, so the pairing is fresh; one finished take is needed to hand over
@@ -239,7 +239,7 @@ function frame(now){
     cv.style.visibility = m && taken ? '' : 'hidden'; }
   else if (!taken){ placeLayer(); if (!SEA) takeWall(); taken = true; }
   el.style.visibility = 'visible'; el.style.opacity = 1; const fq = footMove(), fo = 1 - sm(0, Math.max(0.01, O.pFadeOut), fq); head.style.opacity = (sm(O.oCopy0, O.oCopy1, p) * fo).toFixed(3); ctaEl.style.pointerEvents = fo < 0.5 ? 'none' : '';
-  if (logo) logo.style.opacity = 1;   // the hero wordmark sits in the canvas under this layer: the page logo takes its place
+  if (logo) logo.style.opacity = 1; if (window.__axWmHide) window.__axWmHide(true);   // the hero wordmark sits in the canvas under this layer: the page logo takes its place   /* (15 Dec, Octo, AS-221) and the drawn one is switched off, so the two never overlap */
   layout(); U.uT.value = (now - t0) / 1000; U.uMT.value = U.uT.value * O.oPace;   // movement clock: oPace slows the waves and the drift together; the twinkle keeps the hero's pace
   U.uX.value = Math.min(1, Math.max(0, (p - O.oMorph0) / Math.max(0.01, O.oMorph1 - O.oMorph0)));   // (26 Nov) linear: the wall is already falling while the Insights copy leaves (Krispin: no moment of an empty wall)
   if (!SEA || (HYB && taken)){ FL.step(camera, now); renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(outScene, outCam);
