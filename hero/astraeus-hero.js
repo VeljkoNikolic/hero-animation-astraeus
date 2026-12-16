@@ -3245,13 +3245,13 @@ const kObj = (() => {
        or so the view still creeps by hundredths of a pixel a frame, and the text layer and every particle are re-sampled at each of those
        offsets (a shimmer). The 15 Dec attempt (snapping the triggers to device pixels while slow) made it worse: it alternated between the
        snapped and the free position, and stepped at 120 Hz. Now the triggers stay fractional (as on 2 Dec), and the camera's tail ends:
-       once the whole remaining move is under lSettlePx of a screen pixel (0.3), the springs take their targets, one move too small to
-       see, and the view is at rest. lSettle 0 = off */
+       once the bound on the whole remaining move is under lSettlePx (0.9 of a screen pixel; the bound runs about three times the
+       real move, so about 0.3), the springs take their targets, one move too small to see, and the view is at rest. lSettle 0 = off */
     if ((C.lSettle ?? 1) && !lRC && !lRF && !lRB && !lMStay && !lMobOn() && lPend < 0){ const zt = lFw.x < 0.02 ? [lZs[0].x, lZs[1].x] : (lZp[lLast] || [0, 0]), sp = [lFw, lTn, lDy, lZs[0], lZs[1]], tg = [lTg[2], lTg[0], lTg[1], zt[0], zt[1]];
       if (sp.some((o, i) => o.x !== tg[i])){ const sv = sp.map(o => o.x); lPose(S, _sA, _sB); sp.forEach((o, i) => { o.x = tg[i]; }); lPose(S, _sC, _sD); sp.forEach((o, i) => { o.x = sv[i]; });
         const f = BR(el.canvas).height / 2 / Math.tan(camera.fov * Math.PI / 360) * (typeof vpScale === 'function' ? vpScale() : 1), dp = _sA.distanceTo(_sC), ll = Math.max(1e-6, _sB.distanceTo(_sA));
         const ang = _sB.sub(_sA).angleTo(_sD.sub(_sC)), px = f * (ang + dp / (ll * 0.25));   // upper bound: the turn of the view plus the parallax of content a quarter of the look distance away
-        if (px < (C.lSettlePx ?? 0.3)) sp.forEach((o, i) => { o.x = tg[i]; o.v = 0; }); } }
+        if (px < (C.lSettlePx ?? 0.9)) sp.forEach((o, i) => { o.x = tg[i]; o.v = 0; }); } }
     if (!lwrap){ lwrap = document.createElement('div'); lwrap.className = 'ax-l-marks'; lwrap.setAttribute('data-ax', 'l-marks'); (el.canvas.parentNode || document.body).appendChild(lwrap);
       if (lDragS && lDragS.ts){ lwrap.addEventListener('touchstart', lDragS.ts, { passive:true }); lwrap.addEventListener('touchmove', lDragS.tm, { passive:true }); }   /* (7 Dec) a swipe that starts on a trigger turns the view too */
       lwrap.addEventListener('pointermove', ev => { cur.tx = ev.clientX / innerWidth * 2 - 1; cur.ty = 1 - ev.clientY / innerHeight * 2; cur.ton = 1; });
@@ -4647,7 +4647,9 @@ addEventListener('wheel', e => { if (drag.on && !drag.bar){ drag.on = false; cle
   const y = scrollY, y1 = Math.round(st.start + seqMax() * unitPx()); if (y < st.start - 1 || y > y1 + 1 || (y >= y1 - 1 && px > 0)) return;   // above the sequence, in the footer, or leaving O down into it
   for (let n = e.target; n && n.nodeType === 1 && n !== document.documentElement && n !== document.body; n = n.parentElement){ if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY) && ((px > 0 && n.scrollTop + n.clientHeight < n.scrollHeight - 1) || (px < 0 && n.scrollTop > 0))) return; }   // an inner scroller with room: its own
   e.preventDefault(); if (snap.anim) return;
-  window.scrollTo({ top: Math.max(st.start, Math.min(y1, y + px)), behavior: 'instant' }); }, { passive:false });
+  let to = Math.max(st.start, Math.min(y1, y + px));
+  { const u1 = unitPx(); for (const v of [...eStops(), ...snapPoints()]){ const sy = Math.round(st.start + v * u1); if (px > 0 ? (y < sy - 1 && to > sy) : (y > sy + 1 && to < sy)) to = sy; } }   // one event never crosses a stop: it lands on it (a fast mouse sends several hundred px in one event)
+  window.scrollTo({ top: to, behavior: 'instant' }); }, { passive:false });
 for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { if (e.pointerType === 'touch') return;
   if (ev === 'pointerdown' && e.target && e.target.closest && e.target.closest('button, a, [role=button]')) return;   /* (9 Dec, Krispin's log 13:30: fast clicks on K's › stopped each glide on the press, so the step fell back to the scroll's card, then the click went forward again) a press on a button or link leaves the glide running; its click decides */
   if (snap.anim) snapStop(); }, { passive:true });
@@ -5152,7 +5154,6 @@ window.ScrollTrigger.refresh();
     dragX.cov = true; markReveal(() => new Promise(r => { dragX.wake = r; if (!drag.on) r(); }).then(() => { const cur = (scrollY - st.start) / unitPx(); let best = 0, bd = Infinity;
       AX_ORD.forEach(k => { const d = Math.abs(axSecU(k) - cur); if (d < bd){ bd = d; best = axSecU(k); } }); dragX.cov = false; return axJumpNow(best); })); };
   dragX.idx = y => axSecIdx(y);
-  let navTk = 0;
   window.axHero = {
     get config(){ return cfg; },
     get mobile(){ return mobile; },
@@ -5177,14 +5178,7 @@ window.ScrollTrigger.refresh();
       this.goTo('K'); const t0 = performance.now(), poll = () => { if (performance.now() - t0 > 9000) return;
         if (kStepAt() >= 0 && !snap.anim && !snap.own && kBuild >= 0.999){ kGo(i); return; } setTimeout(poll, 100); }; setTimeout(poll, 300);
     },
-    goTo(id, _w){
-      /* (16 Dec, Octo, AS-215 re-test: Who We Serve, then Trust & Security just before the room had settled: the room showed for an
-         instant under trust and security's title) the link's scroll into M started before the room-to-waves transition for this view had
-         been prepared, so that pass took the fallback (the room's canvas fading out under M's first 30%), which reads as a flash. The
-         link now waits as the scroll-driven glide does (__axLMGate), at most navMWaitMs (2.5 s), and any later link drops the wait */
-      navTk++; if (!_w && id === 'M' && (C.navMWait ?? 1) && !mobile && window.__axLMGate && st && axSecIdx(scrollY) === AX_ORD.indexOf('L') && window.__axLMGate(1, mW.p ?? 0)){
-        const tk = navTk, t0 = performance.now(), w = () => { if (tk !== navTk) return; if (performance.now() - t0 < (C.navMWaitMs ?? 2500) && window.__axLMGate(1, mW.p ?? 0)){ requestAnimationFrame(w); return; }
-          if (TR) TR.mark('nav into M waited for the transition', Math.round(performance.now() - t0) + ' ms'); this.goTo(id, true); }; requestAnimationFrame(w); return; }
+    goTo(id){
       const uOf = axSecU;
       const u = uOf(id);
       /* (3 Dec, Krispin) a jump of more than one section plays the mark reveal: navy cover with the A mark, an instant jump under it,
@@ -5195,7 +5189,13 @@ window.ScrollTrigger.refresh();
          without the glide that keeps the room's view for the way back: it is kept here. A link pressed before the room enters M with no
          room view (the way back is then the one made for the centre view); a link pressed in M, N or O keeps what is there */
       if (window.__axAt && window.__axAt().L) mLeft = kObj.lSnap ? kObj.lSnap() : null; else if (ci < ORD.indexOf('L')) mLeft = null;
-      if (ti >= 0 && Math.abs(ti - ci) > 1 && (C.revealOn ?? 1)){
+      /* (16 Dec, Octo, AS-215 re-test: Who We Serve, then Trust & Security just before the room had settled: the room showed for an
+         instant under trust and security's title) the room-to-waves transition is prepared in the background while the room rests (it
+         takes seconds); a link pressed before that took the fallback pass: the room at full, then its canvas fading out under M's
+         first 30%, about 0.2 s of a link's scroll, which reads as a flash. A link from the room into M without a prepared transition
+         now goes as the far jumps do, under the mark reveal; with the transition ready it scrolls and morphs as before. navMReveal 0 = off */
+      const mCold = id === 'M' && ci === ORD.indexOf('L') && (C.navMReveal ?? 1) && !mobile && !!window.__axLMGate && window.__axLMGate(1, mW.p ?? 0);
+      if (ti >= 0 && (Math.abs(ti - ci) > 1 || mCold) && (C.revealOn ?? 1)){
         markReveal(() => axJumpNow(u));   // runs under the cover: instant jump, then the scene settles at the target before the reveal
         return;
       }
