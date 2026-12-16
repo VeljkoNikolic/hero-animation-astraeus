@@ -4648,7 +4648,7 @@ addEventListener('wheel', e => { if (drag.on && !drag.bar){ drag.on = false; cle
   for (let n = e.target; n && n.nodeType === 1 && n !== document.documentElement && n !== document.body; n = n.parentElement){ if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY) && ((px > 0 && n.scrollTop + n.clientHeight < n.scrollHeight - 1) || (px < 0 && n.scrollTop > 0))) return; }   // an inner scroller with room: its own
   e.preventDefault(); if (snap.anim) return;
   let to = Math.max(st.start, Math.min(y1, y + px));
-  { const u1 = unitPx(); for (const v of [...eStops(), ...snapPoints()]){ const sy = Math.round(st.start + v * u1); if (px > 0 ? (y < sy - 1 && to > sy) : (y > sy + 1 && to < sy)) to = sy; } }   // one event never crosses a stop: it lands on it (a fast mouse sends several hundred px in one event)
+  { const u1 = unitPx(); for (const v of [...eStops(), ...snapPoints().slice(1)]){ const sy = Math.round(st.start + v * u1); if (px > 0 ? (y < sy - 1 && to > sy) : (y > sy + 1 && to < sy)) to = sy; } }   // one event never crosses a stop: it lands on it (a fast mouse sends several hundred px in one event)
   window.scrollTo({ top: to, behavior: 'instant' }); }, { passive:false });
 for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { if (e.pointerType === 'touch') return;
   if (ev === 'pointerdown' && e.target && e.target.closest && e.target.closest('button, a, [role=button]')) return;   /* (9 Dec, Krispin's log 13:30: fast clicks on K's › stopped each glide on the press, so the step fell back to the scroll's card, then the click went forward again) a press on a button or link leaves the glide running; its click decides */
@@ -4712,7 +4712,7 @@ let eTouchTook = false;   // (9 Dec) this touch already played an E step (below)
     if (Q.on || Q.ax === 3){ if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); return; }   // one swipe, one stretch: the rest of this touch is held
     if (Q.ax === 2 || snap.anim || jLock) return;
     const dy = kStep.ty - e.touches[0].clientY, dir = Math.sign(dy); if (!dir) return;
-    const u = unitPx(), pts = snapPoints(), Y = i => Math.round(st.start + pts[i] * u), y = scrollY, tl = C.zRestTol ?? 24;
+    const u = unitPx(), pts = snapPoints(), Y = i => Math.round(st.start + (i ? pts[i] : eStops()[3]) * u), y = scrollY, tl = C.zRestTol ?? 24;   // 0: E's last stop (E4 to G is one move, as eSegs has it)
     const segs = [[0, 1, !(C.claimsOn ?? 1) && (C.fgTrigOn ?? 1) && gLen(), C.fgTrigS ?? 3.4], [1, 2, (C.hTrigOn ?? 1) && hLen(), C.hTrigS ?? 1.5], [2, 3, (C.iTrigOn ?? 1) && iLen(), C.iTrigS ?? 4.5]];
     let to = -1, T = 0;
     for (const [a, b, on, sec] of segs){ if (!on) continue; const ya = Y(a), yb = Y(b);
