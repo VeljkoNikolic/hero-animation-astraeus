@@ -1277,7 +1277,13 @@ camera.add(wmDepth); camera.add(wmCol);
    wordmark (ocean.js sets its opacity to 1 from the first O frame), the drawn wordmark was still under it until the ocean's own canvas
    took over, and the two renderings (a textured quad, softer on a 2x screen once the pixel ratio drops to 1, and the crisp SVG) sat on top
    of each other. The quad now goes while the SVG shows and comes back when it hides */
-window.__axWmHide = on => { wmCol.visible = wmDepth.visible = !on; };
+/* (16 Dec, Octo, AS-221 re-test: the logo changed its look as the scroll went up from N to M) the swap itself was the glitch: the two
+   renderings never match exactly (the quad is softer and reads bolder), and it happened with the page at rest. Now the SVG stands in for
+   the whole time the wordmark is docked in the header (wmDock, set in placeWordmark), so the only swap is at the end of the hero's move
+   to the header, in motion and at full pixel ratio; O's request (wmO) is kept. wmSvgDock 0 = 15 Dec behaviour */
+let wmO = false, wmDock = false;
+const wmApply = () => { const s2 = wmO || wmDock; wmCol.visible = wmDepth.visible = !s2; if (logoSvg) logoSvg.style.opacity = s2 ? '1' : ''; };
+window.__axWmHide = on => { wmO = !!on; wmApply(); };
 // Menu logo: a copy of the page logo
 if (el.menu && logoSvg){ const c = logoSvg.cloneNode(true); c.removeAttribute('class'); c.setAttribute('class', 'ax-menu-logo'); el.menu.insertBefore(c, el.menu.firstChild); }
 
@@ -3135,7 +3141,7 @@ const kObj = (() => {
   // (17 Nov) L camera: the overview eases out a little (lZoomOut), then the camera rises around the tower to the top floor, level
   // with the room and lMidDist out from the façade, then moves straight in through the glass to the room view. Returns the share
   // of the move in (fov, glass)
-  const _lc = new THREE.Vector3(), _lt = new THREE.Vector3(), _ld = new THREE.Vector3();
+  const _lc = new THREE.Vector3(), _lt = new THREE.Vector3(), _ld = new THREE.Vector3(); const _sA = new THREE.Vector3(), _sB = new THREE.Vector3(), _sC = new THREE.Vector3(), _sD = new THREE.Vector3();
   const eio = (x, pw) => x < 0.5 ? 0.5 * Math.pow(2 * x, pw) : 1 - 0.5 * Math.pow(2 * (1 - x), pw);
   function lPose(S, out, tgt){ const R = Math.PI / 180, ch = C.lCamH ?? 0.38, zp = [lZs[0].x, lZs[1].x], cz0 = C.lCamZ ?? 2.0, cx = zp[0] * lFw.x, cz = cz0 + (zp[1] - cz0) * lFw.x, L = (C.lCamZ ?? 2.0) - (C.lLookZ ?? -0.6);
     const ph2 = 1 - Math.min(1, Math.max(0, lFd.x)), a = lTn.x * R + pt.x * (C.lPtrYaw ?? 2.5) * R * ph2 + lDrag.x * R, dy = (C.lLookH ?? 0.12) - ch + lDy.x + pt.y * Math.tan((C.lPtrPitch ?? 1.5) * R) * L * ph2 + (mobile ? (C.lMobLookUp ?? 0.2) * (1 - Math.min(1, lFw.x / 0.3)) : 0);   /* (7 Dec, Krispin) mobile: the camera looks a little higher, so the room sits lower (room under the copy, less empty floor); gone at a stepped zone (its own framing) */   /* (17 Nov) the pointer tilt holds while a zone is open (as K holds it on a focused snippet), so the text stays centred */
@@ -3235,6 +3241,17 @@ const kObj = (() => {
     // (17 Nov) click: the camera moves this share of the way towards the zone (C-suite lFwdC, sides lFwdS), 25% closer than the first draft
     { const fz = lAct >= 0 ? lAct : lDeskCam; lTg[2] = lMStay ? lMStay.fw : fz < 0 ? 0 : fz === lMid ? (C.lFwdC ?? 0.47) : (C.lFwdS ?? 0.35); spring(lFw, lTg[2], C.lTurnT ?? 1.4, dt); }
     if (lRC){ [lFw, lTn, lDy, lFd, lDrag].forEach((o, i) => { o.x = lRC.v[i] * (1 - lRC.c); o.v = 0; }); kMat.uniforms.uBright.value = C.bright * (1 - (1 - (mobile ? (C.lMobFadeTo ?? 0.6) : (C.lFadeTo ?? 0.3))) * Math.min(1, Math.max(0, lFd.x))); }   // (5 Dec) the camera home on the way-back glide (lHomeTo)
+    /* (16 Dec, Octo, AS-216: text and room glitched as the slide came to a stop) the camera's springs have a long tail: for the last 2 s
+       or so the view still creeps by hundredths of a pixel a frame, and the text layer and every particle are re-sampled at each of those
+       offsets (a shimmer). The 15 Dec attempt (snapping the triggers to device pixels while slow) made it worse: it alternated between the
+       snapped and the free position, and stepped at 120 Hz. Now the triggers stay fractional (as on 2 Dec), and the camera's tail ends:
+       once the whole remaining move is under lSettlePx of a screen pixel (0.3), the springs take their targets, one move too small to
+       see, and the view is at rest. lSettle 0 = off */
+    if ((C.lSettle ?? 1) && !lRC && !lRF && !lRB && !lMStay && !lMobOn() && lPend < 0){ const zt = lFw.x < 0.02 ? [lZs[0].x, lZs[1].x] : (lZp[lLast] || [0, 0]), sp = [lFw, lTn, lDy, lZs[0], lZs[1]], tg = [lTg[2], lTg[0], lTg[1], zt[0], zt[1]];
+      if (sp.some((o, i) => o.x !== tg[i])){ const sv = sp.map(o => o.x); lPose(S, _sA, _sB); sp.forEach((o, i) => { o.x = tg[i]; }); lPose(S, _sC, _sD); sp.forEach((o, i) => { o.x = sv[i]; });
+        const f = BR(el.canvas).height / 2 / Math.tan(camera.fov * Math.PI / 360) * (typeof vpScale === 'function' ? vpScale() : 1), dp = _sA.distanceTo(_sC), ll = Math.max(1e-6, _sB.distanceTo(_sA));
+        const ang = _sB.sub(_sA).angleTo(_sD.sub(_sC)), px = f * (ang + dp / (ll * 0.25));   // upper bound: the turn of the view plus the parallax of content a quarter of the look distance away
+        if (px < (C.lSettlePx ?? 0.3)) sp.forEach((o, i) => { o.x = tg[i]; o.v = 0; }); } }
     if (!lwrap){ lwrap = document.createElement('div'); lwrap.className = 'ax-l-marks'; lwrap.setAttribute('data-ax', 'l-marks'); (el.canvas.parentNode || document.body).appendChild(lwrap);
       if (lDragS && lDragS.ts){ lwrap.addEventListener('touchstart', lDragS.ts, { passive:true }); lwrap.addEventListener('touchmove', lDragS.tm, { passive:true }); }   /* (7 Dec) a swipe that starts on a trigger turns the view too */
       lwrap.addEventListener('pointermove', ev => { cur.tx = ev.clientX / innerWidth * 2 - 1; cur.ty = 1 - ev.clientY / innerHeight * 2; cur.ton = 1; });
@@ -3277,11 +3294,6 @@ const kObj = (() => {
     // opens the line and body below it; the clicked trigger keeps K's active fill
     const T = Math.max(0.05, C.kHovT ?? 0.3), rg = C.kHovRing ?? 0.55;
     ltr.forEach((t, i) => { _m.fromArray(lAnch[i]).multiplyScalar(S).project(camera); const bh = _m.z > 1; let x = (_m.x * 0.5 + 0.5) * r.width, y = (0.5 - _m.y * 0.5) * r.height;
-      /* (15 Dec, Octo, AS-216: the text and its surroundings shimmered as the slide came to a stop) the camera spring creeps for about 3 s
-         at a few hundredths of a pixel a frame, and text on a layer re-sampled at every fractional offset. Once the move is slow (under
-         lSettlePx a frame) the trigger, line and text sit on device pixels; the fast part of the slide stays fractional (QA 26) */
-      { const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1)), q = v => Math.round(v * dpr) / dpr, slow = t.px != null && Math.hypot(x - t.px, y - t.py) < (C.lSettlePx ?? 0.35);
-        if (slow){ x = q(x); y = q(y); } t.px = x; t.py = y; }
       const tf = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0)`; t.b.style.transform = tf + ' translate(-50%, -50%)'; t.h.style.transform = tf;   /* (2 Dec, QA 26) fractional, on own layers (CSS): the trigger, line and text slide with the camera instead of being redrawn and snapped to whole pixels each frame */ t.b.style.visibility = bh ? 'hidden' : ''; t.h.style.visibility = bh || lMobOn() ? 'hidden' : '';
       const on = i === lHov || i === lAct; t.k = Math.max(0, Math.min(1, (t.k || 0) + (on ? 1 : -1) * dt / T)); const hk = sm(t.k);
       t.h.classList.toggle('is-x', i === lAct); t.b.classList.toggle('is-active', i === lAct);
@@ -3747,6 +3759,7 @@ function placeWordmark(scroll){
   const L2 = big.left + (hdr.left - big.left) * e2, W2 = big.width + (hdr.width - big.width) * es2, h2 = W2 * ratio * asp;
   const w = 2 * hW * W2, hh = w * ratio, wTex = w / (1 - 2 * WM_PAD), hTex = hh / (1 - 2 * WM_PADY);
   for (const m of [wmCol, wmDepth]){ m.scale.set(wTex, hTex, 1); m.position.set(-hW + 2 * hW * L2 + w / 2, -hH + 2 * hH * (1 - cy - h2 / 2) + hh / 2, -dist); }
+  { const d2 = (C.wmSvgDock ?? 1) ? (wmDock ? wmSm.m > 0.999 : wmSm.m > 0.9995) : false; if (d2 !== wmDock){ wmDock = d2; wmApply(); } }   /* (16 Dec, Octo, AS-221) docked and at rest in the header: the SVG shows */
   // the logo link sits over the drawn wordmark (screen px), so it can be clicked and shows keyboard focus there
   const k = vpScale(), Wp = VW(), Hp = VH();
   logoRect.x = L2 * Wp * k; logoRect.w = W2 * Wp * k; logoRect.h = logoRect.w * ratio; logoRect.y = (cy * Hp) * k - logoRect.h / 2;
@@ -4619,6 +4632,22 @@ addEventListener('wheel', e => { if (!snap.anim) return; const d = Math.sign(e.d
   if (snap.trig){ if (snap.ign && (d !== snap.ign || zIn.gap >= (C.zQuiet ?? 250))) snap.ign = 0; if (snap.ign) return;
     if (zIn.prevDir && d !== zIn.prevDir && zIn.gap < (C.zFlipMs ?? 80) && zIn.prevA > (C.snapFlipA ?? 3)){ snap.ign = d; return; } }   // (log: E/G glides turned on a reverse out of a tail of 5)
   snapStop(); }, { passive:true });
+/* (16 Dec, Octo, AS-219: with a mouse the page ran through I, J and into K's fourth card; E steps "barely reached" and skipped on the way
+   back) every hold in this file (the J lock, the E and A holds, the K steps, a triggered glide's landing) stops the page by cancelling
+   the wheel event. Chrome only allows that while the gesture's first event was cancelled; once one event of a gesture has scrolled the
+   page natively (the free scroll that starts every stretch), the rest of that gesture (a long roll of a mouse wheel, a swipe's momentum)
+   cannot be cancelled any more and runs straight through the stops (27 Nov note above the J/K hold). This listener runs after all the
+   rules: a wheel event no rule has taken is cancelled too and the page is moved by the same amount from here, so the browser never owns
+   the gesture and every later event can still be held. While a glide runs the event is only dropped (the glide owns the page; the
+   native scroll used to fight it between frames). The footer, inner scrollers and pinch zoom stay native. wheelOwn 0 = as before.
+   A wheel is also never a scrollbar drag: the drag mode (no triggers, no J pull-back) ends at once if it was on */
+addEventListener('wheel', e => { if (drag.on && !drag.bar){ drag.on = false; clearTimeout(drag.idle); }
+  if (!(C.wheelOwn ?? 1) || isStatic || menu.open || !st || e.defaultPrevented || !e.cancelable || e.ctrlKey || e.metaKey) return;
+  const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1); if (!px || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+  const y = scrollY, y1 = Math.round(st.start + seqMax() * unitPx()); if (y < st.start - 1 || y > y1 + 1 || (y >= y1 - 1 && px > 0)) return;   // above the sequence, in the footer, or leaving O down into it
+  for (let n = e.target; n && n.nodeType === 1 && n !== document.documentElement && n !== document.body; n = n.parentElement){ if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY) && ((px > 0 && n.scrollTop + n.clientHeight < n.scrollHeight - 1) || (px < 0 && n.scrollTop > 0))) return; }   // an inner scroller with room: its own
+  e.preventDefault(); if (snap.anim) return;
+  window.scrollTo({ top: Math.max(st.start, Math.min(y1, y + px)), behavior: 'instant' }); }, { passive:false });
 for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { if (e.pointerType === 'touch') return;
   if (ev === 'pointerdown' && e.target && e.target.closest && e.target.closest('button, a, [role=button]')) return;   /* (9 Dec, Krispin's log 13:30: fast clicks on K's › stopped each glide on the press, so the step fell back to the scroll's card, then the click went forward again) a press on a button or link leaves the glide running; its click decides */
   if (snap.anim) snapStop(); }, { passive:true });
@@ -4669,6 +4698,30 @@ let eTouchTook = false;   // (9 Dec) this touch already played an E step (below)
     const to = k + dir; if (to < 0 || to > 3) return;
     E.on = true; E.ax = 3; eTouchTook = true; if (TR) TR.mark('E step (touch)', to);
     kGlide(Y[to], (C.eStepS ?? 1.2) * 1000 * Math.min(1, Math.abs(Y[to] - y) / Math.max(1, Y[1] - Y[0]) + 0.15), () => { E.on = false; eHoldSet(dir); }); }, { passive: false }); }
+/* (16 Dec, Octo, AS-202 re-test: "ok until you go past Keyframe G, then it is the same") mobile, E4 to G, G to H and H to I: these
+   stretches were still scrolled by the finger (the browser's own scroll and momentum), and their triggered glide only started on the
+   lift. They now behave as A and E do on the phone (8 and 9 Dec): one swipe plays the stretch's glide (the same lengths: fgTrigS,
+   hTrigS, iTrigS), the page never follows the finger, and touches during the glide are held. I to J, the J steps, J to K, the K steps,
+   the room and M already worked this way. gkTouchOn 0 = as before */
+{ const Q = { ax: 0, on: false };
+  addEventListener('touchstart', () => { Q.ax = 0; }, { passive: true });
+  addEventListener('touchmove', e => { if (!mobile || !e.touches[0] || !st || isStatic || menu.open || !(C.gkTouchOn ?? 1) || !(C.snapOn ?? 1) || !gLen()) return;
+    if (Q.on && !snap.anim) Q.on = false;
+    if (Q.on || Q.ax === 3){ if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); return; }   // one swipe, one stretch: the rest of this touch is held
+    if (Q.ax === 2 || snap.anim || jLock) return;
+    const dy = kStep.ty - e.touches[0].clientY, dir = Math.sign(dy); if (!dir) return;
+    const u = unitPx(), pts = snapPoints(), Y = i => Math.round(st.start + pts[i] * u), y = scrollY, tl = C.zRestTol ?? 24;
+    const segs = [[0, 1, !(C.claimsOn ?? 1) && (C.fgTrigOn ?? 1) && gLen(), C.fgTrigS ?? 3.4], [1, 2, (C.hTrigOn ?? 1) && hLen(), C.hTrigS ?? 1.5], [2, 3, (C.iTrigOn ?? 1) && iLen(), C.iTrigS ?? 4.5]];
+    let to = -1, T = 0;
+    for (const [a, b, on, sec] of segs){ if (!on) continue; const ya = Y(a), yb = Y(b);
+      if (y > ya + tl && y < yb - tl){ to = dir > 0 ? yb : ya; T = sec * Math.abs(to - y) / Math.max(1, yb - ya); break; }   // resting inside a stretch: on to its end, or back to its start
+      if (Math.abs(y - ya) <= tl && dir > 0){ to = yb; T = sec; break; }
+      if (Math.abs(y - yb) <= tl && dir < 0){ to = ya; T = sec; break; } }
+    if (to < 0){ Q.ax = 2; return; }
+    if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation();
+    if (Math.abs(dy) < 6) return;
+    Q.on = true; Q.ax = 3; kStep.tdir = 2; if (TR) TR.mark('E4 to I stretch (touch)', dir + ' to ' + to);
+    kGlide(to, Math.max(0.3, T) * 1000, () => { Q.on = false; eHoldSet(dir); }); }, { passive: false }); }
 addEventListener('touchmove', e => { if (!snap.anim || !snap.trig || snap.tdec || !e.touches[0]) return; const dy = snap.ty - e.touches[0].clientY;
   if (Math.abs(dy) < 6) return; snap.tdec = true; if (Math.sign(dy) !== snap.trig) snapStop(); }, { passive:true });
 // On lift: the G to H trigger fires at once if the swipe passed the trigger point (otherwise on the first momentum scroll past it);
@@ -5099,6 +5152,7 @@ window.ScrollTrigger.refresh();
     dragX.cov = true; markReveal(() => new Promise(r => { dragX.wake = r; if (!drag.on) r(); }).then(() => { const cur = (scrollY - st.start) / unitPx(); let best = 0, bd = Infinity;
       AX_ORD.forEach(k => { const d = Math.abs(axSecU(k) - cur); if (d < bd){ bd = d; best = axSecU(k); } }); dragX.cov = false; return axJumpNow(best); })); };
   dragX.idx = y => axSecIdx(y);
+  let navTk = 0;
   window.axHero = {
     get config(){ return cfg; },
     get mobile(){ return mobile; },
@@ -5123,7 +5177,14 @@ window.ScrollTrigger.refresh();
       this.goTo('K'); const t0 = performance.now(), poll = () => { if (performance.now() - t0 > 9000) return;
         if (kStepAt() >= 0 && !snap.anim && !snap.own && kBuild >= 0.999){ kGo(i); return; } setTimeout(poll, 100); }; setTimeout(poll, 300);
     },
-    goTo(id){
+    goTo(id, _w){
+      /* (16 Dec, Octo, AS-215 re-test: Who We Serve, then Trust & Security just before the room had settled: the room showed for an
+         instant under trust and security's title) the link's scroll into M started before the room-to-waves transition for this view had
+         been prepared, so that pass took the fallback (the room's canvas fading out under M's first 30%), which reads as a flash. The
+         link now waits as the scroll-driven glide does (__axLMGate), at most navMWaitMs (2.5 s), and any later link drops the wait */
+      navTk++; if (!_w && id === 'M' && (C.navMWait ?? 1) && !mobile && window.__axLMGate && st && axSecIdx(scrollY) === AX_ORD.indexOf('L') && window.__axLMGate(1, mW.p ?? 0)){
+        const tk = navTk, t0 = performance.now(), w = () => { if (tk !== navTk) return; if (performance.now() - t0 < (C.navMWaitMs ?? 2500) && window.__axLMGate(1, mW.p ?? 0)){ requestAnimationFrame(w); return; }
+          if (TR) TR.mark('nav into M waited for the transition', Math.round(performance.now() - t0) + ' ms'); this.goTo(id, true); }; requestAnimationFrame(w); return; }
       const uOf = axSecU;
       const u = uOf(id);
       /* (3 Dec, Krispin) a jump of more than one section plays the mark reveal: navy cover with the A mark, an instant jump under it,
