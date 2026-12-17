@@ -570,7 +570,7 @@ if (phoneDev && (C.phoneLiteK ?? 1)){ const s = document.createElement('style');
 let prCap = lowSpec ? 1 : (phoneDev ? Math.min(2, C.phonePr ?? 1.5) : 2), countK = lowSpec ? C.countStep : (phoneDev ? Math.min(1, C.phoneCountK ?? 0.85) : 1);   /* (17 Dec, Veljko) phones: every scene at 85% of its points */
 /* (17 Dec, Octo, Veljko) only the building (K, with the room) is thinned on phones: it holds most of the page's points (1.6 million of about 2). The other scenes keep their full counts. phoneKCount 1 = full building */
 const phK = { fr:null, n:0, hid:false };
-const kCnt = () => countK * (phoneDev ? Math.min(1, C.phoneKCount ?? 0.4) : 1);
+const kCnt = () => phoneDev ? Math.min(1, C.phoneKCount ?? 0.4) : countK;   /* the building's own figure on phones: phoneCountK does not thin it further */
 const perf = { step: lowSpec ? 2 : 0, warm:0, t0:0, frames:0, done:false, low:0, since:0 };
 document.addEventListener('visibilitychange', () => { perf.t0 = 0; perf.warm = 0; perf.low = 0; });
 
