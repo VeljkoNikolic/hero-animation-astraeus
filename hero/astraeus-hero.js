@@ -566,9 +566,10 @@ const phoneDev = !!window.__axPhone || (('ontouchstart' in window) && matchMedia
    each of its panels a layer of its own. Safari keeps such a layer at the unscaled size times the pixel ratio (about 70 MB for one
    collage on a 3x phone, several at once during a swap). On phones the collages and panels now have no layer of their own: they are
    painted at the size shown, and appear without the fade. phoneLiteK 0 = as before */
-if (phoneDev && (C.phoneLiteK ?? 1)){ const s = document.createElement('style'); s.textContent = '.ax-k-shotc,.ax-k-shotc--c,.ax-kc-p,.ax-kc .ax-kc-pill,.ax-k-shot.is-swap .ax-k-shotc{will-change:auto!important;transition:none!important}'; document.head.appendChild(s); document.documentElement.classList.add('ax-phone'); }
-let prCap = lowSpec ? 1 : (phoneDev ? Math.min(2, C.phonePr ?? 1.5) : 2), countK = lowSpec ? C.countStep : (phoneDev ? Math.min(1, C.phoneCountK ?? 1) : 1);
+if (phoneDev && (C.phoneLiteK ?? 1)){ const s = document.createElement('style'); s.textContent = '.ax-k-shotc,.ax-k-shotc--c,.ax-kc-p,.ax-kc .ax-kc-pill,.ax-k-shot.is-swap .ax-k-shotc{will-change:auto!important;transition:none!important}.ax-k-shotc:not(.is-active){display:none!important}'; document.head.appendChild(s); document.documentElement.classList.add('ax-phone'); }
+let prCap = lowSpec ? 1 : (phoneDev ? Math.min(2, C.phonePr ?? 1.5) : 2), countK = lowSpec ? C.countStep : (phoneDev ? Math.min(1, C.phoneCountK ?? 0.85) : 1);   /* (17 Dec, Veljko) phones: every scene at 85% of its points */
 /* (17 Dec, Octo, Veljko) only the building (K, with the room) is thinned on phones: it holds most of the page's points (1.6 million of about 2). The other scenes keep their full counts. phoneKCount 1 = full building */
+const phK = { fr:null, n:0, hid:false };
 const kCnt = () => countK * (phoneDev ? Math.min(1, C.phoneKCount ?? 0.4) : 1);
 const perf = { step: lowSpec ? 2 : 0, warm:0, t0:0, frames:0, done:false, low:0, since:0 };
 document.addEventListener('visibilitychange', () => { perf.t0 = 0; perf.warm = 0; perf.low = 0; });
@@ -5109,7 +5110,15 @@ function loop(now){
   const pk1 = performance.now();
   // (1 Dec, K trembles) log only: GPU time of the frame's draw (EXT_disjoint_timer_query_webgl2, where the browser offers it)
   const gq = TR && TR.on ? gpuQ() : null; if (gq) gq.begin();
-  render();
+  /* (17 Dec, Octo, AS-228) phones, the building's six product steps: the card covers nearly the whole screen, so the scene behind it is
+     drawn on every phoneKSkip-th frame only (3: 20 a second) while the card is open and the page is not gliding; the card and its
+     collages then have the phone's processor and graphics to themselves. The E copy block (invisible here, but still a blurred layer)
+     is hidden while the building shows. phoneKSkip 1 = every frame */
+  let skipDraw = false;
+  if (phoneDev){ if (!phK.fr) phK.fr = document.querySelector('.ax-k-frame'); const open = !!(phK.fr && phK.fr.classList.contains('is-open')) && kVis > 0.99 && !snap.anim;
+    phK.n = open ? phK.n + 1 : 0; skipDraw = open && phK.n > 20 && (phK.n % Math.max(1, C.phoneKSkip ?? 3)) !== 0;
+    const hide = kVis > 0.5; if (hide !== phK.hid && el.copy){ phK.hid = hide; el.copy.style.visibility = hide ? 'hidden' : ''; } }
+  if (!skipDraw) render();
   /* (6 Dec) the way back: the room's light and size as drawn now, read back for lm.js; then the sea's frame, after this draw, so the
      transition uses this frame's camera and M progress (the sea's own loop otherwise runs before the hero) */
   if (window.__axLLive && window.__axLLive.on){ window.__axLLive.tick(); if (window.__axLLive.seaHost && window.__axMHook && window.__axMHook.seaFrame) window.__axMHook.seaFrame(now); }
