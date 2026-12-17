@@ -558,7 +558,7 @@ el.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); goStat
 const lowSpec = (navigator.deviceMemory && navigator.deviceMemory <= C.lowMemoryGB) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= C.lowCores);
 /* (17 Dec, Octo, AS-228) phones: iOS and Android close and reload a tab that uses too much memory (QA's iPhone recording and Veljko's
    phone: back to the loader and the hero, mostly at the building). iPhones report neither deviceMemory nor few cores, so they ran the
-   full desktop particle counts (the building alone about 1.6 million points). Phones now start at phoneCountK (0.4) of the counts and draw at pixel ratio phonePr (1.5);
+   full desktop particle counts (the building alone about 1.6 million points). Phones now draw at pixel ratio phonePr (1.5) and build the building at phoneKCount (0.4) of its points;
    phoneCountK 1 = as before */
 const phoneDev = !!window.__axPhone || (('ontouchstart' in window) && matchMedia('(pointer: coarse)').matches && Math.min(screen.width || innerWidth, screen.height || innerHeight) <= 820);
 /* (17 Dec, Octo, AS-228) the reload came at the building's steps 1 and 2 even at the lower counts: the product collages in the card are
@@ -567,7 +567,9 @@ const phoneDev = !!window.__axPhone || (('ontouchstart' in window) && matchMedia
    collage on a 3x phone, several at once during a swap). On phones the collages and panels now have no layer of their own: they are
    painted at the size shown, and appear without the fade. phoneLiteK 0 = as before */
 if (phoneDev && (C.phoneLiteK ?? 1)){ const s = document.createElement('style'); s.textContent = '.ax-k-shotc,.ax-k-shotc--c,.ax-kc-p,.ax-kc .ax-kc-pill,.ax-k-shot.is-swap .ax-k-shotc{will-change:auto!important;transition:none!important}'; document.head.appendChild(s); document.documentElement.classList.add('ax-phone'); }
-let prCap = lowSpec ? 1 : (phoneDev ? Math.min(2, C.phonePr ?? 1.5) : 2), countK = lowSpec ? C.countStep : (phoneDev ? Math.min(1, C.phoneCountK ?? 0.4) : 1);
+let prCap = lowSpec ? 1 : (phoneDev ? Math.min(2, C.phonePr ?? 1.5) : 2), countK = lowSpec ? C.countStep : (phoneDev ? Math.min(1, C.phoneCountK ?? 1) : 1);
+/* (17 Dec, Octo, Veljko) only the building (K, with the room) is thinned on phones: it holds most of the page's points (1.6 million of about 2). The other scenes keep their full counts. phoneKCount 1 = full building */
+const kCnt = () => countK * (phoneDev ? Math.min(1, C.phoneKCount ?? 0.4) : 1);
 const perf = { step: lowSpec ? 2 : 0, warm:0, t0:0, frames:0, done:false, low:0, since:0 };
 document.addEventListener('visibilitychange', () => { perf.t0 = 0; perf.warm = 0; perf.low = 0; });
 
@@ -2413,7 +2415,7 @@ const kObj = (() => {
   // critically damped spring: starts smoothly, moves fast, eases into place at the very end (settles in about t seconds)
   const spring = (s2, tg, t, dt) => { const w = 4.6 / Math.max(0.1, t), n = Math.max(1, Math.ceil(dt / 0.016)), h = dt / n;
     for (let i = 0; i < n; i++){ s2.v += (w * w * (tg - s2.x) - 2 * w * s2.v) * h; s2.x += s2.v * h; } if (Math.abs(tg - s2.x) < 1e-4 && Math.abs(s2.v) < 1e-3){ s2.x = tg; s2.v = 0; } };
-  const keyOf = () => [C.kCityOn, C.kCityGlassN, C.kCityLineN, C.kGlassN, C.kSpanN, C.kMullion, C.kSize, C.kEdgeN, C.kLandN, C.kLandHX, C.kLandZN, C.kStrandW, C.kSeed, C.kFillN, C.kLook, C.kFloorDens, C.kFloorHaze, C.kFloorWallB, C.kFloorWallN, C.kFurnDens, C.kFloorPlateN, C.kFurnSharp, C.kFloorSharp, C.kFaceB, C.lOn, C.lFurnN, C.lSharp, C.lOpsX, C.lAdvX, C.lGenN, C.lArchN, C.kMullion, C.lFgX, C.lFgZ, C.lFgS, C.lFgN, C.lFg2X, C.lFg2Z, C.lFg3X, C.lFg3Z, C.lTrigAX, C.kPodOn, C.kPodF, C.kPodO, C.kPodMarkX, C.kPodN, C.kPodFc, C.kPodS, C.kMobCap4, !!mobile, countK].join('|');
+  const keyOf = () => [C.kCityOn, C.kCityGlassN, C.kCityLineN, C.kGlassN, C.kSpanN, C.kMullion, C.kSize, C.kEdgeN, C.kLandN, C.kLandHX, C.kLandZN, C.kStrandW, C.kSeed, C.kFillN, C.kLook, C.kFloorDens, C.kFloorHaze, C.kFloorWallB, C.kFloorWallN, C.kFurnDens, C.kFloorPlateN, C.kFurnSharp, C.kFloorSharp, C.kFaceB, C.lOn, C.lFurnN, C.lSharp, C.lOpsX, C.lAdvX, C.lGenN, C.lArchN, C.kMullion, C.lFgX, C.lFgZ, C.lFgS, C.lFgN, C.lFg2X, C.lFg2Z, C.lFg3X, C.lFg3Z, C.lTrigAX, C.kPodOn, C.kPodF, C.kPodO, C.kPodMarkX, C.kPodN, C.kPodFc, C.kPodS, C.kMobCap4, !!mobile, kCnt()].join('|');
   function build(){
     key = keyOf();
     const L2 = (C.kLook ?? 0) === 2; podFP = [];
@@ -2434,7 +2436,7 @@ const kObj = (() => {
         const loose = kd >= 16 && kd <= 19 ? 1 : rnd() < loosP ? 4 : 1;   // (17 Nov) the L room keeps its lines clean   // a few particles stray from the strand, so it reads as particles, not a line
         P.push((x - CX + gauss() * WB * loose) * S, (y + gauss() * WB * loose) * S, (z + gauss() * WB * loose) * S); K.push(kd || 0);
       } };
-    const dens = (C.kEdgeN ?? 450) * countK;
+    const dens = (C.kEdgeN ?? 450) * kCnt();
     if (!LB){
     // edges: the 12 edges of each block; parts inside another block are left out, so the outline follows the solid
     K_BLOCKS.forEach((b, bi) => {
@@ -2461,7 +2463,7 @@ const kObj = (() => {
         // (11 Nov) look C: the skyscraper. Shaft, then the crown tiers; each part is a box of floors with a curtain wall on all four
         // faces: corners and slab edges as bright lines, mullions every kMullion, a dense band at each slab (spandrel) and a scatter
         // on the glass. Inside: every floor plate (outline and haze, below) and the core, seen faintly through the glass
-        const mul = Math.max(0.15, C.kMullion ?? 0.3), gN = (C.kGlassN ?? 260) * countK, sN = (C.kSpanN ?? 900) * countK, band = 0.1;
+        const mul = Math.max(0.15, C.kMullion ?? 0.3), gN = (C.kGlassN ?? 260) * kCnt(), sN = (C.kSpanN ?? 900) * kCnt(), band = 0.1;
         const podF = (C.kPodOn ?? 1) ? Math.max(0, Math.round(C.kPodF ?? 2)) : 0; const parts = []; { let y = 0, k = 1; parts.push([1, 0, G.N]); y = G.N; for (const [kk, n] of KS_TIERS){ parts.push([kk, y, y + n]); y += n; } }
         const surfP = (ax, f, sg, u0, u1, v0, v1, n, kd) => { const ua = ax === 0 ? 2 : 0; for (let i = 0; i < n; i++){ const q = [0, 0, 0]; q[ax] = f + sg * Math.abs(gauss()) * 0.006; q[ua] = u0 + rnd() * (u1 - u0); q[1] = v0 + rnd() * (v1 - v0); P.push(q[0] * S, q[1] * S, q[2] * S); K.push(kd); } };
         parts.forEach(([kk, f0p, f1]) => { const f0 = f0p === 0 ? podF : f0p, hw = G.W / 2 * kk, hd = G.D / 2 * kk, y0 = f0 * G.H, y1 = f1 * G.H;   /* (19 Nov) the shaft starts on the podium roof */
@@ -2479,10 +2481,10 @@ const kObj = (() => {
         for (let i = 0; i <= (lRoomB ? G.N - 2 : G.N); i++) seg4(i * G.H, cx, cz, 0.25);
         // spire: a plant room on the top tier, then a mast that thins to a point
         const yT = parts[parts.length - 1][2] * G.H, pw = 0.32, ph = 0.5; seg4(yT + ph, pw, pw, 0.8); for (const x of [-pw, pw]) for (const z of [-pw, pw]) strand([x, yT, z], [x, yT + ph, z], fw * 0.8, -1);
-        { const n = Math.round(KS_SPIRE * (C.kEdgeN ?? 450) * countK * fw * 1.2); for (let i = 0; i < n; i++){ const t = Math.pow(rnd(), 1.4), r = 0.05 * (1 - t); P.push(gauss() * r * S, (yT + ph + t * KS_SPIRE) * S, gauss() * r * S); K.push(0); } }
+        { const n = Math.round(KS_SPIRE * (C.kEdgeN ?? 450) * kCnt() * fw * 1.2); for (let i = 0; i < n; i++){ const t = Math.pow(rnd(), 1.4), r = 0.05 * (1 - t); P.push(gauss() * r * S, (yT + ph + t * KS_SPIRE) * S, gauss() * r * S); K.push(0); } }
       }
       // haze: a faint scatter on every plate (drawn as dim ground particles), so the floors read as surfaces, as in the stills
-      const hz = (C.kFloorHaze ?? 60) * countK * G.W * G.D;
+      const hz = (C.kFloorHaze ?? 60) * kCnt() * G.W * G.D;
       // furniture per capability floor (confirmed 9 Nov): simple wireframe boxes in plate coordinates (x across, z deep, y up)
       // (12 Nov) face B: the layout keeps its framing from the camera, so plate x (across) maps to world -z and plate z (towards the camera) to world +x
       const fp = q => FB ? [q[2], q[1], -q[0]] : q, fs = (a, c, w, kd) => strand(fp(a), fp(c), w, -1, kd);
@@ -2642,7 +2644,7 @@ const kObj = (() => {
         const jt = G.H / 3; for (let y = G.H; y < pH - 0.01; y += G.H){ const port = y < gH + 0.2;
           if (port){ L([-ax, y, zf], [-gx - 0.08, y, zf], 0.5); L([gx + 0.08, y, zf], [ax, y, zf], 0.5); } else L([-ax, y, zf], [ax, y, zf], 0.5);
           L([-ax, y, zb], [ax, y, zb], 0.5); for (const x of [-ax, ax]) L([x, y, zb], [x, y, zf], 0.5); }
-        const sN = (C.kPodS ?? 90) * countK;
+        const sN = (C.kPodS ?? 90) * kCnt();
         scat(Math.round(sN * 2 * ax * pH), () => { const x = -ax + rnd() * 2 * ax, y = rnd() * pH; return (Math.abs(x) < gx + 0.08 && y < gH + 0.2) ? [x, gH + 0.2 + rnd() * (pH - gH - 0.2), zf] : [x, y, zf]; });
         scat(Math.round(sN * 2 * ax * pH), () => [-ax + rnd() * 2 * ax, rnd() * pH, zb]);
         for (const x of [-ax, ax]) scat(Math.round(sN * (zf - zb) * pH), () => [x, rnd() * pH, zb + rnd() * (zf - zb)]);
@@ -2680,7 +2682,7 @@ const kObj = (() => {
     // (11 Nov) the city around the skyscraper (look C): same curtain wall as the main building with fewer particles; lines kind 24,
     // surfaces kind 26 (dimmer, fading with distance, never cleared). Each building stands on flat ground
     const fw0 = () => C.kFloorDens ?? 0.5, FP = podFP.slice();   // footprints [x0, x1, z0, z1] (no ground particles inside)
-    if ((C.kLook ?? 0) === 2 && (C.kCityOn ?? 1)){ const yaw = (C.kYaw ?? 30) * Math.PI / 180, cl = (C.kCityLineN ?? 0.35) * fw0(), cg = (C.kCityGlassN ?? 70) * countK, fh = 0.62, mulC = 0.6;
+    if ((C.kLook ?? 0) === 2 && (C.kCityOn ?? 1)){ const yaw = (C.kYaw ?? 30) * Math.PI / 180, cl = (C.kCityLineN ?? 0.35) * fw0(), cg = (C.kCityGlassN ?? 70) * kCnt(), fh = 0.62, mulC = 0.6;
       const line = (a, c, w) => strand(a, c, cl * w, -1, 24), dot = (x, y, z) => { P.push(x * S, y * S, z * S); K.push(26); };
       const boxF = (cx, cz, w, d, y0, y1, step0, glassK, bandK) => { const hw = w / 2, hd = d / 2;   // one box of floors: four faces, corners, slab edges, mullions, glass, bands
         for (const [ax, sg] of [[2, 1], [2, -1], [0, 1], [0, -1]]){ const h = ax === 2 ? hw : hd, f = sg * (ax === 2 ? hd : hw), P3 = (u, y) => ax === 2 ? [cx + u, y, cz + f] : [cx + f, y, cz + u];
@@ -2703,7 +2705,7 @@ const kObj = (() => {
             for (const x of [cx - hw, cx + hw]){ line([x, h, cz + hd], [x, h + rise, cz - hd], 1); line([x, h, cz - hd], [x, h + rise, cz - hd], 1); }
             const nR = Math.round(cg * w * Math.hypot(d, rise)); for (let i = 0; i < nR; i++){ const t = rnd(); dot(cx - hw + rnd() * w, h + t * rise, cz + hd - t * d); } } } } }
     // landscape: rolling lines across the view and a fading grid towards the horizon; flat around the tower
-    const ln = (C.kLandN ?? 1) * countK, L2c = (C.kLook ?? 0) === 2 && (C.kCityOn ?? 1);
+    const ln = (C.kLandN ?? 1) * kCnt(), L2c = (C.kLook ?? 0) === 2 && (C.kCityOn ?? 1);
     const hgt = L2c ? kCityH : kLandH;   // (11 Nov) city: flat ground under the city only; the hills rise right behind it, higher, so they show behind the buildings
     const land = (x, z) => { if (FP.length && FP.some(f => x > f[0] && x < f[1] && z > f[2] && z < f[3])) return; P.push(x * S, hgt(x, z) * S, z * S); K.push(1); };
     /* (3 Dec, Krispin) the landscape always overflows the screen, however large: the floor runs wider (kLandHX, half width; was 55)
@@ -2712,7 +2714,7 @@ const kObj = (() => {
     for (let z = lZN; z >= -60; z -= 1.1){ const n = Math.round(lHX * 2 * 14 * ln * (1 - 0.5 * Math.min(1, -Math.min(0, z) / 60))); for (let i = 0; i < n; i++) land(-lHX + rnd() * lHX * 2 + gauss() * 0.02, z + gauss() * 0.03); }
     for (let x = -lHX + 1; x <= lHX - 1; x += 2.2){ const n = Math.round(66 * 6 * ln * (lZN + 60) / 73); for (let i = 0; i < n; i++) land(x + gauss() * 0.03, lZN - rnd() * (lZN + 60)); }
     // fill: per marker face, places spread over the visible part of the face; each starts on the nearest edge of the face
-    const T = [], Mi = [], Fr = [], fd = (C.kFillN ?? 6000) * countK;
+    const T = [], Mi = [], Fr = [], fd = (C.kFillN ?? 6000) * kCnt();
     for (let i = 0; i < K.length; i++){ T.push(0, 0, 0, 0); Mi.push(0, 0, 0); Fr.push(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1, K[i] === 0 ? 0.08 + rnd() * 0.6 : 0.2 + rnd() * 0.75); }
     // face specs: plane axis ax at f (sg: outward side), in-plane axes ua and va with their ranges; bi: own block (tower) or -1
     // fill rects: each marker fills one or more rects (plane axis ax at f, sg the outward side, in-plane axes ua and va with their
