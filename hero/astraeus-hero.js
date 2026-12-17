@@ -248,7 +248,15 @@ const GX = W => { const B = (!mobile && (C.bandOn ?? 1)) ? Math.min(W, C.bandW ?
 const GXP = W => (C.bandPage ?? 0) ? GX(W) : (C.wmHdrX ?? 0.035) * W;
 const VW = () => innerWidth / vpScale(), VH = () => innerHeight / vpScale();
 // Scroll distances are set at the reference height vhRef and scale with the screen height, clamped
-const vk = () => Math.min(C.vhMax, Math.max(C.vhMin, innerHeight / Math.max(100, C.vhRef)));
+/* (17 Dec, Octo, AS-228) phones and tablets: the browser bar showing or hiding changes innerHeight by 50 to 120 px, but ScrollTrigger does
+   not re-measure for it (ignoreMobileResize). Every stop (I, J, K, the room, M to O) was then worked out at the new height while the page
+   stayed laid out at the old one: J lost its lock, glides landed between sections, and one swipe ran from J's first step into K. On a
+   touch screen the scroll scale now keeps the height it was laid out at, and only takes a new one when the width changes (rotation).
+   vhStableOn 0 = as before */
+const vhTouch = (C.vhStableOn ?? 1) && (window.__axVhStable || (('ontouchstart' in window) && matchMedia('(pointer: coarse)').matches));
+const vhS = { h: innerHeight, w: innerWidth };
+const vhUse = () => { if (!vhTouch) return innerHeight; if (innerWidth !== vhS.w){ vhS.w = innerWidth; vhS.h = innerHeight; } return vhS.h; };
+const vk = () => Math.min(C.vhMax, Math.max(C.vhMin, vhUse() / Math.max(100, C.vhRef)));
 const unitPx = () => C.scrollLen * vk();
 
 // ---------- Logo source ----------
@@ -434,7 +442,12 @@ document.querySelectorAll('[data-ax="nav"] a, [data-ax="footer"] .ax-f-col a, [d
   if (g) window.axHero.goTo(g); else if (kc && window.axHero.goK) window.axHero.goK(+kc); }));
 // (10 Dec, Krispin) links from the subpages to homepage sections: home.html?go=J opens the homepage at section J, ?gok=N at K
 // capability N, as the nav bar's own links, once the page has loaded (the loader has gone)
-{ const p = new URLSearchParams(location.search), g = p.get('go'), kc = p.get('gok');
+/* (17 Dec, Octo, AS-225: Explore insights, then the browser's Back, opened the homepage at the top instead of where the visitor had
+   been) leaving the homepage stores the section in view (pagehide, below); a back/forward visit opens at that section again, as a
+   ?go= link does, ahead of any ?go= still in the address. backRestore 0 = always the top, as before */
+{ const p = new URLSearchParams(location.search); let back = null;
+  try { const nv = performance.getEntriesByType && performance.getEntriesByType('navigation')[0]; if ((C.backRestore ?? 1) && nv && nv.type === 'back_forward'){ back = sessionStorage.getItem('ax-home-sec'); if (back === 'A') back = null; } } catch (e) {}
+  const g = back || p.get('go'), kc = back ? null : p.get('gok');
   if (g || kc){ const t0 = performance.now(), run = () => { if (performance.now() - t0 > 20000) return;
     if (!window.axHero || document.documentElement.classList.contains('ax-loading')){ setTimeout(run, 100); return; }
     setTimeout(() => { if (g) window.axHero.goTo(g); else if (window.axHero.goK) window.axHero.goK(+kc); }, 300); }; run(); } }
@@ -4072,7 +4085,7 @@ function stepText(scroll, fProg){
 try { history.scrollRestoration = 'manual'; } catch (e) {}
 // (12 Nov) the page always opens at the top (keyframe A): a reload, a restored tab or a back/forward visit used to land wherever the
 // browser left the scroll (often in J or K). A link to an anchor (#...) still goes to its anchor
-{ const top0 = () => { if (!location.hash || location.hash === '#home') window.scrollTo(0, 0); }; top0(); addEventListener('pageshow', top0); addEventListener('load', top0); }
+{ const top0 = () => { if (!location.hash || location.hash === '#home') window.scrollTo(0, 0); }; top0(); addEventListener('pageshow', e => { if (!(e.persisted && (C.backRestore ?? 1))) top0(); }); addEventListener('load', top0); }   // (17 Dec, Octo, AS-225) a page restored whole from the back/forward cache keeps its place
 st = window.ScrollTrigger.create({
   trigger:root, start:'top top', end:() => '+=' + Math.round(seqMax() * unitPx()),
   pin:true, pinSpacing:true, invalidateOnRefresh:true,
@@ -4102,7 +4115,7 @@ const snap = { timer:0, dir:1, last:0, anim:0, own:false, trig:0, touch:false, t
 { let posU = 0, unitAt = unitPx(), frozen = false;
   const save = () => { if (!frozen && st) posU = (scrollY - st.start) / Math.max(1, unitAt); };
   addEventListener('scroll', save, { passive:true });
-  addEventListener('resize', () => { frozen = true; }, { passive:true });
+  addEventListener('resize', () => { if (Math.abs(unitPx() - unitAt) > 0.5) frozen = true; }, { passive:true });   // (17 Dec, AS-228) a browser-bar resize leaves the scale alone: no freeze (it never got a refresh, so the place stopped being saved)
   window.ScrollTrigger.addEventListener('refresh', () => { unitAt = unitPx();
     if (frozen && st){ const y = Math.round(st.start + posU * unitAt); if (Math.abs(scrollY - y) >= 1){ snapStop(); snap.own = true; window.scrollTo(0, y); setTimeout(() => { snap.own = false; snap.last = scrollY; }, 80); } }
     frozen = false; }); }
@@ -5145,6 +5158,7 @@ window.ScrollTrigger.refresh();
         return u;
       };
   const axSecIdx = y => { const cur = (y - st.start) / unitPx(); let ci = 0; AX_ORD.forEach((k, i) => { if (axSecU(k) <= cur + 0.002) ci = i; }); return ci; };
+  addEventListener('pagehide', () => { try { if (st && !isStatic) sessionStorage.setItem('ax-home-sec', AX_ORD[axSecIdx(scrollY)]); } catch (e2) {} });   // (17 Dec, Octo, AS-225) where the visitor was, for the Back button
   const axSettle = () => { for (const w of [de, fW, gW, hW, iW, jW, kW, lW, mW, nW, oW]) w.p = null; seq.cur = seq.target; };
   const axJumpNow = u => new Promise(res => {   // instant jump (under the cover), then the scene settles at the target
     snapStop(); snap.own = true; clearTimeout(snap.goT);
