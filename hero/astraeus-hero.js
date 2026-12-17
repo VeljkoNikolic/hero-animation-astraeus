@@ -561,6 +561,12 @@ const lowSpec = (navigator.deviceMemory && navigator.deviceMemory <= C.lowMemory
    full desktop particle counts (the building alone about 1.6 million points). Phones now start at phoneCountK (0.4) of the counts and draw at pixel ratio phonePr (1.5);
    phoneCountK 1 = as before */
 const phoneDev = !!window.__axPhone || (('ontouchstart' in window) && matchMedia('(pointer: coarse)').matches && Math.min(screen.width || innerWidth, screen.height || innerHeight) <= 820);
+/* (17 Dec, Octo, AS-228) the reload came at the building's steps 1 and 2 even at the lower counts: the product collages in the card are
+   desktop-size DOM (up to 1584 x 1245 px) scaled down, and will-change plus the opacity and translate transitions gave each collage and
+   each of its panels a layer of its own. Safari keeps such a layer at the unscaled size times the pixel ratio (about 70 MB for one
+   collage on a 3x phone, several at once during a swap). On phones the collages and panels now have no layer of their own: they are
+   painted at the size shown, and appear without the fade. phoneLiteK 0 = as before */
+if (phoneDev && (C.phoneLiteK ?? 1)){ const s = document.createElement('style'); s.textContent = '.ax-k-shotc,.ax-k-shotc--c,.ax-kc-p,.ax-kc .ax-kc-pill,.ax-k-shot.is-swap .ax-k-shotc{will-change:auto!important;transition:none!important}'; document.head.appendChild(s); document.documentElement.classList.add('ax-phone'); }
 let prCap = lowSpec ? 1 : (phoneDev ? Math.min(2, C.phonePr ?? 1.5) : 2), countK = lowSpec ? C.countStep : (phoneDev ? Math.min(1, C.phoneCountK ?? 0.4) : 1);
 const perf = { step: lowSpec ? 2 : 0, warm:0, t0:0, frames:0, done:false, low:0, since:0 };
 document.addEventListener('visibilitychange', () => { perf.t0 = 0; perf.warm = 0; perf.low = 0; });
