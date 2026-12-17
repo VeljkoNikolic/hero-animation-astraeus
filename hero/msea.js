@@ -301,7 +301,7 @@ function* buildGen(){
 // stage: desktop scales the 1440 x 900 layout to the screen; mobile stacks under the header. The title proxy (.ax-m-h) keeps the
 // slabs' title place and size, so Insights (ins.js) lays out exactly as approved
 function fit(){
-  const W = innerWidth, H = innerHeight, pr = Math.min(2, devicePixelRatio || 1); renderer.setPixelRatio(pr);
+  const W = innerWidth, H = innerHeight, pr = Math.min((window.__axPhone || (('ontouchstart' in window) && matchMedia('(pointer: coarse)').matches && Math.min(screen.width || innerWidth, screen.height || innerHeight) <= 820)) ? 1.5 : 2, devicePixelRatio || 1); renderer.setPixelRatio(pr);   /* (17 Dec, Octo, AS-228) phones: pixel ratio 1.5 (memory) */
   /* (6 Dec, Krispin 13:08, "Wide screen O": on a screen wider than 16:10 O's wave ended short of the sides) O's wave is laid out wider by
      how much wider the screen is than 16:10, plus a margin so it runs past the edges. 16:10 and narrower: unchanged */
   { const a = W / Math.max(1, H), r = S.seaOWideRef ?? 1.6; U.uOWK.value = a > r ? (a / r) * (S.seaOWideM ?? 1.15) : 1; } renderer.setSize(W, H, false); U.uPR.value = pr; U.uRef.value = S.seaRef ?? 18; camSet();

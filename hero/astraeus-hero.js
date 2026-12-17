@@ -558,10 +558,10 @@ el.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); goStat
 const lowSpec = (navigator.deviceMemory && navigator.deviceMemory <= C.lowMemoryGB) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= C.lowCores);
 /* (17 Dec, Octo, AS-228) phones: iOS and Android close and reload a tab that uses too much memory (QA's iPhone recording and Veljko's
    phone: back to the loader and the hero, mostly at the building). iPhones report neither deviceMemory nor few cores, so they ran the
-   full desktop particle counts (the building alone about 1.6 million points). Phones now start at phoneCountK (0.5) of the counts;
+   full desktop particle counts (the building alone about 1.6 million points). Phones now start at phoneCountK (0.4) of the counts and draw at pixel ratio phonePr (1.5);
    phoneCountK 1 = as before */
 const phoneDev = !!window.__axPhone || (('ontouchstart' in window) && matchMedia('(pointer: coarse)').matches && Math.min(screen.width || innerWidth, screen.height || innerHeight) <= 820);
-let prCap = lowSpec ? 1 : 2, countK = lowSpec ? C.countStep : (phoneDev ? Math.min(1, C.phoneCountK ?? 0.5) : 1);
+let prCap = lowSpec ? 1 : (phoneDev ? Math.min(2, C.phonePr ?? 1.5) : 2), countK = lowSpec ? C.countStep : (phoneDev ? Math.min(1, C.phoneCountK ?? 0.4) : 1);
 const perf = { step: lowSpec ? 2 : 0, warm:0, t0:0, frames:0, done:false, low:0, since:0 };
 document.addEventListener('visibilitychange', () => { perf.t0 = 0; perf.warm = 0; perf.low = 0; });
 

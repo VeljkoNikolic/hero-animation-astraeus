@@ -157,7 +157,7 @@ const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; scene.add(pts
 // ---- layout: the hero's keyframe A camera; copy sized for a 1440 × 900 frame and scaled with the screen
 let vpKey = '';
 function layout(){
-  const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, 2), key = [w, h, pr].join('|'); if (key === vpKey) return; vpKey = key;
+  const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, (window.__axPhone || (('ontouchstart' in window) && matchMedia('(pointer: coarse)').matches && Math.min(screen.width || innerWidth, screen.height || innerHeight) <= 820)) ? 1.5 : 2), key = [w, h, pr].join('|'); if (key === vpKey) return; vpKey = key;
   renderer.setPixelRatio(pr); renderer.setSize(w, h, false); rt.setSize(Math.round(w * pr), Math.round(h * pr));
   camera.aspect = w / h; camera.position.set(0, H.camY, H.dist); camera.lookAt(0, H.camLook + O.oLift, 0);   // (26 Nov) Krispin: the whole surface a little lower, clear of the CTA: the view tilts up (oLift), so everything moves down on screen by the same amount camera.updateProjectionMatrix();
   U.uPR.value = pr; U.uAspect.value = w / h; U.uHk.value = Math.min(H.ptMax, Math.max(H.ptMin, h / Math.max(100, H.vhRef)));
