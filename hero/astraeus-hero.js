@@ -4643,8 +4643,12 @@ addEventListener('wheel', e => { if (!snap.anim) return; const d = Math.sign(e.d
    A wheel is also never a scrollbar drag: the drag mode (no triggers, no J pull-back) ends at once if it was on */
 addEventListener('wheel', e => { if (drag.on && !drag.bar){ drag.on = false; clearTimeout(drag.idle); }
   if (!(C.wheelOwn ?? 1) || isStatic || menu.open || !st || e.defaultPrevented || !e.cancelable || e.ctrlKey || e.metaKey) return;
-  const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1); if (!px || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-  const y = scrollY, y1 = Math.round(st.start + seqMax() * unitPx()); if (y < st.start - 1 || y > y1 + 1 || (y >= y1 - 1 && px > 0)) return;   // above the sequence, in the footer, or leaving O down into it
+  const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+  const y = scrollY, y1 = Math.round(st.start + seqMax() * unitPx()); if (y < st.start - 1 || y > y1 + 1 || (y >= y1 - 1 && px > 0)) return;
+  /* (17 Dec, Octo, AS-219) a sideways or empty event inside a vertical swipe (a trackpad sends them) used to pass uncancelled, and from
+     then on Chrome let the rest of that gesture scroll natively through the stops. It is cancelled too (the page does not scroll
+     sideways), unless an inner scroller under the pointer can take it */
+  if (!px || Math.abs(e.deltaX) > Math.abs(e.deltaY)){ for (let n = e.target; n && n.nodeType === 1 && n !== document.documentElement && n !== document.body; n = n.parentElement){ if (n.scrollWidth > n.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return; } e.preventDefault(); return; }   // above the sequence, in the footer, or leaving O down into it
   for (let n = e.target; n && n.nodeType === 1 && n !== document.documentElement && n !== document.body; n = n.parentElement){ if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY) && ((px > 0 && n.scrollTop + n.clientHeight < n.scrollHeight - 1) || (px < 0 && n.scrollTop > 0))) return; }   // an inner scroller with room: its own
   e.preventDefault(); if (snap.anim) return;
   let to = Math.max(st.start, Math.min(y1, y + px));
