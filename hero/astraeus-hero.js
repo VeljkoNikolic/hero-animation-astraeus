@@ -136,10 +136,17 @@ function mono(xs, ys, x){
 // Screen profile: 767 px and below uses the mobile profile (keyframe overrides from config.mobile.keyframes)
 // The mobile profile overrides any setting (config.mobile.settings) and any keyframe value (config.mobile.keyframes)
 const MOB = () => cfg.mobile || {};
+const FREE = () => ((cfg.scroll && cfg.scroll.freeScroll) ?? 1) && !matchMedia('(pointer: coarse)').matches;
 let mobile = null, typeK = 1, KFA = KFD, KV = null;
 function setProfile(m){
   mobile = m; KFA = {}; const mo = MOB();
   Object.assign(C, baseSettings(), (m && mo.settings) || {});
+  /* (18 Dec, Octo, Veljko: "I would like to have completely normal scroll") free scroll with gentle stops, mouse and trackpad only: the page
+     scrolls 1:1 with the wheel everywhere, with no snapping, no triggered glides between sections and no one-gesture-one-step rule. The
+     only holds left: a short stop on each E screenshot, the J card (its four steps still step), each K capability and the room (its
+     zones still step); the wheel lands on such a stop and waits there for a pause before going on. Touch screens keep the guided scroll
+     (a finger's momentum cannot be stopped gently). freeScroll 0 = the guided scroll as before */
+  if (FREE()) Object.assign(C, { snapOn: 0, aTrigOn: 0, eStepsOn: 0, fgTrigOn: 0, hTrigOn: 0, iTrigOn: 0, jTrigOn: 0, kTrigOn: 0, kStepsOn: 0, freeFlipOn: 0 });
   for (const id of [...KF, 'F', ...['G', 'H', 'I', 'J', 'K', 'L'].filter(k => KFD[k])]) KFA[id] = { ...KFD[id], ...((m && mo.keyframes && mo.keyframes[id]) || {}) };
   const KS = aePass() ? ['A', 'B', 'C', 'D', 'E'] : KF;
   for (const id of KS) if (!KFA[id]) KFA[id] = { ...KFD[id], ...((m && mo.keyframes && mo.keyframes[id]) || {}) };
@@ -3642,6 +3649,7 @@ const kObj = (() => {
       if (!ac || !ac.classList.contains('is-active') || fc.x < 0.99) return true;
       const sh = shots && shots.find(x => +x.getAttribute('data-ax-k-shot') === want); if (!sh) return false; if (!sh.classList.contains('is-active')) return true;
       return sh.getAnimations({ subtree: true }).some(an => (typeof CSSTransition !== 'undefined' && an instanceof CSSTransition) && an.playState !== 'finished' && an.playState !== 'idle'); },
+    lCan(d){ if (lMobOn() || !(C.lScrollSteps ?? 1)) return false; const cur = lPend >= 0 ? lPend : lAct, n = (cur < 0 ? 0 : LMZ.indexOf(cur) + 1) + d; return n >= 0 && n <= 3; },   /* (18 Dec) free scroll: would a room step be taken */
     lStep(d){ if (lMobOn()) return this.lMobStep(d); if (!(C.lScrollSteps ?? 1)) return false; const cur = lPend >= 0 ? lPend : lAct, n = (cur < 0 ? 0 : LMZ.indexOf(cur) + 1) + d; if (n < 0 || n > 3) return false;
       // (24 Nov) Krispin: the open zone closes first (the camera steps back out and turns back), then the next opens, as a click out and a click on the next would
       const nz = n ? LMZ[n - 1] : -1; lAct = nz; lPend = -1; lDeskCam = -1; return true; },   // (25 Nov) desk to desk directly (Krispin: no backing out into the office)
@@ -4161,9 +4169,9 @@ const mLock = on => { mLockOn = on && ('ontouchstart' in window); ovfApply(); };
 const jLockSet = on => { if (jLock === on) return; jLock = on; ovfApply(); };
 // (11 Nov) without K (handoff build, sequence ends after J): past the last step the lock lets go and the page scrolls on (jFree);
 // it holds again once the scroll has left J and comes back to it
-let jFree = false;
+let jFree = false, jFreeDir = 1;
 window.__axJLock = landed => { if (drag.on){ if (jLock) jLockSet(false); return; } if (jFree && !jAt()) jFree = false; if (landed && !snap.anim && jAt() && !jFree){ if (!jLock){ jPin(); jLockSet(true); } } else if (jLock && !snap.anim) jLockSet(false); };
-function jExit(dir){ const pts = snapPoints(), u = unitPx(); jLockSet(false); if (dir > 0 && !kLen()){ jFree = true; return; }
+function jExit(dir){ const pts = snapPoints(), u = unitPx(); jLockSet(false); if ((dir > 0 && !kLen()) || FREE()){ jFree = true; jFreeDir = dir; return; }   /* (18 Dec) free scroll: past the first or last J step the wheel just carries on */
   if (dir > 0) kGlide(st.start + pts[5] * unitPx(), Math.max(0.3, C.kTrigS ?? 3) * 1000);
   else kGlide(st.start + pts[3] * u, Math.max(0.3, C.jTrigS ?? 1.1) * 1000);
   snap.hold = true; }   // (27 Nov, log) the swipe's momentum is held for the whole glide
@@ -4373,6 +4381,11 @@ let mGate = 0, mGateF = false; window.__axTRon = () => !!(TR && TR.on);
 // the page's frame gaps, so dropped frames show apart from the motion
 window.__axTRframe = (k, now, ms, a) => { if (!TR || !TR.on) return; const t = Math.round(now - TR.t0); if (Array.isArray(a)){ TR.fr.push([k, t, Math.round(now - (TR.lf[k] || now))].concat(a.map(v => +(+v).toFixed(2)))); TR.lf[k] = now; return; } TR.fr.push([k, t, Math.round(now - (TR.lf[k] || now)), +ms.toFixed(1), +(a.L ?? 0).toFixed(3), +(a.G ?? 0).toFixed(3), +(a.P ?? 0).toFixed(3), +(a.B ?? 0).toFixed(3)]); TR.lf[k] = now; };   /* (30 Nov) timings for the M entry hitch, from tsec.js too (log only) */
 function lInput(dir, gap, fresh){ if (isStatic || menu.open || !st || !lLen()) return false; const y = scrollY, a = kStopY(kN()), e = lEndY();
+  /* (18 Dec) free scroll: M, N, O and the flight into the room follow the wheel; only the room's own zones step */
+  if (FREE()){ if (y > e + 2 || (y > a + 2 && y < e - 2) || snap.anim) return false; if (y < e - 2) return false;
+    if (performance.now() < lHoldT || (gap < (C.kStepQuiet ?? 200) && !fresh)) return !!(kObj.lStep && kObj.lCan && kObj.lCan(dir));
+    if (kObj.lBusy && kObj.lBusy()) return true;
+    if (kObj.lStep && kObj.lStep(dir)){ lHoldT = performance.now() + (C.lDeskStepMs ?? 1200); return true; } return false; }
   if (mLen() && y > e + 2){   // (26 Nov) M, N and O: timed steps (option A)
     // (26 Nov, log 2) a new swipe: after a pause, or a rise after the last one had died down (a bump inside one swipe is not a new one).
     // A change of direction straight out of a running swipe (under zFlipMs, the last event still above zFlipA) is not the user: the
@@ -4410,7 +4423,7 @@ const jTol = () => { const pts = snapPoints(); return Math.max(3, 0.5 * (C.kTrig
 const jAt = () => { if (!st || !jLen() || !diffSteps) return false; return Math.abs(scrollY - jStopY()) < jTol(); };
 const jPin = () => { const y = Math.round(jStopY()); if (Math.abs(scrollY - y) >= 1){ snap.own = true; window.scrollTo(0, y); setTimeout(() => { snap.own = false; snap.last = scrollY; }, 50); } };
 // isNew: the input is a new gesture (not the momentum of the last one). Returns true when it belongs to the J steps
-function jInput(dir, isNew){ if (isStatic || menu.open || !(C.jStepsOn ?? 1) || !jAt()) return false; if (jFree){ if (dir > 0) return false; jFree = false; jLockSet(true); }
+function jInput(dir, isNew){ if (isStatic || menu.open || !(C.jStepsOn ?? 1) || !jAt()) return false; if (jFree){ if (dir === jFreeDir) return false; jFree = false; jFreeDir = 1; jLockSet(true); }
   if (!snap.anim) jPin();
   if (snap.anim || !isNew || !diffSteps.isLanded() || performance.now() < jHold) return true;   // a glide, the last gesture's momentum, a card still landing or a step still playing: held
   if (gateHeld('j', diffSteps.busy())) return true;   // (27 Nov, Krispin) no step until the graph has finished morphing; a swipe meanwhile is ignored
@@ -4668,6 +4681,7 @@ addEventListener('wheel', e => { if (!snap.anim) return; const d = Math.sign(e.d
    the gesture and every later event can still be held. While a glide runs the event is only dropped (the glide owns the page; the
    native scroll used to fight it between frames). The footer, inner scrollers and pinch zoom stay native. wheelOwn 0 = as before.
    A wheel is also never a scrollbar drag: the drag mode (no triggers, no J pull-back) ends at once if it was on */
+const fH = { dir: 0, t0: 0, last: 0 };
 addEventListener('wheel', e => { if (drag.on && !drag.bar){ drag.on = false; clearTimeout(drag.idle); }
   if (!(C.wheelOwn ?? 1) || isStatic || menu.open || !st || e.defaultPrevented || !e.cancelable || e.ctrlKey || e.metaKey) return;
   const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
@@ -4679,6 +4693,12 @@ addEventListener('wheel', e => { if (drag.on && !drag.bar){ drag.on = false; cle
   for (let n = e.target; n && n.nodeType === 1 && n !== document.documentElement && n !== document.body; n = n.parentElement){ if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY) && ((px > 0 && n.scrollTop + n.clientHeight < n.scrollHeight - 1) || (px < 0 && n.scrollTop > 0))) return; }   // an inner scroller with room: its own
   e.preventDefault(); if (snap.anim) return;
   let to = Math.max(st.start, Math.min(y1, y + px));
+  if (FREE()){ /* (18 Dec) free scroll: the gentle stops. An event that would cross one lands on it; the same direction is then held until the
+       wheel pauses (freeHoldMs, a new swipe) or freeHoldMax has passed, so momentum does not run on through the step */
+    const now = performance.now(), u1 = unitPx(), stops = [...eStops().map(v => st.start + v * u1), jStopY(), ...Array.from({ length: kStepsLen() ? kN() + 1 : 0 }, (_, i) => kStopY(i)), ...(lLen() ? [lEndY()] : [])].map(Math.round);
+    if (fH.dir && Math.sign(px) === fH.dir && now - fH.last < (C.freeHoldMs ?? 220) && now - fH.t0 < (C.freeHoldMax ?? 900)){ fH.last = now; return; }
+    fH.dir = 0; for (const sy of stops) if (px > 0 ? (y < sy - 1 && to > sy) : (y > sy + 1 && to < sy)){ to = px > 0 ? Math.min(to, sy) : Math.max(to, sy); fH.dir = Math.sign(px); fH.t0 = fH.last = now; }
+    window.scrollTo({ top: to, behavior: 'instant' }); return; }
   { const u1 = unitPx(); for (const v of [...eStops(), ...snapPoints().slice(1)]){ const sy = Math.round(st.start + v * u1); if (px > 0 ? (y < sy - 1 && to > sy) : (y > sy + 1 && to < sy)) to = sy; } }   // one event never crosses a stop: it lands on it (a fast mouse sends several hundred px in one event)
   window.scrollTo({ top: to, behavior: 'instant' }); }, { passive:false });
 for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { if (e.pointerType === 'touch') return;
