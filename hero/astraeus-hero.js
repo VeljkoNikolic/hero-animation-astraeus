@@ -4445,7 +4445,10 @@ addEventListener('wheel', e => { const was = jLock, pd = () => { if (e.cancelabl
   if (snap.anim && snap.hold && dir === snap.trig){ e.preventDefault(); if (TR && TR.on) TR.ev.push([Math.round(now - TR.t0), Math.round(e.deltaY * 10) / 10, e.deltaMode, 1, 'J/K glide: held', Math.round(scrollY), Math.round(gap), fresh ? 1 : 0]); return; }
   zIn.prevA = kStep.za || 0; zIn.prevDir = kStep.zd || 0; zIn.a = a; zIn.gap = gap; kStep.za = a; kStep.zd = dir;
   { const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1), v = gap > 0 && gap < 120 ? px / gap * 1000 : 0; zIn.v = gap < 120 ? (zIn.v || 0) * 0.5 + v * 0.5 : v; zIn.vT = now; }   // (4 Dec) the hand's speed (px/s, signed) for the M to O glides   // (26 Nov, log 2) for M to O: the event before this one
-  if (TR) TR.r = ''; const used = jInput(dir, fresh || gap >= (C.kStepQuiet ?? 200)) || kInput(dir, gap, fresh) || lInput(dir, gap, fresh); if (used || jLock) pd();
+  /* (22 Dec, free scroll) a mouse rolled without a pause never counted as a new gesture, so J's and K's cards waited for a stop of the hand:
+     a wheel notch (large, 60 ms or more after the last: never a trackpad's momentum) now steps on once a card has rested */
+  const notch = FREE() && gap >= 60 && a * (e.deltaMode === 1 ? 16 : 1) >= 40, nRest = 600 + (C.freeRestMs ?? 1000);
+  if (TR) TR.r = ''; const used = jInput(dir, fresh || gap >= (C.kStepQuiet ?? 200) || (notch && now > jStepT + nRest)) || kInput(dir, gap, fresh || (notch && now > (kStep.t || 0) + nRest)) || lInput(dir, gap, fresh); if (used || jLock) pd();
   // (27 Nov, full-page log 2) free scroll: a reverse burst straight out of a forward swipe (the Magic Mouse sends these by itself) scrolled
   // the page back about 70 px; it is held until it pauses or the direction turns back
   if (!used && !jLock && !snap.anim && (C.freeFlipOn ?? 1)){ if (kStep.fIgn && (dir !== kStep.fIgn || gap >= (C.zQuiet ?? 250))) kStep.fIgn = 0;
@@ -4588,7 +4591,7 @@ function freeMove(y0, px){ const y = Math.abs(fB.y - y0) <= 1 ? fB.y : y0;   // 
   const [id, a, b, T] = S, L = (b - a) * u1, eff = Math.max(C.freeMinPx ?? 1100, Math.min(C.freeMaxPx ?? 3000, L)), now = performance.now(), R = L / Math.max(0.3, T * (C.freeMinS ?? 0.45)) / 1000, cap = Math.max(170 * L / eff, R * 120);
   fB.v = Math.min(cap, fB.v + R * (now - fB.t)); fB.t = now; const m = Math.min(Math.abs(px) * L / eff, fB.v); fB.v -= m;
   const ya = st.start + a * u1, yb = st.start + b * u1, at = freeAt(id), lim = d > 0 ? ya + at * L + 3 : yb - at * L - 3;   // one event goes no further than the point where the glide takes over
-  return fB.y = d > 0 ? Math.min(y + m, Math.max(y, lim)) : Math.max(y - m, Math.min(y, lim)); }
+  return fB.y = d > 0 ? (y >= lim ? y + m : Math.min(y + m, lim)) : (y <= lim ? y - m : Math.max(y - m, lim)); }   // already past it (a turn round): move on, the glide starts
 function trigHit(y){ if (!st || !(C.snapOn ?? 1)) return null; const pts = snapPoints(), u = (y - st.start) / unitPx();
   for (const [on, a, b, tb] of [...eSegs().map(([a, b]) => [1, a, b, C.eTrigBias ?? 0.02]), [(C.aTrigOn ?? 1), 0, aStop(), C.aTrigBias ?? 0.02], [(C.hTrigOn ?? 1) && hLen(), pts[1], pts[2], C.hTrigBias ?? 0.05], [(C.iTrigOn ?? 1) && iLen(), pts[2], pts[3], C.iTrigBias ?? 0.05], [(C.jTrigOn ?? 1) && jLen(), pts[3], pts[4], C.jTrigBias ?? 0.05], [(C.kTrigOn ?? 1) && kLen(), pts[4], pts[5], C.kTrigBias ?? 0.05]]){
     if (!on) continue; const f = (u - a) / Math.max(1e-6, b - a), t2 = FREE() ? freeAt((freeSegs().find(q => Math.abs(q[1] - a) < 1e-6) || [''])[0]) : tb;
