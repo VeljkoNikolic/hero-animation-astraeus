@@ -136,17 +136,10 @@ function mono(xs, ys, x){
 // Screen profile: 767 px and below uses the mobile profile (keyframe overrides from config.mobile.keyframes)
 // The mobile profile overrides any setting (config.mobile.settings) and any keyframe value (config.mobile.keyframes)
 const MOB = () => cfg.mobile || {};
-const FREE = () => ((cfg.scroll && cfg.scroll.freeScroll) ?? 1) && !matchMedia('(pointer: coarse)').matches;
 let mobile = null, typeK = 1, KFA = KFD, KV = null;
 function setProfile(m){
   mobile = m; KFA = {}; const mo = MOB();
   Object.assign(C, baseSettings(), (m && mo.settings) || {});
-  /* (18 Dec, Octo, Veljko: "I would like to have completely normal scroll") free scroll with gentle stops, mouse and trackpad only: the page
-     scrolls 1:1 with the wheel everywhere, with no snapping, no triggered glides between sections and no one-gesture-one-step rule. The
-     only holds left: a short stop on each E screenshot, the J card (its four steps still step), each K capability and the room (its
-     zones still step); the wheel lands on such a stop and waits there for a pause before going on. Touch screens keep the guided scroll
-     (a finger's momentum cannot be stopped gently). freeScroll 0 = the guided scroll as before */
-  if (FREE()) Object.assign(C, { snapOn: 0, aTrigOn: 0, eStepsOn: 0, fgTrigOn: 0, hTrigOn: 0, iTrigOn: 0, jTrigOn: 0, kTrigOn: 0, kStepsOn: 0, freeFlipOn: 0 });
   for (const id of [...KF, 'F', ...['G', 'H', 'I', 'J', 'K', 'L'].filter(k => KFD[k])]) KFA[id] = { ...KFD[id], ...((m && mo.keyframes && mo.keyframes[id]) || {}) };
   const KS = aePass() ? ['A', 'B', 'C', 'D', 'E'] : KF;
   for (const id of KS) if (!KFA[id]) KFA[id] = { ...KFD[id], ...((m && mo.keyframes && mo.keyframes[id]) || {}) };
@@ -517,7 +510,7 @@ const reducedMQ = matchMedia('(prefers-reduced-motion: reduce)');
 /* (3 Dec, Krispin) navigation jumps of more than one section: Lusion-style mark reveal.
    Cover: navy panel fades in with the A mark centred (revealCover s). Jump: instant, under the cover, scene settled.
    Reveal: the mark becomes a window and grows until the target fills the screen (revealOpen s, 0.805: 3 Dec, Krispin, A visible 15% longer). Reduced motion: plain cross-fade. */
-let revealBusy = false;
+let revealBusy = false, goQ = null;   // goQ (22 Dec, Octo): a nav link clicked while the A cover plays; taken once it ends
 window.__axReveal = (j, o) => markReveal(j, o);   // dev hook (tests)
 function markReveal(jump, o = {}){
   if (revealBusy) return; revealBusy = true;
@@ -536,7 +529,7 @@ function markReveal(jump, o = {}){
   const block = e => e.preventDefault(), keys = e => { if ([' ', 'PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) e.preventDefault(); };
   addEventListener('wheel', block, { passive:false }); addEventListener('touchmove', block, { passive:false }); addEventListener('keydown', keys);
   const tween = (ms, f) => new Promise(res => { const t0 = performance.now(); const tick = now => { const k = Math.min(1, Math.max(0, (now - t0) / ms)); f(k); k < 1 ? requestAnimationFrame(tick) : res(); }; requestAnimationFrame(tick); });
-  const end = () => { removeEventListener('wheel', block); removeEventListener('touchmove', block); removeEventListener('keydown', keys); ov.remove(); revealBusy = false; };
+  const end = () => { removeEventListener('wheel', block); removeEventListener('touchmove', block); removeEventListener('keydown', keys); ov.remove(); revealBusy = false; if (goQ){ const q = goQ; goQ = null; setTimeout(() => window.axHero && window.axHero.goTo(q), 30); } };
   (async () => {
     try {
       await tween(rm ? 200 : tCover, k => { ov.style.opacity = String(1 - Math.pow(1 - k, 3)); });
@@ -581,6 +574,9 @@ const kCnt = () => phoneDev ? Math.min(1, C.phoneKCount ?? 0.4) : countK;   /* t
 const perf = { step: lowSpec ? 2 : 0, warm:0, t0:0, frames:0, done:false, low:0, since:0 };
 document.addEventListener('visibilitychange', () => { perf.t0 = 0; perf.warm = 0; perf.low = 0; });
 
+/* (22 Dec, Octo, AS-230) Webflow's base CSS hides the overflow of every svg (svg:not(:root)), which outranks the handoff's classes: the
+   connector lines (Who We Serve, Client View) are drawn outside a 1 px svg and were cut off */
+{ const s = document.createElement('style'); s.textContent = 'svg.ax-k-hov-line,svg.ax-k-link,svg.ax-kc-cvl,svg.ax-pj-lines{overflow:visible!important}'; document.head.appendChild(s); }
 let strandN = 1, pjSlots = 0;
 // ---------- Renderer ----------
 renderer.setPixelRatio(Math.min(devicePixelRatio, prCap));
@@ -1130,7 +1126,7 @@ const PARTICLE_VS = `
           b = bc;
           float coreK = kE * (1.0 - wG), tipG = step(0.001, fLg) * (1.0 - fLg) * smoothstep(0.8, 1.0, tlG0);
           solPx = mix(1.0, uSolCorePx, coreK);
-          brkVis = mix(brkVis0, 1.0, kE) * mix(1.0, visS, kE) * mix(1.0, mix(uSolCoreB * arcV * step(fract(aSeed * 57.31), uSolCoreKeep), uSolLightB / pow(1.0 + uSolHeartGrow * smoothstep(0.0, 1.0, uSolB), 1.5), lightK), coreK) * (1.0 + uSolTip * tipG) * (1.0 + uSolStreak * 4.0 * gS * (1.0 - gS));
+          brkVis = mix(brkVis0, 1.0, kE) * mix(1.0, smoothstep(0.03, 0.62, uSolC), coreK) * mix(1.0, visS, kE) * mix(1.0, mix(uSolCoreB * arcV * step(fract(aSeed * 57.31), uSolCoreKeep), uSolLightB / pow(1.0 + uSolHeartGrow * smoothstep(0.0, 1.0, uSolB), 1.5), lightK), coreK) * (1.0 + uSolTip * tipG) * (1.0 + uSolStreak * 4.0 * gS * (1.0 - gS));
         }
         // (4 Nov) J, background cloud: as the card slides in, every particle leaves the ring and drifts to its own random place in
         // an even cloud that fills the screen (uJCloudR: size, in ring radii); no lines are left. Only a share stays visible
@@ -2423,6 +2419,15 @@ const kObj = (() => {
   // critically damped spring: starts smoothly, moves fast, eases into place at the very end (settles in about t seconds)
   const spring = (s2, tg, t, dt) => { const w = 4.6 / Math.max(0.1, t), n = Math.max(1, Math.ceil(dt / 0.016)), h = dt / n;
     for (let i = 0; i < n; i++){ s2.v += (w * w * (tg - s2.x) - 2 * w * s2.v) * h; s2.x += s2.v * h; } if (Math.abs(tg - s2.x) < 1e-4 && Math.abs(s2.v) < 1e-3){ s2.x = tg; s2.v = 0; } };
+  /* (22 Dec, Octo, AS-216, AS-219.8) the camera moves (K's card focus, the room's zones) ran on the spring above: its long tail crept by
+     fractions of a pixel for a second, then was cut off with a small jump. glideTo takes the same start and pace but lands exactly on the
+     target after a fixed time; a new target midway carries on from the present speed */
+  const glideTo = (s, tg, t, dt) => { if (s.lx !== s.x || s.tg === undefined || Math.abs(tg - s.tg) > 2e-4 * Math.abs(s.tg - s.x0) + 1e-9){
+      const d = tg - s.x; s.x0 = s.x; s.v0 = s.v || 0; s.tg = tg; s.k = 0; s.D = Math.max(0.1, t) * (C.glideK ?? 1.15); if (s.v0 * d > 0) s.D = Math.max(0.15, Math.min(s.D, 3 * Math.abs(d) / Math.abs(s.v0))); }
+    else s.tg = tg;
+    s.k += dt; const u = Math.min(1, s.k / s.D), d = s.tg - s.x0;
+    if (u >= 1){ s.x = s.tg; s.v = 0; } else { s.x = s.x0 + d * u * u * (3 - 2 * u) + s.v0 * s.D * u * (1 - u) * (1 - u); s.v = d * 6 * u * (1 - u) / s.D + s.v0 * (3 * u * u - 4 * u + 1); }
+    s.lx = s.x; };
   const keyOf = () => [C.kCityOn, C.kCityGlassN, C.kCityLineN, C.kGlassN, C.kSpanN, C.kMullion, C.kSize, C.kEdgeN, C.kLandN, C.kLandHX, C.kLandZN, C.kStrandW, C.kSeed, C.kFillN, C.kLook, C.kFloorDens, C.kFloorHaze, C.kFloorWallB, C.kFloorWallN, C.kFurnDens, C.kFloorPlateN, C.kFurnSharp, C.kFloorSharp, C.kFaceB, C.lOn, C.lFurnN, C.lSharp, C.lOpsX, C.lAdvX, C.lGenN, C.lArchN, C.kMullion, C.lFgX, C.lFgZ, C.lFgS, C.lFgN, C.lFg2X, C.lFg2Z, C.lFg3X, C.lFg3Z, C.lTrigAX, C.kPodOn, C.kPodF, C.kPodO, C.kPodMarkX, C.kPodN, C.kPodFc, C.kPodS, C.kMobCap4, !!mobile, kCnt()].join('|');
   function build(){
     key = keyOf();
@@ -2841,7 +2846,7 @@ const kObj = (() => {
     // switching surfaces, the camera goes back out first
     if (hold !== null){ fI = active; fc.x = 1; fc.v = 0; }
     else { if (active >= 0 && fI >= 0 && fI !== active && fc.x > 0.5 && frame && frame.classList.contains('is-open')){ fI = active; if (frame){ frame.classList.add('is-swap'); clearTimeout(swapT); swapT = setTimeout(() => frame.classList.remove('is-swap'), 700); } }   // (11 Nov) card to card: no zoom out
-      if (active >= 0 && fI !== active && fc.x < 0.05) fI = active; spring(fc, active >= 0 && fI === active ? 1 : 0, (C.kLook ?? 0) >= 1 ? (C.kFloorFocusT ?? 1.4) : (C.kFocusT ?? 1.2), dt); if (fc.x < 0.002 && active < 0) fI = -1; }
+      if (active >= 0 && fI !== active && fc.x < 0.05) fI = active; glideTo(fc, active >= 0 && fI === active ? 1 : 0, (C.kLook ?? 0) >= 1 ? (C.kFloorFocusT ?? 1.4) : (C.kFocusT ?? 1.2), dt); if (fc.x <= 0 && active < 0) fI = -1; }   /* (22 Dec, Octo, AS-219.8) was < 0.002: the last 0.2% of the way out was dropped in one frame (about 2 px at the building's foot) */
     // (17 Nov) K to L: the last capability's focus (card, floor fill, furniture, dimmed building, cleared front) is released on the
     // L progress itself, over the camera's pull back (lLeaveB), not on its own timers, so the card, the particles and the camera
     // move as one; going back, the same values return as the camera arrives
@@ -3265,15 +3270,15 @@ const kObj = (() => {
     lZoneT(lAct);   /* (8 Dec) the zone's turn and pitch targets (lZoneT) */
     if (lPend >= 0 && (lAct >= 0 || lp < 0.9)) lPend = -1;   // (24 Nov) a click or leaving the room drops a pending zone
     if (lPend >= 0 && lAct < 0 && lFw.x < 0.02 && lFd.x < 0.05){ lAct = lPend; lPend = -1; }   // back at the overview: open the next zone
-    lTg[0] = lMStay ? lMStay.tn : lAct >= 0 || lDeskCam >= 0 ? lTnT : 0; lTg[1] = lMStay ? lMStay.dy : lAct >= 0 || lDeskCam >= 0 ? lDyT : 0; spring(lTn, lTg[0], C.lTurnT ?? 1.4, dt); spring(lDy, lTg[1], C.lTurnT ?? 1.4, dt);   // (25 Nov) lDeskCam: camera at a desk, desk closed
+    lTg[0] = lMStay ? lMStay.tn : lAct >= 0 || lDeskCam >= 0 ? lTnT : 0; lTg[1] = lMStay ? lMStay.dy : lAct >= 0 || lDeskCam >= 0 ? lDyT : 0; glideTo(lTn, lTg[0], C.lTurnT ?? 1.4, dt); glideTo(lDy, lTg[1], C.lTurnT ?? 1.4, dt);   // (25 Nov) lDeskCam: camera at a desk, desk closed
     // (17 Nov) while a zone's text is open the room dims (lFadeTo), so the white text reads
     spring(lFd, lAct >= 0 ? 1 : 0, C.lFadeT ?? 0.6, dt); kMat.uniforms.uBright.value = C.bright * (1 - (1 - (mobile ? (C.lMobFadeTo ?? 0.6) : (C.lFadeTo ?? 0.3))) * Math.min(1, Math.max(0, lFd.x)));
     if (lAct >= 0) lLast = lAct;
     // (25 Nov) desk to desk: the point the camera moves towards glides from one zone to the next (same time as the turn), so
     // stepping between zones moves straight to the next desk without backing out; at the overview it takes the zone at once
-    { const zt = lZp[lLast] || [0, 0]; if (lFw.x < 0.02){ lZs[0].x = zt[0]; lZs[1].x = zt[1]; lZs[0].v = lZs[1].v = 0; } else { spring(lZs[0], zt[0], C.lTurnT ?? 1.4, dt); spring(lZs[1], zt[1], C.lTurnT ?? 1.4, dt); } }
+    { const zt = lZp[lLast] || [0, 0]; if (lFw.x < 0.02){ lZs[0].x = zt[0]; lZs[1].x = zt[1]; lZs[0].v = lZs[1].v = 0; } else { glideTo(lZs[0], zt[0], C.lTurnT ?? 1.4, dt); glideTo(lZs[1], zt[1], C.lTurnT ?? 1.4, dt); } }
     // (17 Nov) click: the camera moves this share of the way towards the zone (C-suite lFwdC, sides lFwdS), 25% closer than the first draft
-    { const fz = lAct >= 0 ? lAct : lDeskCam; lTg[2] = lMStay ? lMStay.fw : fz < 0 ? 0 : fz === lMid ? (C.lFwdC ?? 0.47) : (C.lFwdS ?? 0.35); spring(lFw, lTg[2], C.lTurnT ?? 1.4, dt); }
+    { const fz = lAct >= 0 ? lAct : lDeskCam; lTg[2] = lMStay ? lMStay.fw : fz < 0 ? 0 : fz === lMid ? (C.lFwdC ?? 0.47) : (C.lFwdS ?? 0.35); glideTo(lFw, lTg[2], C.lTurnT ?? 1.4, dt); }
     if (lRC){ [lFw, lTn, lDy, lFd, lDrag].forEach((o, i) => { o.x = lRC.v[i] * (1 - lRC.c); o.v = 0; }); kMat.uniforms.uBright.value = C.bright * (1 - (1 - (mobile ? (C.lMobFadeTo ?? 0.6) : (C.lFadeTo ?? 0.3))) * Math.min(1, Math.max(0, lFd.x))); }   // (5 Dec) the camera home on the way-back glide (lHomeTo)
     /* (16 Dec, Octo, AS-216: text and room glitched as the slide came to a stop) the camera's springs have a long tail: for the last 2 s
        or so the view still creeps by hundredths of a pixel a frame, and the text layer and every particle are re-sampled at each of those
@@ -3281,7 +3286,7 @@ const kObj = (() => {
        snapped and the free position, and stepped at 120 Hz. Now the triggers stay fractional (as on 2 Dec), and the camera's tail ends:
        once the bound on the whole remaining move is under lSettlePx (0.9 of a screen pixel; the bound runs about three times the
        real move, so about 0.3), the springs take their targets, one move too small to see, and the view is at rest. lSettle 0 = off */
-    if ((C.lSettle ?? 1) && !lRC && !lRF && !lRB && !lMStay && !lMobOn() && lPend < 0){ const zt = lFw.x < 0.02 ? [lZs[0].x, lZs[1].x] : (lZp[lLast] || [0, 0]), sp = [lFw, lTn, lDy, lZs[0], lZs[1]], tg = [lTg[2], lTg[0], lTg[1], zt[0], zt[1]];
+    if ((C.lSettle ?? 0) && !lRC && !lRF && !lRB && !lMStay && !lMobOn() && lPend < 0){ const zt = lFw.x < 0.02 ? [lZs[0].x, lZs[1].x] : (lZp[lLast] || [0, 0]), sp = [lFw, lTn, lDy, lZs[0], lZs[1]], tg = [lTg[2], lTg[0], lTg[1], zt[0], zt[1]];
       if (sp.some((o, i) => o.x !== tg[i])){ const sv = sp.map(o => o.x); lPose(S, _sA, _sB); sp.forEach((o, i) => { o.x = tg[i]; }); lPose(S, _sC, _sD); sp.forEach((o, i) => { o.x = sv[i]; });
         const f = BR(el.canvas).height / 2 / Math.tan(camera.fov * Math.PI / 360) * (typeof vpScale === 'function' ? vpScale() : 1), dp = _sA.distanceTo(_sC), ll = Math.max(1e-6, _sB.distanceTo(_sA));
         const ang = _sB.sub(_sA).angleTo(_sD.sub(_sC)), px = f * (ang + dp / (ll * 0.25));   // upper bound: the turn of the view plus the parallax of content a quarter of the look distance away
@@ -3649,7 +3654,6 @@ const kObj = (() => {
       if (!ac || !ac.classList.contains('is-active') || fc.x < 0.99) return true;
       const sh = shots && shots.find(x => +x.getAttribute('data-ax-k-shot') === want); if (!sh) return false; if (!sh.classList.contains('is-active')) return true;
       return sh.getAnimations({ subtree: true }).some(an => (typeof CSSTransition !== 'undefined' && an instanceof CSSTransition) && an.playState !== 'finished' && an.playState !== 'idle'); },
-    lCan(d){ if (lMobOn() || !(C.lScrollSteps ?? 1)) return false; const cur = lPend >= 0 ? lPend : lAct, n = (cur < 0 ? 0 : LMZ.indexOf(cur) + 1) + d; return n >= 0 && n <= 3; },   /* (18 Dec) free scroll: would a room step be taken */
     lStep(d){ if (lMobOn()) return this.lMobStep(d); if (!(C.lScrollSteps ?? 1)) return false; const cur = lPend >= 0 ? lPend : lAct, n = (cur < 0 ? 0 : LMZ.indexOf(cur) + 1) + d; if (n < 0 || n > 3) return false;
       // (24 Nov) Krispin: the open zone closes first (the camera steps back out and turns back), then the next opens, as a click out and a click on the next would
       const nz = n ? LMZ[n - 1] : -1; lAct = nz; lPend = -1; lDeskCam = -1; return true; },   // (25 Nov) desk to desk directly (Krispin: no backing out into the office)
@@ -4169,16 +4173,16 @@ const mLock = on => { mLockOn = on && ('ontouchstart' in window); ovfApply(); };
 const jLockSet = on => { if (jLock === on) return; jLock = on; ovfApply(); };
 // (11 Nov) without K (handoff build, sequence ends after J): past the last step the lock lets go and the page scrolls on (jFree);
 // it holds again once the scroll has left J and comes back to it
-let jFree = false, jFreeDir = 1;
+let jFree = false;
 window.__axJLock = landed => { if (drag.on){ if (jLock) jLockSet(false); return; } if (jFree && !jAt()) jFree = false; if (landed && !snap.anim && jAt() && !jFree){ if (!jLock){ jPin(); jLockSet(true); } } else if (jLock && !snap.anim) jLockSet(false); };
-function jExit(dir){ const pts = snapPoints(), u = unitPx(); jLockSet(false); if ((dir > 0 && !kLen()) || FREE()){ jFree = true; jFreeDir = dir; return; }   /* (18 Dec) free scroll: past the first or last J step the wheel just carries on */
+function jExit(dir){ const pts = snapPoints(), u = unitPx(); jLockSet(false); if (dir > 0 && !kLen()){ jFree = true; return; }
   if (dir > 0) kGlide(st.start + pts[5] * unitPx(), Math.max(0.3, C.kTrigS ?? 3) * 1000);
   else kGlide(st.start + pts[3] * u, Math.max(0.3, C.jTrigS ?? 1.1) * 1000);
   snap.hold = true; }   // (27 Nov, log) the swipe's momentum is held for the whole glide
 function kGlide(y1, dur, onEnd){ snapStop(); mLock(true); gateT.j = gateT.k = 0;
   const y0 = scrollY, d = Math.round(y1) - y0, t0 = performance.now(); snap.own = true; snap.trig = Math.sign(d) || 1;
-  const f = now => { const k = Math.min(1, (now - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; window.scrollTo(0, y0 + d * e);
-    if (k < 1) snap.anim = requestAnimationFrame(f); else { snap.anim = 0; snap.trig = 0; mLock(false); if (onEnd) onEnd(); setTimeout(() => { snap.own = false; snap.last = scrollY; }, 50); } };
+  const f = now => { const k = Math.min(1, (now - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; snap.fy = y0 + d * e; window.scrollTo(0, snap.fy);
+    if (k < 1) snap.anim = requestAnimationFrame(f); else { snap.anim = 0; snap.fy = null; seq.target = yToU(y1); snap.trig = 0; mLock(false); if (onEnd) onEnd(); setTimeout(() => { snap.own = false; snap.last = scrollY; }, 50); } };
   snap.anim = requestAnimationFrame(f); }
 if (DEV) window.__axGate = () => ({ k: kStep.idx, kb: !!(kObj.kBusy && kObj.kBusy()), j: diffSteps ? diffSteps.get() : 0, jb: !!(diffSteps && diffSteps.busy()) });   // (27 Nov) dev: J/K gate state
 // (27 Nov) J/K gate: held while the step's animation runs, timed from when it was first seen running (any way in: a step, the arrival
@@ -4381,11 +4385,6 @@ let mGate = 0, mGateF = false; window.__axTRon = () => !!(TR && TR.on);
 // the page's frame gaps, so dropped frames show apart from the motion
 window.__axTRframe = (k, now, ms, a) => { if (!TR || !TR.on) return; const t = Math.round(now - TR.t0); if (Array.isArray(a)){ TR.fr.push([k, t, Math.round(now - (TR.lf[k] || now))].concat(a.map(v => +(+v).toFixed(2)))); TR.lf[k] = now; return; } TR.fr.push([k, t, Math.round(now - (TR.lf[k] || now)), +ms.toFixed(1), +(a.L ?? 0).toFixed(3), +(a.G ?? 0).toFixed(3), +(a.P ?? 0).toFixed(3), +(a.B ?? 0).toFixed(3)]); TR.lf[k] = now; };   /* (30 Nov) timings for the M entry hitch, from tsec.js too (log only) */
 function lInput(dir, gap, fresh){ if (isStatic || menu.open || !st || !lLen()) return false; const y = scrollY, a = kStopY(kN()), e = lEndY();
-  /* (18 Dec) free scroll: M, N, O and the flight into the room follow the wheel; only the room's own zones step */
-  if (FREE()){ if (y > e + 2 || (y > a + 2 && y < e - 2) || snap.anim) return false; if (y < e - 2) return false;
-    if (performance.now() < lHoldT || (gap < (C.kStepQuiet ?? 200) && !fresh)) return !!(kObj.lStep && kObj.lCan && kObj.lCan(dir));
-    if (kObj.lBusy && kObj.lBusy()) return true;
-    if (kObj.lStep && kObj.lStep(dir)){ lHoldT = performance.now() + (C.lDeskStepMs ?? 1200); return true; } return false; }
   if (mLen() && y > e + 2){   // (26 Nov) M, N and O: timed steps (option A)
     // (26 Nov, log 2) a new swipe: after a pause, or a rise after the last one had died down (a bump inside one swipe is not a new one).
     // A change of direction straight out of a running swipe (under zFlipMs, the last event still above zFlipA) is not the user: the
@@ -4423,7 +4422,7 @@ const jTol = () => { const pts = snapPoints(); return Math.max(3, 0.5 * (C.kTrig
 const jAt = () => { if (!st || !jLen() || !diffSteps) return false; return Math.abs(scrollY - jStopY()) < jTol(); };
 const jPin = () => { const y = Math.round(jStopY()); if (Math.abs(scrollY - y) >= 1){ snap.own = true; window.scrollTo(0, y); setTimeout(() => { snap.own = false; snap.last = scrollY; }, 50); } };
 // isNew: the input is a new gesture (not the momentum of the last one). Returns true when it belongs to the J steps
-function jInput(dir, isNew){ if (isStatic || menu.open || !(C.jStepsOn ?? 1) || !jAt()) return false; if (jFree){ if (dir === jFreeDir) return false; jFree = false; jFreeDir = 1; jLockSet(true); }
+function jInput(dir, isNew){ if (isStatic || menu.open || !(C.jStepsOn ?? 1) || !jAt()) return false; if (jFree){ if (dir > 0) return false; jFree = false; jLockSet(true); }
   if (!snap.anim) jPin();
   if (snap.anim || !isNew || !diffSteps.isLanded() || performance.now() < jHold) return true;   // a glide, the last gesture's momentum, a card still landing or a step still playing: held
   if (gateHeld('j', diffSteps.busy())) return true;   // (27 Nov, Krispin) no step until the graph has finished morphing; a swipe meanwhile is ignored
@@ -4591,7 +4590,9 @@ addEventListener('wheel', e => { const now = performance.now(); if (now > eHold.
     eHold.pa = a;
   } else if (gap > (C.eQuietMs ?? 180)){ eHold.until = 0; return; }
   eHold.last = now; if (e.cancelable) e.preventDefault(); }, { passive:false });
-function snapStop(){ snap.kG = false; if (snap.anim){ cancelAnimationFrame(snap.anim); snap.anim = 0; } snap.aFwd = 0; snap.own = false; snap.trig = 0; snap.toJ = false; snap.hold = false; snap.ign = 0; mLock(false); }
+const yToU = y => Math.max(0, Math.min(seqMax(), (y - st.start) / Math.max(1, unitPx())));   // (22 Dec, Octo, AS-219.5) our own glides give the scene their exact place; the page itself scrolls in whole pixels, which showed as small steps at the end of a move
+function snapStop(){ snap.fy = null; snap.kG = false; if (snap.anim){ cancelAnimationFrame(snap.anim); snap.anim = 0; } snap.aFwd = 0; snap.own = false; snap.trig = 0; snap.toJ = false; snap.hold = false; snap.ign = 0; mLock(false); }
+const pace = () => mobile ? 1 : (C.trigPace ?? 1.4);   // (22 Dec, Octo, AS-219.4: E, G, H, I, J too fast) the triggered moves take 40% longer on desktop; phones unchanged
 function snapCheck(nearest){
   if (isStatic || menu.open || !(C.snapOn ?? 1) || !st || !gLen() || snap.touch || drag.on) return;
   const unit = unitPx(), u = (scrollY - st.start) / unit, pts = snapPoints(), e = 2 / unit;
@@ -4611,7 +4612,7 @@ function snapCheck(nearest){
   const fwd = nearest === true ? f > 0.5 : snap.dir > 0 ? f > bias : f > 1 - bias;   // (3 Dec, QA 8) drag released: the nearest rest
   let y0 = scrollY; const y1 = Math.round(st.start + (fwd ? b : a) * unit); let d = y1 - y0;
   if (Math.abs(d) < 2) return;
-  const dur = (isH ? (isE ? (eSeg[1] - eSeg[0] > 1.5 * eStepPx() / Math.max(1, C.scrollLen) ? (C.fgTrigS ?? 3.4) : (C.eStepS ?? 1.2)) : isA ? aTrigS() : isK ? (C.kTrigS ?? 3) : isI ? (C.iTrigS ?? 4.5) : isJ ? (C.jTrigS ?? 1.1) : (C.hTrigS ?? 1.5)) * Math.abs(d) / Math.max(1, (b - a) * unit) : Math.min(C.snapMaxS ?? 2.4, Math.max(C.snapMinS ?? 0.6, Math.abs(d) / Math.max(1, (C.snapPxPerSec ?? 900) * vpScale())))) * 1000, t0 = performance.now();
+  const dur = (isH ? (isE ? (eSeg[1] - eSeg[0] > 1.5 * eStepPx() / Math.max(1, C.scrollLen) ? (C.fgTrigS ?? 3.4) : (C.eStepS ?? 1.2)) * pace() : isA ? aTrigS() : isK ? (C.kTrigS ?? 3) : isI ? (C.iTrigS ?? 4.5) : (isJ ? (C.jTrigS ?? 1.1) : (C.hTrigS ?? 1.5)) * pace()) * Math.abs(d) / Math.max(1, (b - a) * unit) : Math.min(C.snapMaxS ?? 2.4, Math.max(C.snapMinS ?? 0.6, Math.abs(d) / Math.max(1, (C.snapPxPerSec ?? 900) * vpScale())))) * 1000, t0 = performance.now();
   snap.own = true; snap.trig = isH ? Math.sign(d) : 0; snap.toJ = isJ && fwd; if (isJ || isK) mLock(true);
   // (1 Dec) QA "stop at both ends" of E4 to G: the glide started from rest after the user's scroll had already moved the scene, so
   // the sphere hung for about 0.5 s. This glide now starts at the user's scroll speed (Hermite curve: start slope m0, eased landing)
@@ -4623,7 +4624,7 @@ function snapCheck(nearest){
   let first = (isA && fwd) || isI; snap.aFwd = first ? Math.sign(d) : 0;
   const step = now => { if (first){ first = false; if (Math.sign(scrollY - y0) === Math.sign(d) && Math.abs(scrollY - y0) < Math.abs(d)){ y0 = scrollY; d = y1 - y0; } }   // (3 Dec) the momentum already scrolled past y0 before this frame: carry on from there, never back
     const k = Math.min(1, (now - t0) / dur), e2 = isJ ? k : (isE && !isFG && (C.eStepOut ?? 1)) ? 1 - Math.pow(1 - k, 3) : m0 > 0.02 ? (k * k * k - 2 * k * k + k) * m0 + (3 * k * k - 2 * k * k * k) : k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-    window.scrollTo(0, y0 + d * e2); if (k < 1) snap.anim = requestAnimationFrame(step); else { snap.anim = 0; snap.aFwd = 0; mLock(false); if (isE || isA || isI) eHoldSet(Math.sign(d), isE ? (C.eRestMs ?? 500) : 0, isE || isA); setTimeout(() => { snap.own = false; }, 50); } };
+    snap.fy = y0 + d * e2; window.scrollTo(0, snap.fy); if (k < 1) snap.anim = requestAnimationFrame(step); else { snap.anim = 0; snap.fy = null; seq.target = yToU(y1); snap.aFwd = 0; mLock(false); { const isHs = isH && !isJ && !isK && !mobile; if (isE || isA || isI || isHs) eHoldSet(Math.sign(d), isHs && !isA ? (C.restMs ?? 700) : isE ? (C.eRestMs ?? 500) : 0, isE || isA || isHs); }   /* (22 Dec, Octo, AS-219.4) G, H and I rest after a landing as E does: the same gesture cannot run on into the next section */ setTimeout(() => { snap.own = false; }, 50); } };
   snap.anim = requestAnimationFrame(step);
 }
 /* (3 Dec, QA 8; Krispin: glide on release) scrollbar drag: only wheel, touch and keys start the triggered moves. A drag moves the
@@ -4681,7 +4682,6 @@ addEventListener('wheel', e => { if (!snap.anim) return; const d = Math.sign(e.d
    the gesture and every later event can still be held. While a glide runs the event is only dropped (the glide owns the page; the
    native scroll used to fight it between frames). The footer, inner scrollers and pinch zoom stay native. wheelOwn 0 = as before.
    A wheel is also never a scrollbar drag: the drag mode (no triggers, no J pull-back) ends at once if it was on */
-const fH = { dir: 0, t0: 0, last: 0 };
 addEventListener('wheel', e => { if (drag.on && !drag.bar){ drag.on = false; clearTimeout(drag.idle); }
   if (!(C.wheelOwn ?? 1) || isStatic || menu.open || !st || e.defaultPrevented || !e.cancelable || e.ctrlKey || e.metaKey) return;
   const px = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
@@ -4693,12 +4693,6 @@ addEventListener('wheel', e => { if (drag.on && !drag.bar){ drag.on = false; cle
   for (let n = e.target; n && n.nodeType === 1 && n !== document.documentElement && n !== document.body; n = n.parentElement){ if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY) && ((px > 0 && n.scrollTop + n.clientHeight < n.scrollHeight - 1) || (px < 0 && n.scrollTop > 0))) return; }   // an inner scroller with room: its own
   e.preventDefault(); if (snap.anim) return;
   let to = Math.max(st.start, Math.min(y1, y + px));
-  if (FREE()){ /* (18 Dec) free scroll: the gentle stops. An event that would cross one lands on it; the same direction is then held until the
-       wheel pauses (freeHoldMs, a new swipe) or freeHoldMax has passed, so momentum does not run on through the step */
-    const now = performance.now(), u1 = unitPx(), stops = [...eStops().map(v => st.start + v * u1), jStopY(), ...Array.from({ length: kStepsLen() ? kN() + 1 : 0 }, (_, i) => kStopY(i)), ...(lLen() ? [lEndY()] : [])].map(Math.round);
-    if (fH.dir && Math.sign(px) === fH.dir && now - fH.last < (C.freeHoldMs ?? 220) && now - fH.t0 < (C.freeHoldMax ?? 900)){ fH.last = now; return; }
-    fH.dir = 0; for (const sy of stops) if (px > 0 ? (y < sy - 1 && to > sy) : (y > sy + 1 && to < sy)){ to = px > 0 ? Math.min(to, sy) : Math.max(to, sy); fH.dir = Math.sign(px); fH.t0 = fH.last = now; }
-    window.scrollTo({ top: to, behavior: 'instant' }); return; }
   { const u1 = unitPx(); for (const v of [...eStops(), ...snapPoints().slice(1)]){ const sy = Math.round(st.start + v * u1); if (px > 0 ? (y < sy - 1 && to > sy) : (y > sy + 1 && to < sy)) to = sy; } }   // one event never crosses a stop: it lands on it (a fast mouse sends several hundred px in one event)
   window.scrollTo({ top: to, behavior: 'instant' }); }, { passive:false });
 for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, e => { if (e.pointerType === 'touch') return;
@@ -4882,6 +4876,7 @@ function loop(now){
   if (menu.open){ perf.t0 = 0; return; }   // scene paused while the menu is open
   updateVP(); stepFits();
   // scroll: light ease towards the target; D to E and the move into the sphere scrub with their own smoothing
+  if (snap.anim && snap.fy != null && st) seq.target = yToU(snap.fy);
   { const k = ease(C.scrollEase, dt); seq.cur += (seq.target - seq.cur) * k; if (Math.abs(seq.target - seq.cur) < 1e-5) seq.cur = seq.target; }
   { const x = Math.min(1, sx()); if (de.p === null) de.p = x; de.p += (x - de.p) * ease(C.fSmooth, dt); if (Math.abs(x - de.p) < 1e-5) de.p = x; }
   copyPos = clamp01((sx() - 1) * C.scrollLen / Math.max(1, C.copyPx));
@@ -5239,6 +5234,13 @@ window.ScrollTrigger.refresh();
         if (kStepAt() >= 0 && !snap.anim && !snap.own && kBuild >= 0.999){ kGo(i); return; } setTimeout(poll, 100); }; setTimeout(poll, 300);
     },
     goTo(id){
+      /* (22 Dec, Octo, AS-215: Who We Serve, then Trust & Security just before it settles) a link clicked during another link's move:
+         1. under the A cover it was dropped: now it is kept and taken as the cover ends; 2. the first link's end handler stayed
+         registered and ran during the second move (it put the scene at the scroll's place and let the triggers in): now it is removed */
+      if (revealBusy){ goQ = id; return; }
+      const goMov = !!snap.goDone; if (snap.goDone){ removeEventListener('scrollend', snap.goDone); clearTimeout(snap.goT); snap.goDone = null; }
+      /* (22 Dec, Octo, AS-234) Platform always opens on its first step */
+      if (id === 'J' && diffSteps && diffSteps.get() !== 1) diffSteps.set(1, !!jAt() && !snap.anim);
       const uOf = axSecU;
       const u = uOf(id);
       /* (3 Dec, Krispin) a jump of more than one section plays the mark reveal: navy cover with the A mark, an instant jump under it,
@@ -5255,7 +5257,8 @@ window.ScrollTrigger.refresh();
          first 30%, about 0.2 s of a link's scroll, which reads as a flash. A link from the room into M without a prepared transition
          now goes as the far jumps do, under the mark reveal; with the transition ready it scrolls and morphs as before. navMReveal 0 = off */
       const mCold = id === 'M' && ci === ORD.indexOf('L') && (C.navMReveal ?? 1) && !mobile && !!window.__axLMGate && window.__axLMGate(1, mW.p ?? 0);
-      if (ti >= 0 && (Math.abs(ti - ci) > 1 || mCold) && (C.revealOn ?? 1)){
+      const mMid = (mW.p ?? 0) > 0.0005 && (mW.p ?? 0) < 0.9995, lmPair = !mobile && (id === 'L' || id === 'M') && (goMov || mMid || (id === 'M' && ci === ORD.indexOf('L') && !!(window.__axLBusy && window.__axLBusy())));   // (22 Dec, Octo, AS-215) room and waves not at rest: a clean jump under the cover
+      if (ti >= 0 && (Math.abs(ti - ci) > 1 || mCold || lmPair) && (C.revealOn ?? 1)){
         markReveal(() => axJumpNow(u));   // runs under the cover: instant jump, then the scene settles at the target before the reveal
         return;
       }
@@ -5265,7 +5268,7 @@ window.ScrollTrigger.refresh();
       /* (6 Dec, Krispin 12:58 log: after a link into M, the way back paused near its end) the 4 s safety timer below also ran after the
          scroll had ended: it fired during the way back's glide, handed M's progress to the scroll smoothing (held 150 ms, then trailed the
          glide) and called settle. The jump's end now runs once: the first of scrollend and the timer, the other is cancelled */
-      snapStop(); snap.own = true; let goEnd = false; const done = () => { if (goEnd) return; goEnd = true; snap.goDone = null; clearTimeout(snap.goT); removeEventListener('scrollend', done); snap.own = false; snap.last = scrollY; settle(); }; clearTimeout(snap.goT);
+      snapStop(); snap.own = true; let goEnd = false; const done = () => { if (goEnd || snap.goDone !== done) return; goEnd = true; snap.goDone = null; clearTimeout(snap.goT); removeEventListener('scrollend', done); snap.own = false; snap.last = scrollY; settle(); }; clearTimeout(snap.goT);
       snap.goDone = done; addEventListener('scrollend', done, { once:true }); snap.goT = setTimeout(done, 4000);
       scrollTo({ top: st.start + u * unitPx(), behavior:'smooth' });
     },

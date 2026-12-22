@@ -20,6 +20,10 @@ const css = `
 .ax-n-trio.is-dfit .ax-n-img{aspect-ratio:auto;height:var(--dih,auto)}   /* (9 Dec, Krispin) desktop: the image gives height so the cards sit above the button */   /* (4 Dec, Krispin 13:32, option a) two even lines, as M's subtitle */
 .ax-n-trio{position:absolute;left:50%;transform:translateX(-50%);width:var(--tw,1080px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;font-size:var(--u,16px)}
 .ax-n-card{position:relative;display:flex;flex-direction:column;color:var(--ax-white);text-decoration:none;background:#0a2149;border:1px solid rgba(243,241,236,.2);border-radius:8px;box-shadow:inset 0 1px 0 rgba(243,241,236,.06);will-change:transform;transition:background .35s,border-color .35s,transform .35s,opacity .35s,filter .35s}
+.ax-n:not(.is-mob) .ax-n-card,.ax-n:not(.is-mob) .ax-n-card:hover,.ax-n:not(.is-mob) .ax-n-card:focus-visible{border-color:transparent}   /* (22 Dec, Octo, AS-233) desktop: the outline is .ax-n-ring, drawn at screen size on whole device pixels; the card's own 1 px border was scaled to 0.92 px and came out thin or thick from side to side */
+.ax-n-ring{position:absolute;box-sizing:border-box;pointer-events:none;border:1px solid rgba(243,241,236,.2);transform-origin:0 0;will-change:transform;z-index:3}
+.ax-n.is-mob .ax-n-ring{display:none}
+.ax-n-card:hover>.ax-n-ring,.ax-n-card:focus-visible>.ax-n-ring{border-color:var(--ax-gold)}
 .ax-n-trio>.ax-n-card{transform:translateY(3em) scale(.92);z-index:1;filter:brightness(.88)}   /* (26 Nov) Krispin: solid; darkened a little to sit behind */
 .ax-n-trio>.ax-n-card:first-child{margin-right:-1.75em}.ax-n-trio>.ax-n-card:last-child{margin-left:-1.75em}
 .ax-n-trio>.ax-n-card.c{transform:none;z-index:2;filter:none}
@@ -145,7 +149,15 @@ function layout(){
     trio.style.top = Math.max(hb + gt, bt - gb - tot()) + 'px';
     cta.style.top = Math.max(trio.getBoundingClientRect().bottom + ex + gb, bt) + 'px'; }
   else trio.classList.remove('is-dfit');
+  rings();
 }
+/* (22 Dec, Octo, AS-233) each card's outline: its edges on whole device pixels, the same width on every side, whatever the card's scale */
+function rings(){ if (nMob) return; const D = window.devicePixelRatio || 1, T = trio.getBoundingClientRect(), fs = parseFloat(getComputedStyle(trio).fontSize) || 16;
+  [...trio.querySelectorAll('.ax-n-card')].forEach((x, i) => { let r = x.querySelector('.ax-n-ring'); if (!r){ r = document.createElement('i'); r.className = 'ax-n-ring'; r.setAttribute('aria-hidden', 'true'); x.appendChild(r); }
+    const s = i === 1 ? 1 : 0.92, w = x.offsetWidth, h = x.offsetHeight, cx = T.left + x.offsetLeft + w / 2, cy = T.top + x.offsetTop + h / 2 + (i === 1 ? 0 : 3 * fs), l0 = cx - w * s / 2, t0 = cy - h * s / 2;   // the rest place (CSS), not the present one
+    const rd = v => Math.round(v * D) / D, l = rd(l0), t = rd(t0), R = rd(l0 + w * s), B = rd(t0 + h * s);
+    r.style.left = ((l - l0) / s - 1).toFixed(3) + 'px'; r.style.top = ((t - t0) / s - 1).toFixed(3) + 'px'; r.style.width = (R - l) + 'px'; r.style.height = (B - t) + 'px';
+    r.style.borderWidth = Math.max(1, Math.round(D)) / D + 'px'; r.style.borderRadius = (8 * s) + 'px'; r.style.transform = `scale(${(1 / s).toFixed(6)})`; }); }
 // (26 Nov) card entrance E, fan-out (Krispin), triggered: crossing into the card part of N (nIn) starts it, then it plays in time
 // (dur s): the title fades in, the centre card fades up, the side cards appear tucked behind it and slide out to their places, the
 // button comes last. Back above nOut the layer folds away quickly (back s); the next scroll down plays it again

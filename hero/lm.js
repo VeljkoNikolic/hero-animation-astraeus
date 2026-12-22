@@ -255,7 +255,10 @@ window.__axLMFrame = mp => {
     /* (14 Dec, Octo, AS-215) arriving at M: the hide flag and the canvas back to full landed in the same frame, so a frame the room had
        already drawn showed at full opacity for an instant under the sea (the office flash). The canvas now returns to full two frames
        later, once the room's loop has drawn with the flag set */
-    if (ro >= 0.999 && roomOp < 0.999 && mp >= 0.9995){ if (!LM.roomBack){ LM.roomBack = true; requestAnimationFrame(() => requestAnimationFrame(() => { LM.roomBack = false; if (LM.lastMp >= 0.9995) roomFade(1); })); } } else roomFade(ro); }
+    /* (22 Dec, Octo, AS-215) desktop: at rest in the waves the room's canvas stays fully transparent (the logo is the header's own SVG by
+       then), so nothing it draws can show; it comes back with the way up, or when the waves are hidden */
+    if (mp >= 0.9995 && window.innerWidth > 767) roomFade(0);
+    else if (ro >= 0.999 && roomOp < 0.999 && mp >= 0.9995){ if (!LM.roomBack){ LM.roomBack = true; requestAnimationFrame(() => requestAnimationFrame(() => { LM.roomBack = false; if (LM.lastMp >= 0.9995) roomFade(1); })); } } else roomFade(ro); }
   LM.lastMp = mp; };
 /* (6 Dec) the way back with the camera travelling (astraeus-hero.js mOvRun): the room particles aim at the room as it is drawn now, read back
    from the room's layer (__axLLive); used only for the transition that read was made for. used tells the room's layer to draw the landed ones */
@@ -291,11 +294,14 @@ function roomFade(o){ if (!roomCv) roomCv = document.querySelector('canvas.ax-ca
       if (window.__axLSig() !== '-1,-1,0'){ if (window.__axLHome) window.__axLHome(); LM.homeT = performance.now(); }   // the way back lands on the centre view
       else if (performance.now() - LM.homeT > 150 && !window.__axLMRevOK()) want = 'up-1,-1,0' + vpKey(); } }
   if (LM.job && ((want && LM.job.key !== want) || (!(at.Lr ?? at.L) && !(at.Mr ?? at.M)))) cancelJob();   /* (8 Dec, Krispin option C) built wherever the page rests in the room (at.Lr), not only at the exact stop */   // a moment with no wish (the camera settling) does not drop the work
-  if (want && !LM.cache.has(want) && !LM.job && !LM.failed.has(want)) LM.job = { key: want, gen: buildG(SC, want), t0: performance.now(), frames: 0, maxStep: 0, work: 0, maxAt: '' };
+  if (want && !(window.innerWidth > 767 && !at.wait && performance.now() - (LM.busyT || 0) < 900) && !LM.cache.has(want) && !LM.job && !LM.failed.has(want)) LM.job = { key: want, gen: buildG(SC, want), t0: performance.now(), frames: 0, maxStep: 0, work: 0, maxAt: '' };
   /* (11 Dec, Krispin; Sara call 10 Dec: Advisors to Firm Leadership "really choppy", desktop) the job pauses while the room's camera moves
      between zones on desktop: its frames overran their budget (Krispin's log: 45 ms a frame on average, up to 177 ms, with the job running;
      1.8 ms without), so every turn played at a few frames a second. It is not dropped; it goes on once the camera is still, and as before
      whenever a glide is waiting for it. Mobile unchanged */
-  const lMove = !(window.__axLMobSig && window.__axLMobSig()) && !at.wait && !!(window.__axLBusy && window.__axLBusy());
+  const lDesk = !(window.__axLMobSig && window.__axLMobSig()); if (window.__axLBusy && window.__axLBusy()) LM.busyT = performance.now();
+  /* (22 Dec, Octo, AS-216) the job (its capture and mapping cost frames) started the moment the camera counted as still, while the zone's
+     text and view were easing out their last pixels: it now waits 0.9 s more, unless a glide needs it */
+  const lMove = lDesk && !at.wait && performance.now() - (LM.busyT || 0) < 900;
   if (LM.job && !lMove) runJob(at.wait ? LM.budWait : LM.bud); })();   /* (5 Dec, 20:03) while a glide waits for it, the job gets 24 ms a frame (was 12): the wait is about a third as long */
 window.__axLM = { LM };

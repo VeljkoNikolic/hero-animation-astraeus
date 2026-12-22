@@ -55,7 +55,17 @@
       N.style.transform = `translate3d(${x.toFixed(2)}px,${(cy - bh / 2).toFixed(2)}px,0) scale(1)`; N.style.filter = 'blur(0px)'; return; }
     // sub-pixel position while moving (smooth); as a screen comes to rest it eases onto whole pixels (at most half a pixel, over the
     // last few per cent of the move), as an image placed between pixels is drawn slightly soft
-    let tx = x, ty = cy - bh * s / 2; if (rest > 0){ tx += (Math.round(tx) - tx) * rest; ty += (Math.round(ty) - ty) * rest; }
+    let tx = x, ty = cy - bh * s / 2;
+    /* (22 Dec, Octo, AS-219.5 and 6) desktop (rest -1). The easing onto whole pixels in the last few per cent of the move read as small
+       settling steps, and the screen kept the soft bitmap it was moved with. Now it lands where it lands; once it has been still for
+       0.15 s it glides the part-pixel over 0.3 s, then lets go of its graphics layer and blur, so the browser draws it sharp at the
+       screen's own resolution. Any movement takes the layer back */
+    if (rest < 0){ const now = performance.now(), L = N._ax || (N._ax = { x: 1e9, y: 0, s: 0, t: 0 }), mv = Math.abs(tx - L.x) > 0.02 || Math.abs(ty - L.y) > 0.02 || Math.abs(s - L.s) > 2e-5 || blur > 0.05;
+      if (mv){ L.t = now; L.x = tx; L.y = ty; L.s = s; } const f = sm((now - L.t - 150) / 300);
+      if (f > 0){ const q = innerWidth / Math.max(1, st.dbg.W) * (window.devicePixelRatio || 1); tx += (Math.round(tx * q) / q - tx) * f; ty += (Math.round(ty * q) / q - ty) * f; }
+      if (f >= 1){ N.style.willChange = 'auto'; if (!L.on){ L.on = true; N.style.filter = 'none'; N.style.transform = `translate(${tx.toFixed(3)}px,${ty.toFixed(3)}px) scale(${s.toFixed(5)})`; } N.style.zIndex = String(z); return; }
+      L.on = false; }
+    if (rest > 0){ tx += (Math.round(tx) - tx) * rest; ty += (Math.round(ty) - ty) * rest; }
     N.style.transform = `translate3d(${tx.toFixed(2)}px,${ty.toFixed(2)}px,0) scale(${s.toFixed(5)})`;
     // the blur is applied before the scale, so it is divided by the scale to keep its size on screen as before
     N.style.setProperty('--pjpad', '0px'); N.style.zIndex = String(z); N.style.filter = `blur(${Math.max(0, blur / Math.max(0.05, s)).toFixed(2)}px)`;
@@ -152,11 +162,11 @@
       // everything. Pointer position is tested against the screen's box (the overlay does not take pointer events)
       const front = d > 0.97 && em > 0.99 && app > 0.98 && vis > 0.98, hk = front ? q5(st.hov || 0) : 0, w2 = w * (1 + 0.25 * hk), cy2 = cy;
       if (front){ const h = w2 * (+N.dataset.h) / (+N.dataset.w); st.fr = { x: x - (w2 - w) / 2, y: cy - h / 2, w: w2, h: h }; }   // the box as shown, so the edge does not flicker
-      const rest = sm(1 - Math.abs(a - Math.round(a)) / 0.06) * sm((app - 0.94) / 0.06);
-      placeC(N, x - (w2 - w) / 2, cy2, w2, wF * wk(N) / (+N.dataset.w), app > 0.002 ? (0.35 + 0.65 * d) * em * vis : 0, 10 + Math.round(d * 10) + (hk > 0.001 ? 20 : 0), (1 - d) * 1.25 + 4 * (1 - em), rest);
+      placeC(N, x - (w2 - w) / 2, cy2, w2, wF * wk(N) / (+N.dataset.w), app > 0.002 ? (0.35 + 0.65 * d) * em * vis : 0, 10 + Math.round(d * 10) + (hk > 0.001 ? 20 : 0), (1 - d) * 1.25 + 4 * (1 - em), -1);
     });
     { const now = performance.now(), dt = st.tH ? Math.min(0.1, (now - st.tH) / 1000) : 0.016; st.tH = now;
-      const r = st.fr, inside = !!r && st.mx != null && st.mx >= r.x && st.mx <= r.x + r.w && st.my >= r.y && st.my <= r.y + r.h;
+      const r = st.fr, /* (22 Dec, Octo, AS-237) on large screens the stage is scaled up: the pointer (screen px) is taken into the stage's own px first */
+        q = innerWidth / Math.max(1, W), mx = st.mx / q, my = st.my / q, inside = !!r && st.mx != null && mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h;
       st.hov = Math.min(1, Math.max(0, (st.hov || 0) + (inside ? 1 : -1) * dt / 0.4)); st.fr = null; }
   }
   addEventListener('mousemove', e => { if (e.pointerType === 'touch') return; st.mx = e.clientX; st.my = e.clientY; }, { passive: true });
