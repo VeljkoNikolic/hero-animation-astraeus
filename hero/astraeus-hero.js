@@ -4174,9 +4174,9 @@ const mLock = on => { mLockOn = on && ('ontouchstart' in window); ovfApply(); };
 const jLockSet = on => { if (jLock === on) return; jLock = on; ovfApply(); };
 // (11 Nov) without K (handoff build, sequence ends after J): past the last step the lock lets go and the page scrolls on (jFree);
 // it holds again once the scroll has left J and comes back to it
-let jFree = false;
+let jFree = false, jFreeDir = 1;
 window.__axJLock = landed => { if (drag.on){ if (jLock) jLockSet(false); return; } if (jFree && !jAt()) jFree = false; if (landed && !snap.anim && jAt() && !jFree){ if (!jLock){ jPin(); jLockSet(true); } } else if (jLock && !snap.anim) jLockSet(false); };
-function jExit(dir){ const pts = snapPoints(), u = unitPx(); jLockSet(false); if (dir > 0 && !kLen()){ jFree = true; return; }
+function jExit(dir){ const pts = snapPoints(), u = unitPx(); jLockSet(false); if ((dir > 0 && !kLen()) || FREE()){ jFree = true; jFreeDir = dir; return; }   /* (22 Dec) free scroll: past the last or before the first card the wheel carries on */
   if (dir > 0) kGlide(st.start + pts[5] * unitPx(), Math.max(0.3, C.kTrigS ?? 3) * 1000);
   else kGlide(st.start + pts[3] * u, Math.max(0.3, C.jTrigS ?? 1.1) * 1000);
   snap.hold = true; }   // (27 Nov, log) the swipe's momentum is held for the whole glide
@@ -4228,9 +4228,10 @@ function kGo(i){ kStep.idx = i; kStep.t = performance.now(); kObj.step(kSel(i));
 function kBack(){ const pts = snapPoints(), y1 = st.start + pts[4] * unitPx(); kGlide(y1, Math.max(0.3, C.kTrigS ?? 3) * 1000); snap.hold = true; }
 // returns true when the input belongs to the steps (the caller then blocks the native scroll). gap: ms since the previous input
 function kInput(dir, gap, fresh){ if (isStatic || menu.open || !(C.kStepsOn ?? 1)) return false; const i = kStepAt(); if (i < 0) return false;
+  if (FREE() && performance.now() < kFreeT) return true;
   if (snap.anim || (gap < (C.kStepQuiet ?? 200) && !fresh)) return true;   // a glide is running (a stopped glide never leaves a lock behind)
   if (gateHeld('k', kObj.kBusy && kObj.kBusy())) return true;   // (27 Nov, Krispin) no step until the card is open and its screenshots have faded in; a swipe meanwhile is ignored
-  const tg = i + dir; if (tg > kN()){ if (lLen()){ lGo(1); return true; } return false; } if (tg < 0){ kBack(); return true; } kGo(tg); return true; }
+  const tg = i + dir; if (tg > kN()){ if (lLen()){ lGo(1); return true; } return false; } if (tg < 0){ if (FREE()) return false; kBack(); return true; } kGo(tg); return true; }
 // (17 Nov) K to L, one triggered move: past K's last capability one gesture glides the whole L stretch (lGlideS seconds) and ends in
 // the room at rest (title and triggers in); one gesture up from the room glides back to K's last capability. Inside L the scroll
 // never stops part-way, and the momentum of the gesture that started a glide is held (lHoldMs) so it cannot carry on past the room
@@ -4423,7 +4424,7 @@ const jTol = () => { const pts = snapPoints(); return Math.max(3, 0.5 * (C.kTrig
 const jAt = () => { if (!st || !jLen() || !diffSteps) return false; return Math.abs(scrollY - jStopY()) < jTol(); };
 const jPin = () => { const y = Math.round(jStopY()); if (Math.abs(scrollY - y) >= 1){ snap.own = true; window.scrollTo(0, y); setTimeout(() => { snap.own = false; snap.last = scrollY; }, 50); } };
 // isNew: the input is a new gesture (not the momentum of the last one). Returns true when it belongs to the J steps
-function jInput(dir, isNew){ if (isStatic || menu.open || !(C.jStepsOn ?? 1) || !jAt()) return false; if (jFree){ if (dir > 0) return false; jFree = false; jLockSet(true); }
+function jInput(dir, isNew){ if (isStatic || menu.open || !(C.jStepsOn ?? 1) || !jAt()) return false; if (jFree){ if (dir === jFreeDir) return false; jFree = false; jFreeDir = 1; jLockSet(true); }
   if (!snap.anim) jPin();
   if (snap.anim || !isNew || !diffSteps.isLanded() || performance.now() < jHold) return true;   // a glide, the last gesture's momentum, a card still landing or a step still playing: held
   if (gateHeld('j', diffSteps.busy())) return true;   // (27 Nov, Krispin) no step until the graph has finished morphing; a swipe meanwhile is ignored
@@ -4450,7 +4451,7 @@ addEventListener('wheel', e => { const was = jLock, pd = () => { if (e.cancelabl
   if (!used && !jLock && !snap.anim && (C.freeFlipOn ?? 1)){ if (kStep.fIgn && (dir !== kStep.fIgn || gap >= (C.zQuiet ?? 250))) kStep.fIgn = 0;
     if (!kStep.fIgn && zIn.prevDir && dir !== zIn.prevDir && gap < (C.zFlipMs ?? 80) && zIn.prevA > (C.snapFlipA ?? 3)) kStep.fIgn = dir;
     if (kStep.fIgn){ pd(); if (TR) TR.r = 'ignored: stray reverse (free scroll)'; } }
-  if (TR && TR.on) TR.ev.push([Math.round(now - TR.t0), Math.round(e.deltaY * 10) / 10, e.deltaMode, e.defaultPrevented ? 1 : 0, TR.r || (used ? 'other rule' : 'free'), Math.round(scrollY), Math.round(gap), fresh ? 1 : 0]); else if (was && jFree) window.scrollBy(0, e.deltaY); }, { passive:false });   // (11 Nov) the wheel that releases J (no K) scrolls on
+  if (TR && TR.on) TR.ev.push([Math.round(now - TR.t0), Math.round(e.deltaY * 10) / 10, e.deltaMode, e.defaultPrevented ? 1 : 0, TR.r || (used ? 'other rule' : 'free'), Math.round(scrollY), Math.round(gap), fresh ? 1 : 0]); else if (was && jFree && !FREE()) window.scrollBy(0, e.deltaY); }, { passive:false });   // (11 Nov) the wheel that releases J (no K) scrolls on
 addEventListener('touchstart', e => { kStep.ty = e.touches[0] ? e.touches[0].clientY : 0; kStep.tx = e.touches[0] ? e.touches[0].clientX : 0; kStep.tdir = 0; window.__axTAx = null; kStep.tb = !!(e.target && e.target.closest && e.target.closest('button, a')); }, { passive:true });   /* (8 Dec) a touch that starts on a button or a link */
 addEventListener('touchmove', e => { if (!e.touches[0]) return; const dy = kStep.ty - e.touches[0].clientY; if (Math.abs(dy) < 8) return;
   const dir = Math.sign(dy), i = kStepAt(); if (i < 0) return;
@@ -4567,10 +4568,31 @@ const eSegs = () => { if (!eOn()) return [];   // (7 Dec, Krispin) mobile too: o
  const s = eStops(), out = [[s[0], s[1]], [s[1], s[2]], [s[2], s[3]]];
   if (!(C.claimsOn ?? 1) && (C.fgTrigOn ?? 1) && gLen()) out.push([s[3], snapPoints()[1]]);   // (20 Nov) E4 to G: one triggered move (short dive, one turn, pull back)
   return out; };
+/* (22 Dec, Octo, Veljko: "remove guided scroll for the beginning and the middle of the animation, still a guided scroll by the end") mouse and
+   trackpad: from A to K the wheel drives each transition itself through its beginning and middle (both ways, and it stays where the hand
+   leaves it). Only the last part (from freeAt on) is finished by a glide that carries on at the hand's speed and lands exactly on the
+   text or picture, which then rests for freeRestMs. J's and K's own cards still step, and from K's last card on (room, waves, insights,
+   ocean: short stretches made for timed moves) everything is guided as before. The scroll lengths stay as they are; two things make them
+   feel even: a gain (a very long stretch takes at most freeMaxPx of wheel, a short one at least freeMinPx) and a speed limit (no stretch
+   plays faster than freeMinS of its guided time, so a hard swipe does not fly past it). Phones keep the guided scroll. freeScroll 0 = as before */
+const FREE = () => (C.freeScroll ?? 1) > 0 && !mobile && !coarseMQ.matches;
+const freeAt = id => (C['freeAt' + id] ?? C.freeAt ?? 0.62);
+function freeSegs(){ if (!st) return []; const p = snapPoints(), e = eSegs(), out = [['A', 0, aStop(), aTrigS()]];
+  e.forEach(([a, b], i) => out.push(i < 3 ? ['E', a, b, (C.eStepS ?? 1.2) * pace()] : ['F', a, b, (C.fgTrigS ?? 3.4) * pace()]));
+  if (hLen()) out.push(['G', p[1], p[2], (C.hTrigS ?? 1.5) * pace()]); if (iLen()) out.push(['H', p[2], p[3], C.iTrigS ?? 4.5]);
+  if (jLen()) out.push(['I', p[3], p[4], (C.jTrigS ?? 1.1) * pace()]); if (kLen()) out.push(['J', p[4], p[5], C.kTrigS ?? 3]); return out; }
+const fB = { v: 0, t: 0, y: -9 };   // the speed limit's allowance (px)
+let kFreeT = 0;   // rest after landing on K's overview
+function freeMove(y0, px){ const y = Math.abs(fB.y - y0) <= 1 ? fB.y : y0;   // whole-pixel pages: the rest of a pixel is kept for the next event
+  const u1 = unitPx(), u = (y - st.start) / u1, d = Math.sign(px), e = 1.5 / u1, S = freeSegs().find(([, a, b]) => d > 0 ? (u > a - e && u < b - e) : (u > a + e && u < b + e)); if (!S) return null;
+  const [id, a, b, T] = S, L = (b - a) * u1, eff = Math.max(C.freeMinPx ?? 1100, Math.min(C.freeMaxPx ?? 3000, L)), now = performance.now(), R = L / Math.max(0.3, T * (C.freeMinS ?? 0.45)) / 1000, cap = Math.max(170 * L / eff, R * 120);
+  fB.v = Math.min(cap, fB.v + R * (now - fB.t)); fB.t = now; const m = Math.min(Math.abs(px) * L / eff, fB.v); fB.v -= m;
+  const ya = st.start + a * u1, yb = st.start + b * u1, at = freeAt(id), lim = d > 0 ? ya + at * L + 3 : yb - at * L - 3;   // one event goes no further than the point where the glide takes over
+  return fB.y = d > 0 ? Math.min(y + m, Math.max(y, lim)) : Math.max(y - m, Math.min(y, lim)); }
 function trigHit(y){ if (!st || !(C.snapOn ?? 1)) return null; const pts = snapPoints(), u = (y - st.start) / unitPx();
   for (const [on, a, b, tb] of [...eSegs().map(([a, b]) => [1, a, b, C.eTrigBias ?? 0.02]), [(C.aTrigOn ?? 1), 0, aStop(), C.aTrigBias ?? 0.02], [(C.hTrigOn ?? 1) && hLen(), pts[1], pts[2], C.hTrigBias ?? 0.05], [(C.iTrigOn ?? 1) && iLen(), pts[2], pts[3], C.iTrigBias ?? 0.05], [(C.jTrigOn ?? 1) && jLen(), pts[3], pts[4], C.jTrigBias ?? 0.05], [(C.kTrigOn ?? 1) && kLen(), pts[4], pts[5], C.kTrigBias ?? 0.05]]){
-    if (!on) continue; const f = (u - a) / Math.max(1e-6, b - a);
-    if (f > 0 && f < 1 && ((snap.dir > 0 && f > tb) || (snap.dir < 0 && f < 1 - tb))) return true; }
+    if (!on) continue; const f = (u - a) / Math.max(1e-6, b - a), t2 = FREE() ? freeAt((freeSegs().find(q => Math.abs(q[1] - a) < 1e-6) || [''])[0]) : tb;
+    if (f > 0 && f < 1 && ((snap.dir > 0 && f > t2) || (snap.dir < 0 && f < 1 - t2))) return true; }
   return null; }
 // (20 Nov) after an A or E step lands, the rest of that gesture (trackpad momentum) is held, so one gesture moves one step.
 // The hold ends once the wheel is quiet for eQuietMs, or after eHoldMs
@@ -4609,23 +4631,25 @@ function snapCheck(nearest){
   // (1 Dec) Krispin: H to I is a trigger too (iTrig…): one short scroll plays the whole collapse, sprout and text in one go (iTrigS
   // seconds, eased in and out, both ways); the momentum left after it lands is held, as after the E steps
   const isE = !!eSeg, isA = !isE && a === 0 && b === aStop(), isJ = a === pts[3] && jLen() && (C.jTrigOn ?? 1), isK = a === pts[4] && kLen() && (C.kTrigOn ?? 1), isI = a === pts[2] && iLen() && (C.iTrigOn ?? 1), isH = (a === pts[1] && (C.hTrigOn ?? 1)) || isI || isJ || isK || isA || isE;
-  const f = (u - a) / (b - a), bias = isE ? (C.eTrigBias ?? 0.02) : isA ? (C.aTrigBias ?? 0.02) : isK ? (C.kTrigBias ?? 0.05) : isI ? (C.iTrigBias ?? 0.05) : isJ ? (C.jTrigBias ?? 0.05) : isH ? (C.hTrigBias ?? 0.05) : (C.snapBias ?? 0.2);
+  const fSeg = FREE() ? freeSegs().find(q => Math.abs(q[1] - a) < 1e-6) : null;
+  const f = (u - a) / (b - a), bias = fSeg ? freeAt(fSeg[0]) : isE ? (C.eTrigBias ?? 0.02) : isA ? (C.aTrigBias ?? 0.02) : isK ? (C.kTrigBias ?? 0.05) : isI ? (C.iTrigBias ?? 0.05) : isJ ? (C.jTrigBias ?? 0.05) : isH ? (C.hTrigBias ?? 0.05) : (C.snapBias ?? 0.2);
   const fwd = nearest === true ? f > 0.5 : snap.dir > 0 ? f > bias : f > 1 - bias;   // (3 Dec, QA 8) drag released: the nearest rest
+  if (fSeg && nearest !== true && (snap.dir > 0 ? !fwd : fwd)) return;   // free part: the scene stays where the hand left it
   let y0 = scrollY; const y1 = Math.round(st.start + (fwd ? b : a) * unit); let d = y1 - y0;
   if (Math.abs(d) < 2) return;
-  const dur = (isH ? (isE ? (eSeg[1] - eSeg[0] > 1.5 * eStepPx() / Math.max(1, C.scrollLen) ? (C.fgTrigS ?? 3.4) : (C.eStepS ?? 1.2)) * pace() : isA ? aTrigS() : isK ? (C.kTrigS ?? 3) : isI ? (C.iTrigS ?? 4.5) : (isJ ? (C.jTrigS ?? 1.1) : (C.hTrigS ?? 1.5)) * pace()) * Math.abs(d) / Math.max(1, (b - a) * unit) : Math.min(C.snapMaxS ?? 2.4, Math.max(C.snapMinS ?? 0.6, Math.abs(d) / Math.max(1, (C.snapPxPerSec ?? 900) * vpScale())))) * 1000, t0 = performance.now();
+  const dur = Math.max(fSeg ? (C.freeEndMinS ?? 0.8) : 0, isH ? (isE ? (eSeg[1] - eSeg[0] > 1.5 * eStepPx() / Math.max(1, C.scrollLen) ? (C.fgTrigS ?? 3.4) : (C.eStepS ?? 1.2)) * pace() : isA ? aTrigS() : isK ? (C.kTrigS ?? 3) : isI ? (C.iTrigS ?? 4.5) : (isJ ? (C.jTrigS ?? 1.1) : (C.hTrigS ?? 1.5)) * pace()) * Math.abs(d) / Math.max(1, (b - a) * unit) : Math.min(C.snapMaxS ?? 2.4, Math.max(C.snapMinS ?? 0.6, Math.abs(d) / Math.max(1, (C.snapPxPerSec ?? 900) * vpScale())))) * 1000, t0 = performance.now();
   snap.own = true; snap.trig = isH ? Math.sign(d) : 0; snap.toJ = isJ && fwd; if (isJ || isK) mLock(true);
   // (1 Dec) QA "stop at both ends" of E4 to G: the glide started from rest after the user's scroll had already moved the scene, so
   // the sphere hung for about 0.5 s. This glide now starts at the user's scroll speed (Hermite curve: start slope m0, eased landing)
   const isFG = isE && eSeg[1] - eSeg[0] > 1.5 * eStepPx() / Math.max(1, C.scrollLen);
   // (3 Dec, Krispin's log) the A to E glide also starts at the user's scroll speed: it fires early (aTrigBias) while the finger is
   // still moving fast, and starting from rest stalled the hero for about 0.3 s
-  const v0 = (isFG || (isA && fwd) || isI) && performance.now() - (snap.vT || 0) < 150 ? Math.max(0, (snap.v || 0) * Math.sign(d)) : 0, m0 = Math.min(2.5, v0 * dur / 1000 / Math.max(1, Math.abs(d)));
+  const v0 = (fSeg || isFG || (isA && fwd) || isI) && performance.now() - (snap.vT || 0) < 150 ? Math.max(0, (snap.v || 0) * Math.sign(d)) : 0, m0 = Math.min(2.5, v0 * dur / 1000 / Math.max(1, Math.abs(d)));
   // (3 Dec, Krispin's log 13:07) the H to I glide stalled at its start too (both ways: about 0.1 s down, 0.2 s up): same carry
-  let first = (isA && fwd) || isI; snap.aFwd = first ? Math.sign(d) : 0;
+  let first = (isA && fwd) || isI || !!fSeg; snap.aFwd = first ? Math.sign(d) : 0;
   const step = now => { if (first){ first = false; if (Math.sign(scrollY - y0) === Math.sign(d) && Math.abs(scrollY - y0) < Math.abs(d)){ y0 = scrollY; d = y1 - y0; } }   // (3 Dec) the momentum already scrolled past y0 before this frame: carry on from there, never back
-    const k = Math.min(1, (now - t0) / dur), e2 = isJ ? k : (isE && !isFG && (C.eStepOut ?? 1)) ? 1 - Math.pow(1 - k, 3) : m0 > 0.02 ? (k * k * k - 2 * k * k + k) * m0 + (3 * k * k - 2 * k * k * k) : k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-    snap.fy = y0 + d * e2; window.scrollTo(0, snap.fy); if (k < 1) snap.anim = requestAnimationFrame(step); else { snap.anim = 0; snap.fy = null; seq.target = yToU(y1); snap.aFwd = 0; mLock(false); { const isHs = isH && !isJ && !isK && !mobile; if (isE || isA || isI || isHs) eHoldSet(Math.sign(d), isHs && !isA ? (C.restMs ?? 700) : isE ? (C.eRestMs ?? 500) : 0, isE || isA || isHs); }   /* (22 Dec, Octo, AS-219.4) G, H and I rest after a landing as E does: the same gesture cannot run on into the next section */ setTimeout(() => { snap.own = false; }, 50); } };
+    const k = Math.min(1, (now - t0) / dur), e2 = fSeg ? (k * k * k - 2 * k * k + k) * m0 + (3 * k * k - 2 * k * k * k) : isJ ? k : (isE && !isFG && (C.eStepOut ?? 1)) ? 1 - Math.pow(1 - k, 3) : m0 > 0.02 ? (k * k * k - 2 * k * k + k) * m0 + (3 * k * k - 2 * k * k * k) : k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    snap.fy = y0 + d * e2; window.scrollTo(0, snap.fy); if (k < 1) snap.anim = requestAnimationFrame(step); else { snap.anim = 0; snap.fy = null; seq.target = yToU(y1); snap.aFwd = 0; mLock(false); if (fSeg){ const rest = C.freeRestMs ?? 1000; if (isJ || isK){ if (Math.abs(y1 - jStopY()) < 3) jHold = performance.now() + rest; else if (isK) kFreeT = performance.now() + rest; else eHoldSet(Math.sign(d), rest, true); } else eHoldSet(Math.sign(d), rest, true); } else { const isHs = isH && !isJ && !isK && !mobile; if (isE || isA || isI || isHs) eHoldSet(Math.sign(d), isHs && !isA ? (C.restMs ?? 700) : isE ? (C.eRestMs ?? 500) : 0, isE || isA || isHs); }   /* (22 Dec, Octo, AS-219.4) G, H and I rest after a landing as E does: the same gesture cannot run on into the next section */ setTimeout(() => { snap.own = false; }, 50); } };
   snap.anim = requestAnimationFrame(step);
 }
 /* (3 Dec, QA 8; Krispin: glide on release) scrollbar drag: only wheel, touch and keys start the triggered moves. A drag moves the
@@ -4693,6 +4717,7 @@ addEventListener('wheel', e => { if (drag.on && !drag.bar){ drag.on = false; cle
   if (!px || Math.abs(e.deltaX) > Math.abs(e.deltaY)){ for (let n = e.target; n && n.nodeType === 1 && n !== document.documentElement && n !== document.body; n = n.parentElement){ if (n.scrollWidth > n.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return; } e.preventDefault(); return; }   // above the sequence, in the footer, or leaving O down into it
   for (let n = e.target; n && n.nodeType === 1 && n !== document.documentElement && n !== document.body; n = n.parentElement){ if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY) && ((px > 0 && n.scrollTop + n.clientHeight < n.scrollHeight - 1) || (px < 0 && n.scrollTop > 0))) return; }   // an inner scroller with room: its own
   e.preventDefault(); if (snap.anim) return;
+  if (FREE()){ const fm = freeMove(y, px); if (fm != null){ window.scrollTo({ top: Math.max(st.start, fm), behavior: 'instant' }); return; } }
   let to = Math.max(st.start, Math.min(y1, y + px));
   { const u1 = unitPx(); for (const v of [...eStops(), ...snapPoints().slice(1)]){ const sy = Math.round(st.start + v * u1); if (px > 0 ? (y < sy - 1 && to > sy) : (y > sy + 1 && to < sy)) to = sy; } }   // one event never crosses a stop: it lands on it (a fast mouse sends several hundred px in one event)
   window.scrollTo({ top: to, behavior: 'instant' }); }, { passive:false });
