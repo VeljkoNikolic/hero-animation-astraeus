@@ -4591,7 +4591,7 @@ addEventListener('wheel', e => { const now = performance.now(); if (now > eHold.
   } else if (gap > (C.eQuietMs ?? 180)){ eHold.until = 0; return; }
   eHold.last = now; if (e.cancelable) e.preventDefault(); }, { passive:false });
 const yToU = y => Math.max(0, Math.min(seqMax(), (y - st.start) / Math.max(1, unitPx())));   // (22 Dec, Octo, AS-219.5) our own glides give the scene their exact place; the page itself scrolls in whole pixels, which showed as small steps at the end of a move
-function snapStop(){ snap.fy = null; snap.kG = false; if (snap.anim){ cancelAnimationFrame(snap.anim); snap.anim = 0; } snap.aFwd = 0; snap.own = false; snap.trig = 0; snap.toJ = false; snap.hold = false; snap.ign = 0; mLock(false); }
+function snapStop(){ if (snap.goRaf){ cancelAnimationFrame(snap.goRaf); snap.goRaf = 0; clearTimeout(snap.goT); snap.goDone = null; } snap.fy = null; snap.kG = false; if (snap.anim){ cancelAnimationFrame(snap.anim); snap.anim = 0; } snap.aFwd = 0; snap.own = false; snap.trig = 0; snap.toJ = false; snap.hold = false; snap.ign = 0; mLock(false); }
 const pace = () => mobile ? 1 : (C.trigPace ?? 1.4);   // (22 Dec, Octo, AS-219.4: E, G, H, I, J too fast) the triggered moves take 40% longer on desktop; phones unchanged
 function snapCheck(nearest){
   if (isStatic || menu.open || !(C.snapOn ?? 1) || !st || !gLen() || snap.touch || drag.on) return;
@@ -5199,7 +5199,8 @@ window.ScrollTrigger.refresh();
   const axSettle = () => { for (const w of [de, fW, gW, hW, iW, jW, kW, lW, mW, nW, oW]) w.p = null; seq.cur = seq.target; };
   const axJumpNow = u => new Promise(res => {   // instant jump (under the cover), then the scene settles at the target
     snapStop(); snap.own = true; clearTimeout(snap.goT);
-    scrollTo({ top: Math.round(st.start + u * unitPx()), behavior:'instant' });
+    const jy = Math.round(st.start + u * unitPx()), hold = () => { if (Math.abs(scrollY - jy) > 2 && !snap.anim && !snap.goRaf) scrollTo({ top: jy, behavior:'instant' }); };
+    scrollTo({ top: jy, behavior:'instant' }); setTimeout(hold, 60); setTimeout(hold, 180);   // (22 Dec, Octo, AS-215) the browser can add what was left of a smooth scroll to the jump: corrected under the cover
     if (window.ScrollTrigger) window.ScrollTrigger.update();
     requestAnimationFrame(() => { axSettle(); requestAnimationFrame(() => { axSettle(); snap.own = false; snap.last = scrollY; res(); }); });
   });
@@ -5238,7 +5239,7 @@ window.ScrollTrigger.refresh();
          1. under the A cover it was dropped: now it is kept and taken as the cover ends; 2. the first link's end handler stayed
          registered and ran during the second move (it put the scene at the scroll's place and let the triggers in): now it is removed */
       if (revealBusy){ goQ = id; return; }
-      const goMov = !!snap.goDone; if (snap.goDone){ removeEventListener('scrollend', snap.goDone); clearTimeout(snap.goT); snap.goDone = null; }
+      const goMov = !!snap.goDone; if (snap.goRaf){ cancelAnimationFrame(snap.goRaf); snap.goRaf = 0; } if (snap.goDone){ removeEventListener('scrollend', snap.goDone); clearTimeout(snap.goT); snap.goDone = null; }
       /* (22 Dec, Octo, AS-234) Platform always opens on its first step */
       if (id === 'J' && diffSteps && diffSteps.get() !== 1) diffSteps.set(1, !!jAt() && !snap.anim);
       const uOf = axSecU;
@@ -5269,8 +5270,14 @@ window.ScrollTrigger.refresh();
          scroll had ended: it fired during the way back's glide, handed M's progress to the scroll smoothing (held 150 ms, then trailed the
          glide) and called settle. The jump's end now runs once: the first of scrollend and the timer, the other is cancelled */
       snapStop(); snap.own = true; let goEnd = false; const done = () => { if (goEnd || snap.goDone !== done) return; goEnd = true; snap.goDone = null; clearTimeout(snap.goT); removeEventListener('scrollend', done); snap.own = false; snap.last = scrollY; settle(); }; clearTimeout(snap.goT);
-      snap.goDone = done; addEventListener('scrollend', done, { once:true }); snap.goT = setTimeout(done, 4000);
-      scrollTo({ top: st.start + u * unitPx(), behavior:'smooth' });
+      snap.goDone = done; snap.goT = setTimeout(done, 4000); const top = Math.round(st.start + u * unitPx());
+      if (mobile){ addEventListener('scrollend', done, { once:true }); scrollTo({ top, behavior:'smooth' }); return; }
+      /* (22 Dec, Octo, AS-215) desktop: our own glide in place of the browser's smooth scroll. That one cannot be cancelled: a second
+         link's instant jump during it had the rest of the first scroll added on top, and landed past its section (at the footer) */
+      const y0 = scrollY, d = top - y0, T = (C.navGlideS ?? 1.1) * 1000, t0 = performance.now(); if (Math.abs(d) < 1){ done(); return; }
+      const f = () => { snap.goRaf = 0; if (snap.goDone !== done) return; const k = Math.min(1, (performance.now() - t0) / T), e = k * k * k * (k * (6 * k - 15) + 10);
+        scrollTo({ top: y0 + d * e, behavior:'instant' }); if (k < 1) snap.goRaf = requestAnimationFrame(f); else done(); };
+      snap.goRaf = requestAnimationFrame(f);
     },
     cam(){ const d = new THREE.Vector3(); camera.getWorldDirection(d); return { pos: camera.position.toArray().map(v => +v.toFixed(2)), dir: d.toArray().map(v => +v.toFixed(3)), fov: +camera.fov.toFixed(2), dist: +P.dist.toFixed(2), camY: +P.camY.toFixed(2), look: +P.camLook.toFixed(2), orbit: +P.camOrbit.toFixed(1), aimX: +P.aimX.toFixed(2), roll: +P.camRoll.toFixed(1), pStand: +P.pStand.toFixed(1), pGather: +P.pGather.toFixed(2), pTwist: +P.pTwist.toFixed(2), msg: +P.msgAmt.toFixed(2) }; },   // dev: camera state
     kDev(i, a){ kObj.devHold(i, a); return kObj.count; },   // dev: hold a K surface fill (tests)
