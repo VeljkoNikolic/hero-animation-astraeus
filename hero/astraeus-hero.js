@@ -1126,7 +1126,8 @@ const PARTICLE_VS = `
           b = bc;
           float coreK = kE * (1.0 - wG), tipG = step(0.001, fLg) * (1.0 - fLg) * smoothstep(0.8, 1.0, tlG0);
           solPx = mix(1.0, uSolCorePx, coreK);
-          brkVis = mix(brkVis0, 1.0, kE) * mix(1.0, smoothstep(0.03, 0.62, uSolC), coreK) * mix(1.0, visS, kE) * mix(1.0, mix(uSolCoreB * arcV * step(fract(aSeed * 57.31), uSolCoreKeep), uSolLightB / pow(1.0 + uSolHeartGrow * smoothstep(0.0, 1.0, uSolB), 1.5), lightK), coreK) * (1.0 + uSolTip * tipG) * (1.0 + uSolStreak * 4.0 * gS * (1.0 - gS));
+          // (22 Dec, Octo, AS-219.7) the first particles to arrive lit a white ball at once: the core's light now builds with the collapse
+          brkVis = mix(brkVis0, 1.0, kE) * mix(1.0, pow(smoothstep(0.0, 1.0, 1.0 - sqrt(max(0.0, 1.0 - uSolC))), mix(1.0, 2.0, lightK)), coreK) * mix(1.0, visS, kE) * mix(1.0, mix(uSolCoreB * arcV * step(fract(aSeed * 57.31), uSolCoreKeep), uSolLightB / pow(1.0 + uSolHeartGrow * smoothstep(0.0, 1.0, uSolB), 1.5), lightK), coreK) * (1.0 + uSolTip * tipG) * (1.0 + uSolStreak * 4.0 * gS * (1.0 - gS));
         }
         // (4 Nov) J, background cloud: as the card slides in, every particle leaves the ring and drifts to its own random place in
         // an even cloud that fills the screen (uJCloudR: size, in ring radii); no lines are left. Only a share stays visible
