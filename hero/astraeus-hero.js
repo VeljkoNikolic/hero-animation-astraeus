@@ -4592,8 +4592,9 @@ function freeMove(y0, px){ const y = Math.abs(fB.y - y0) <= 1 ? fB.y : y0;   // 
   fB.v = Math.min(cap, fB.v + R * (now - fB.t)); fB.t = now; const m = Math.min(Math.abs(px) * L / eff, fB.v); fB.v -= m;
   const ya = st.start + a * u1, yb = st.start + b * u1, at = freeAt(id), lim = d > 0 ? ya + at * L + 3 : yb - at * L - 3;   // one event goes no further than the point where the glide takes over
   return fB.y = d > 0 ? (y >= lim ? y + m : Math.min(y + m, lim)) : (y <= lim ? y - m : Math.max(y - m, lim)); }   // already past it (a turn round): move on, the glide starts
+const jBias = () => FREE() ? (C.jTrigBiasFree ?? 0.04) : (C.jTrigBias ?? 0.05);   // (23 Dec) mouse and trackpad: one wheel notch (about 9% of this stretch) starts it; the config's 12% needed two, one sprang back
 function trigHit(y){ if (!st || !(C.snapOn ?? 1)) return null; const pts = snapPoints(), u = (y - st.start) / unitPx();
-  for (const [on, a, b, tb] of [...eSegs().map(([a, b]) => [1, a, b, C.eTrigBias ?? 0.02]), [(C.aTrigOn ?? 1), 0, aStop(), C.aTrigBias ?? 0.02], [(C.hTrigOn ?? 1) && hLen(), pts[1], pts[2], C.hTrigBias ?? 0.05], [(C.iTrigOn ?? 1) && iLen(), pts[2], pts[3], C.iTrigBias ?? 0.05], [(C.jTrigOn ?? 1) && jLen(), pts[3], pts[4], C.jTrigBias ?? 0.05], [(C.kTrigOn ?? 1) && kLen(), pts[4], pts[5], C.kTrigBias ?? 0.05]]){
+  for (const [on, a, b, tb] of [...eSegs().map(([a, b]) => [1, a, b, C.eTrigBias ?? 0.02]), [(C.aTrigOn ?? 1), 0, aStop(), C.aTrigBias ?? 0.02], [(C.hTrigOn ?? 1) && hLen(), pts[1], pts[2], C.hTrigBias ?? 0.05], [(C.iTrigOn ?? 1) && iLen(), pts[2], pts[3], C.iTrigBias ?? 0.05], [(C.jTrigOn ?? 1) && jLen(), pts[3], pts[4], jBias()], [(C.kTrigOn ?? 1) && kLen(), pts[4], pts[5], C.kTrigBias ?? 0.05]]){
     if (!on) continue; const f = (u - a) / Math.max(1e-6, b - a), fs = FREE() ? freeSegs().find(q => Math.abs(q[1] - a) < 1e-6) : null, t2 = fs ? freeAt(fs[0]) : tb;
     if (f > 0 && f < 1 && ((snap.dir > 0 && f > t2) || (snap.dir < 0 && f < 1 - t2))) return true; }
   return null; }
@@ -4635,7 +4636,7 @@ function snapCheck(nearest){
   // seconds, eased in and out, both ways); the momentum left after it lands is held, as after the E steps
   const isE = !!eSeg, isA = !isE && a === 0 && b === aStop(), isJ = a === pts[3] && jLen() && (C.jTrigOn ?? 1), isK = a === pts[4] && kLen() && (C.kTrigOn ?? 1), isI = a === pts[2] && iLen() && (C.iTrigOn ?? 1), isH = (a === pts[1] && (C.hTrigOn ?? 1)) || isI || isJ || isK || isA || isE;
   const fSeg = FREE() ? freeSegs().find(q => Math.abs(q[1] - a) < 1e-6) : null;
-  const f = (u - a) / (b - a), bias = fSeg ? freeAt(fSeg[0]) : isE ? (C.eTrigBias ?? 0.02) : isA ? (C.aTrigBias ?? 0.02) : isK ? (C.kTrigBias ?? 0.05) : isI ? (C.iTrigBias ?? 0.05) : isJ ? (C.jTrigBias ?? 0.05) : isH ? (C.hTrigBias ?? 0.05) : (C.snapBias ?? 0.2);
+  const f = (u - a) / (b - a), bias = fSeg ? freeAt(fSeg[0]) : isE ? (C.eTrigBias ?? 0.02) : isA ? (C.aTrigBias ?? 0.02) : isK ? (C.kTrigBias ?? 0.05) : isI ? (C.iTrigBias ?? 0.05) : isJ ? (jBias()) : isH ? (C.hTrigBias ?? 0.05) : (C.snapBias ?? 0.2);
   const fwd = nearest === true ? f > 0.5 : snap.dir > 0 ? f > bias : f > 1 - bias;   // (3 Dec, QA 8) drag released: the nearest rest
   if (fSeg && nearest !== true && (snap.dir > 0 ? !fwd : fwd)) return;   // free part: the scene stays where the hand left it
   let y0 = scrollY; const y1 = Math.round(st.start + (fwd ? b : a) * unit); let d = y1 - y0;
