@@ -129,7 +129,7 @@ body{font-family:var(--ax-body);overflow-x:hidden}
 .ax-header{position:fixed;inset:0 0 auto;height:0;z-index:20}
 /* The wordmark is drawn in the 3D scene; this link sits over it (position set by the bundle) and holds the accessible name.
    Its SVG is the source the bundle reads (rebrand swap: replace the paths). It shows only when WebGL is unavailable. */
-.ax-logo{position:fixed;left:0;top:0;display:block;border-radius:4px;color:var(--ax-white)}
+.ax-logo{position:fixed;left:0;top:0;width:0;height:0;display:block;border-radius:4px;color:var(--ax-white)}
 .ax-logo svg{display:block;width:100%;height:100%;fill:currentColor;opacity:0}
 .ax-logo:focus-visible{outline:2px solid var(--ax-gold);outline-offset:4px;box-shadow:0 0 0 6px var(--ax-midnight)}
 .ax-static-page .ax-logo svg{opacity:1}
@@ -953,3 +953,8 @@ html.ax-nobar::-webkit-scrollbar,html.ax-nobar body::-webkit-scrollbar{display:n
 .ax-root.ax-mobile .ax-problem p + p{margin-top:7px}
 .ax-root.ax-mobile .ax-l-title h2{margin-bottom:13px}
 .ax-root.ax-mobile .ax-l-title h2 + p{margin-top:0}
+
+/* (23 Dec, Octo) loading: the footer's fade is off screen once the page has started, so it is not drawn before that (it counted as a
+   layout shift); the K collages stay out of layout until they are needed (openShots in astraeus-hero.js) */
+html.ax-loading .ax-footer::before{content:none}
+.ax-root:not(.ax-static):not(.ax-mobile) .ax-k-shotc:not(.is-in){content-visibility:hidden}

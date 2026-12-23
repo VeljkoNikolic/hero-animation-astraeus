@@ -9,7 +9,7 @@ const ART = [   // placeholder: the live Insights articles (excerpts as truncate
 ];
 // (26 Nov) settings from config.json (Sandbox panel: the live config of the host page). Groups trustSecurity and insights
 const CFG = await (async () => { try { const h = parent !== window && parent.axSandbox && parent.axSandbox.config; if (h) return h; } catch (e) {}
-  try { const r = await fetch('config.json', { cache: 'no-store' }); return r.ok ? await r.json() : {}; } catch (e) { return {}; } })();
+  try { const r = await fetch('config.json'); return r.ok ? await r.json() : {}; } catch (e) { return {}; } })();
 const NC = Object.assign({ nCardIn: 0.78, nCardOut: 0.72, nCardDur: 1.0, nCardBack: 0.35, nCardGap: 0.12, nHoverScale: 1.05, nHoverDim: 0.55 }, CFG.insights || {});
 const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const css = `

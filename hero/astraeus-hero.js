@@ -80,7 +80,7 @@ async function boot(){
   const root = ax('root'); if (!root) return;
   const url = root.getAttribute('data-ax-config') || 'config.json';
   let host = null; if (DEV){ try { host = window.parent !== window && window.parent.axSandbox && window.parent.axSandbox.config ? window.parent.axSandbox : null; } catch (e) {} }
-  const load = host ? Promise.resolve(JSON.parse(JSON.stringify(host.config))) : fetch(url, { cache:'no-store' }).then(r => { if (!r.ok) throw new Error('config ' + r.status); return r.json(); });
+  const load = host ? Promise.resolve(JSON.parse(JSON.stringify(host.config))) : fetch(url).then(r => { if (!r.ok) throw new Error('config ' + r.status); return r.json(); });
   const [cfg] = await Promise.all([load, waitForGsap()]);
   window.gsap.registerPlugin(window.ScrollTrigger);
   start(root, cfg);
@@ -1319,6 +1319,13 @@ window.__axWmHide = on => { wmO = !!on; wmApply(); };
 if (el.menu && logoSvg){ const c = logoSvg.cloneNode(true); c.removeAttribute('class'); c.setAttribute('class', 'ax-menu-logo'); el.menu.insertBefore(c, el.menu.firstChild); }
 
 // ---------- Particles ----------
+/* (23 Dec, Octo) heavy one-off builds (the J graph, the K building) run in short slices between frames instead of one long block of
+   up to a second and a half; the result is the same, number for number. A build that is needed before its slices are done finishes at once */
+const octoSlices = (gen, done) => { let live = true; const ric = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 60 }) : f => setTimeout(f, 16);
+  const go = dl => { if (!live) return; const t0 = performance.now(), bud = Math.min(12, Math.max(7, dl && dl.timeRemaining ? dl.timeRemaining() : 8)); let q;
+    do { q = gen.next(); } while (!q.done && performance.now() - t0 < bud); if (q.done){ live = false; done(); } else ric(go); };
+  ric(go); return { get live(){ return live; }, finish(){ if (!live) return; live = false; while (!gen.next().done); done(); } }; };
+const octoSync = gen => { let q; do q = gen.next(); while (!q.done); return q.value; };
 function mulberry(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 // Band of strands placed in 3D through a fixed reference camera. Top edge traced from Krispin's sketch (19 Oct): high on the
 // left, shallow trough left of centre, crest at about 80% across. Strands run close in the centre, fan and fray towards the ends.
@@ -1445,7 +1452,7 @@ const diffGraph = (() => {
     multi: C.jgMulti ?? 1.3, cross: C.jgCross ?? 0.3, fans: Math.max(0, Math.round(C.jgFans ?? 3)), fanN: Math.max(0, Math.round(C.jgFanN ?? 16)),
     sat: Math.max(0, Math.round(C.jgSat ?? 2)), shape: Math.round((C.jgShape ?? 1) * asp * 20) / 20,   // (5 Nov) the graph takes the visual area's proportions (jgShape adjusts), so it fills the width too
     src: Math.max(0, Math.round(C.jgSrc ?? 7)), seed: Math.round(C.jgSeed ?? 7), space: C.jgSpace ?? 0.06, own: C.jgOwnPull ?? 3, lay: Math.max(0, Math.round(C.jgLayoutDots ?? 0)) });
-  function build(s){
+  function* buildG(s){
     const r = rng(s.seed * 9301 + 49297), N = [], E = [], seen = new Set();
     const link = (a, b, col, own) => { const k2 = a < b ? a + ',' + b : b + ',' + a; if (a === b || seen.has(k2)) return; seen.add(k2); E.push([a, b, col, own ? 1 : 0]); };
     const anchor = g => { if (g === 0) return [0, 0]; const a = 6.2832 * (g - 1) / Math.max(1, s.g - 1); return [Math.cos(a) * 1.6 * s.shape, Math.sin(a) * 1.6]; };
@@ -1494,17 +1501,20 @@ const diffGraph = (() => {
     const nb = N.map(() => []); for (const [a, b] of E){ nb[a].push(b); nb[b].push(a); }
     N.forEach((n, i) => { if (n.hub || n.fan) return; let x = 0, y = 0; for (const j of nb[i]){ x += N[j].x; y += N[j].y; } n.x = x / nb[i].length + (r() - 0.5) * 0.15; n.y = y / nb[i].length + (r() - 0.5) * 0.15; });
     const k = C.jgSpace ?? 0.06, it = 300, cell = k * 4, cut2 = cell * cell, isHub = N.map(n => !!n.hub);
-    for (let t = 0; t < it; t++){
-      const temp = 0.04 * (1 - t / it) + 0.0005, F = N.map(() => [0, 0]), G = new Map();
-      N.forEach((n, i) => { const c = Math.floor(n.x / cell) + ',' + Math.floor(n.y / cell); (G.get(c) || G.set(c, []).get(c)).push(i); });
-      for (let i = 0; i < N.length; i++){ const gx0 = Math.floor(N[i].x / cell), gy0 = Math.floor(N[i].y / cell);
-        for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++){ const L2 = G.get((gx0 + ox) + ',' + (gy0 + oy)); if (!L2) continue;
-          for (const j of L2){ if (j <= i) continue; const dx = N[i].x - N[j].x, dy = N[i].y - N[j].y, d2 = dx * dx + dy * dy + 1e-7; if (d2 > cut2) continue;
-            const hw = (isHub[i] || isHub[j]) ? 4 : 1, f = k * k * hw / d2; F[i][0] += dx * f; F[i][1] += dy * f; F[j][0] -= dx * f; F[j][1] -= dy * f; } } }
-      for (const [a, b, , own] of E){ const dx = N[b].x - N[a].x, dy = N[b].y - N[a].y, d = Math.hypot(dx, dy) + 1e-6, f = d / k * 0.15 * (own ? (C.jgOwnPull ?? 3) : 1);
-        F[a][0] += dx * f; F[a][1] += dy * f; F[b][0] -= dx * f; F[b][1] -= dy * f; }
-      for (let i = 0; i < N.length; i++){ if (isHub[i]) continue; const m = Math.hypot(F[i][0], F[i][1]) + 1e-9, st = Math.min(m * 0.01, temp); N[i].x += F[i][0] / m * st; N[i].y += F[i][1] / m * st; }
+    /* (23 Dec, Octo) same steps and order as before, with numeric grid keys and flat arrays (about 4 times quicker), a pause every few steps */
+    const nN = N.length, FX = new Float64Array(nN), FY = new Float64Array(nN), NX = Float64Array.from(N, n => n.x), NY = Float64Array.from(N, n => n.y);
+    for (let t = 0; t < it; t++){ if ((t & 3) === 0) yield;
+      const temp = 0.04 * (1 - t / it) + 0.0005, G = new Map(); FX.fill(0); FY.fill(0);
+      for (let i = 0; i < nN; i++){ const c = Math.floor(NX[i] / cell) * 65536 + Math.floor(NY[i] / cell), L0 = G.get(c); if (L0) L0.push(i); else G.set(c, [i]); }
+      for (let i = 0; i < nN; i++){ const gx0 = Math.floor(NX[i] / cell), gy0 = Math.floor(NY[i] / cell);
+        for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++){ const L2 = G.get((gx0 + ox) * 65536 + gy0 + oy); if (!L2) continue;
+          for (let q = 0; q < L2.length; q++){ const j = L2[q]; if (j <= i) continue; const dx = NX[i] - NX[j], dy = NY[i] - NY[j], d2 = dx * dx + dy * dy + 1e-7; if (d2 > cut2) continue;
+            const hw = (isHub[i] || isHub[j]) ? 4 : 1, f = k * k * hw / d2; FX[i] += dx * f; FY[i] += dy * f; FX[j] -= dx * f; FY[j] -= dy * f; } } }
+      for (const [a, b, , own] of E){ const dx = NX[b] - NX[a], dy = NY[b] - NY[a], d = Math.hypot(dx, dy) + 1e-6, f = d / k * 0.15 * (own ? (C.jgOwnPull ?? 3) : 1);
+        FX[a] += dx * f; FY[a] += dy * f; FX[b] -= dx * f; FY[b] -= dy * f; }
+      for (let i = 0; i < nN; i++){ if (isHub[i]) continue; const m = Math.hypot(FX[i], FY[i]) + 1e-9, st = Math.min(m * 0.01, temp); NX[i] += FX[i] / m * st; NY[i] += FY[i] / m * st; }
     }
+    for (let i = 0; i < nN; i++){ N[i].x = NX[i]; N[i].y = NY[i]; } yield;
     // outside sources: spread evenly around the graph, outside its outline; each joins the nearest of the largest hubs (set in draw)
     let cx = 0, cy = 0; for (const n of N){ cx += n.x; cy += n.y; } cx /= N.length; cy /= N.length;
     const SRC = [];
@@ -1522,7 +1532,9 @@ const diffGraph = (() => {
       return { N: N2, E: E2, SRC, cx, cy, big }; }
     return { N, E, SRC, cx, cy, big };
   }
-  function draw(){
+  let jJob = null, jAgain = false;
+  const draw = () => { if (jJob){ jJob.finish(); return; } octoSync(drawG()); };
+  function* drawG(){
     // the canvas covers the whole card; the guide (diff-area) sets where the graph sits and what size 1 fills
     const card = cv.parentElement, guide = ax('diff-area', card) || card, cb = BR(card), gb = BR(guide);
     const gw0 = gb.width, gh0 = gb.height, gx0 = gb.left - cb.left, gy0 = gb.top - cb.top, CW = card.clientWidth, CH = card.clientHeight; if (gw0 < 2 || gh0 < 2 || CW < 2) return;
@@ -1533,7 +1545,7 @@ const diffGraph = (() => {
     const s = S(w / h); let dpr = Math.min(3, window.devicePixelRatio || 1); const lk = JSON.stringify(s);
     const k2 = [lk, w, h, gw0 | 0, gh0 | 0, gx0 | 0, gy0 | 0, tb | 0, C.jgLabelMinM, C.jgDenseRefM, C.jgTopGapM, C.jgMobRot, C.jgMobStretch, C.jgRotMin, C.jgMobStretchMax, C.jgLabFit, C.jgWideMax, C.jgHubGap, C.jgRingGap, C.jgSrcClear, C.jgDenseRef, C.jgDenseMin, C.jbLandXM, C.jbLandZ0M, C.jbLandFadeM, C.jbLandX, C.jbLandZ0, C.jbLandZ1, C.jbLandFade, C.jgTopGap, C.jgBotM, C.jgMaxK, CW, CH, dpr, C.jgDot, C.jgHubR, C.jgLine, C.jgLineA, C.jgGlow, C.jgGlowA, C.jgCore, C.jgDotGlow, C.jgScale, C.jgSrcR, C.jgHubGlow, C.jgRingW, C.jgRingFill, C.jgInner, C.jgSrcGap, C.jgLineCR, C.jgLabelPx, C.jgLabelMin, C.jgLabels, C.jgSrcCol, C.colBg, C.jgCol1, C.jgCol2, C.jgCol3, C.jgCol4, C.jgCol5, C.jgLook, C.jgRingDotK, C.jgColB1, C.jgColB2, C.jgColB3, C.jgColB4, C.jgColB5, C.kYaw, C.jbPitch, C.jbEye, C.jbDist, C.jbFill, C.jbX, C.jbCol, C.kLook, C.kFaceB, C.kCityOn, C.jbCityA, C.jbCityFade, C.jbCityBack, C.jbCityMinB, C.kLookY, C.kDist, C.kPitch, mobile].join('|');
     if (k2 === key){ compose(); return; } key = k2;
-    if (lk !== layKey){ lay = build(s); layKey = lk; } frameOK = false;
+    if (lk !== layKey){ lay = yield* buildG(s); layKey = lk; } frameOK = false;
     const PW = Math.round(CW * dpr), PH = Math.round(CH * dpr);
     for (const c of [cv, frameC, linesC, haloC, dotsC, tmpC, tmp2C]){ c.width = PW; c.height = PH; } cv.style.width = CW + 'px'; cv.style.height = CH + 'px';
     const { N, E, SRC, cx, cy, big } = lay, gap = C.jgSrcGap ?? 0.25;
@@ -1569,7 +1581,7 @@ const diffGraph = (() => {
               if (N[i].hub){ px[j] += ux * push; py[j] += uy * push; } else { px[i] -= ux * push / 2; py[i] -= uy * push / 2; px[j] += ux * push / 2; py[j] += uy * push / 2; } } } }
         if (!moved) break; }
       return [px, py]; };
-    const [p0x, p0y] = resolve(false), [p1x, p1y] = resolve(true);
+    yield; const [p0x, p0y] = resolve(false); yield; const [p1x, p1y] = resolve(true); yield;
     // (10 Nov) mobile: the same composition turned upright (a quarter turn about its centre: the right side goes to the top), so it
     // fills the portrait space; labels stay level. RT turns a point; the arrangements are turned in place.
     // upright only when the space below the copy is taller than wide (an in-app browser can leave a short, wide space)
@@ -1666,6 +1678,7 @@ const diffGraph = (() => {
       lwRef = Math.max(0.75, (C.jgLinePx ?? 1) * KS) / KS; labMinRef = Math.max(labMin * Z, labMin / KS);
       ringPush(); }   // (1 Dec) again at the final scale: the labelled rings grow when the refit scales down
     if (DEV) window.__axJKS = () => ({ KS, Z, ring: (C.jgRingW ?? 1.5) * Z * KS, glow: (C.jgHubGlow ?? 10) * Z * KS, src: (C.jgSrcR ?? 6) * sizeK * KS, w });   // (27 Nov) dev: J graph scale
+    yield;
     // each outside source: its final place (inside the card margins on mobile) and the nearest large hub whose straight line reaches
     // it without crossing another ring
     // (10 Nov) a source never sits on a ring: one that touches a ring (within jgRingGap px) moves round that ring, to the nearest
@@ -1680,7 +1693,7 @@ const diffGraph = (() => {
     const clearTo = (i, sx, sy) => N.every((n, k) => { if (k === i || !isHubD(k)) return true; const ax2 = p1x[i] - sx, ay2 = p1y[i] - sy, L2 = ax2 * ax2 + ay2 * ay2 || 1, u = Math.max(0, Math.min(1, ((p1x[k] - sx) * ax2 + (p1y[k] - sy) * ay2) / L2));
       return Math.hypot(sx + ax2 * u - p1x[k], sy + ay2 * u - p1y[k]) > Rl(k) + 2 / KS; });
     const labs = [...labelled];
-    const SRCF = SRC.map((o, q) => { const t = RT(X(SP[q][0]), Y(SP[q][1])); let sx = SRCX ? Math.min(SRCX[1], Math.max(SRCX[0], t[0])) : t[0], sy = t[1];
+    yield; const SRCF = SRC.map((o, q) => { const t = RT(X(SP[q][0]), Y(SP[q][1])); let sx = SRCX ? Math.min(SRCX[1], Math.max(SRCX[0], t[0])) : t[0], sy = t[1];
       let to = o.to; if (!isHubD(to)){ let bd = 1e9; for (const i of labs){ const d = Math.hypot(p1x[i] - sx, p1y[i] - sy); if (d < bd){ bd = d; to = i; } } }
       if (!(freeAt(sx, sy) && clearTo(to, sx, sy))){ let best = null, bd = 1e9;
         for (const k of [to].concat(ringsS.filter(k => k !== to))){ const r0 = Rl(k) + sRr + gpS + 1 / KS;
@@ -1777,7 +1790,7 @@ const diffGraph = (() => {
       S: SRCF.map(f => ({ x: f.x, y: f.y, tx: p1x[f.to], ty: p1y[f.to], tr: Rl(f.to), to: f.to })) };
     ov.bldCol = css(toW(C.jbCol ? hex(C.jbCol) : cols[0], coreK)); ov.ncore = N.map(n => css(toW(cols[n.g % 5], coreK))); ov.ng3 = N.map(n => rgb(cols[n.g % 5]));
     ov.lineCore = lineCore; ov.gcore = cols.map(c => css(toW(c, coreK))); ov.g3 = cols.map(c => rgb(c));
-    ov.bld = j4Build(rB, p1x, p1y, N, keep, dR0);   // (10 Nov) J4 fits the graph's own outer bounds, so the building takes the space the graph had
+    yield; ov.bld = j4Build(rB, p1x, p1y, N, keep, dR0); yield;   // (10 Nov) J4 fits the graph's own outer bounds, so the building takes the space the graph had
     if (DEV){ const bx = (pts) => { let a0 = 1e9, b0 = 1e9, a1 = -1e9, b1 = -1e9; for (const [x, y, r] of pts){ a0 = Math.min(a0, x - r); a1 = Math.max(a1, x + r); b0 = Math.min(b0, y - r); b1 = Math.max(b1, y + r); } return [a0, b0, a1, b1].map(Math.round); };
       window.__jgBox = { ks: +KS.toFixed(3), screen: rB.map(Math.round), area: [0, 0, Math.round(w), Math.round(h)], card: [Math.round(-ox), Math.round(-oy), Math.round(CW - ox), Math.round(CH - oy)], j1: bx(N.map((n, i) => [p0x[i], p0y[i], dR0])), j2: bx(N.map((n, i) => [p1x[i], p1y[i], n.hub ? R[i] : dR0])),
         src: bx(ov.S.map(q => [q.x, q.y, ov.sR])), j4: ov.bld ? bx(Array.from(ov.bld.vx, (x, v) => [x, ov.bld.vy[v], dR0])) : null, sizeK: +sizeK.toFixed(2), hubR: Math.round(Math.max(...R)) }; }
@@ -2083,12 +2096,13 @@ const diffGraph = (() => {
     for (const q of ['L', 'G', 'P', 'B']){ if (amt[q] === to[q]) continue; const st = dt * k / DUR[q]; amt[q] = to[q] > amt[q] ? Math.min(to[q], amt[q] + st) : Math.max(to[q], amt[q] - st); moving = moving || amt[q] !== to[q]; }
     frameOK = false; if (onLine) onLine(amt.L); { const c0 = performance.now(); compose(); if (window.__axTRframe) window.__axTRframe('J', now, performance.now() - c0, amt); } raf = moving ? requestAnimationFrame(tick) : 0; };
   const run = () => { if (!raf){ last = performance.now(); raf = requestAnimationFrame(tick); } };
-  let ready = false; const go = () => { ready = true; draw(); };
+  let ready = false, jT = 0; const go = () => { if (jJob || ready) return; jJob = octoSlices(drawG(), () => { jJob = null; ready = true; if (jAgain){ jAgain = false; key = ''; draw(); } }); };
+  const need = () => { if (ready) return; if (jJob) jJob.finish(); else { ready = true; draw(); } };   // the card is about to show: finish now
   (window.requestIdleCallback || (f => setTimeout(f, 300)))(go, { timeout: 2000 });   // the layout (under a second) runs once the page has started
-  if ('ResizeObserver' in window){ const ro = new ResizeObserver(() => { if (ready) draw(); }); ro.observe(cv.parentElement); const gd = ax('diff-area', cv.parentElement); if (gd) ro.observe(gd); }
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { key = ''; if (ready) draw(); });
+  if ('ResizeObserver' in window){ const ro = new ResizeObserver(() => { if (ready) draw(); else if (jJob) jAgain = true; }); ro.observe(cv.parentElement); const gd = ax('diff-area', cv.parentElement); if (gd) ro.observe(gd); }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (ready){ key = ''; draw(); } else if (jJob) jAgain = true; else key = ''; });
   if (DEV) window.__axJB = v => { amt.L = to.L = 1; amt.G = to.G = 1; amt.P = to.P = 1; amt.B = to.B = v; frameOK = false; compose(); };
-  return { update: () => { if (ready) draw(); },
+  return { need, update: () => { if (ready) draw(); },
     // state of a step: J1 lines only, J2 adds hubs, J3 adds sources; animate runs the motion, otherwise it jumps
     setStep: (n, animate) => { to.G = n >= 2 ? 1 : 0; to.P = n >= 3 ? 1 : 0; to.B = n >= 4 ? 1 : 0; frameOK = false; if (!animate){ amt.G = to.G; amt.P = to.P; amt.B = to.B; compose(); } else run(); },
     lines: (on, animate) => { to.L = on ? 1 : 0; frameOK = false; if (!animate){ amt.L = to.L; if (onLine) onLine(amt.L); compose(); } else run(); },
@@ -2129,7 +2143,7 @@ const diffSteps = (() => {
   set(1, false); diffGraph.lines(false, false);
   if (DEV) window.__axJStep = n => { set(n, false); diffGraph.lines(true, false); };   // (11 Nov) sandbox only: settle a step at once (screenshots)
   // called every frame with the card's slide (0 away, 1 in place)
-  const cardAt = e => { if (!landed && e >= 0.985){ landed = true; diffGraph.lines(true, true); }
+  const cardAt = e => { if (e > 0.001) diffGraph.need(); if (!landed && e >= 0.985){ landed = true; diffGraph.lines(true, true); }
     else if (landed && e <= 0.02){ landed = false; set(1, false); diffGraph.lines(false, false); }
     if (window.__axJLock) window.__axJLock(landed); };
   // (6 Nov) scroll steps: one step on, or back; false at either end (then the scroll carries on to K, or back to I)
@@ -2430,7 +2444,9 @@ const kObj = (() => {
     if (u >= 1){ s.x = s.tg; s.v = 0; } else { s.x = s.x0 + d * u * u * (3 - 2 * u) + s.v0 * s.D * u * (1 - u) * (1 - u); s.v = d * 6 * u * (1 - u) / s.D + s.v0 * (3 * u * u - 4 * u + 1); }
     s.lx = s.x; };
   const keyOf = () => [C.kCityOn, C.kCityGlassN, C.kCityLineN, C.kGlassN, C.kSpanN, C.kMullion, C.kSize, C.kEdgeN, C.kLandN, C.kLandHX, C.kLandZN, C.kStrandW, C.kSeed, C.kFillN, C.kLook, C.kFloorDens, C.kFloorHaze, C.kFloorWallB, C.kFloorWallN, C.kFurnDens, C.kFloorPlateN, C.kFurnSharp, C.kFloorSharp, C.kFaceB, C.lOn, C.lFurnN, C.lSharp, C.lOpsX, C.lAdvX, C.lGenN, C.lArchN, C.kMullion, C.lFgX, C.lFgZ, C.lFgS, C.lFgN, C.lFg2X, C.lFg2Z, C.lFg3X, C.lFg3Z, C.lTrigAX, C.kPodOn, C.kPodF, C.kPodO, C.kPodMarkX, C.kPodN, C.kPodFc, C.kPodS, C.kMobCap4, !!mobile, kCnt()].join('|');
-  function build(){
+  /* (23 Dec, Octo) built in slices by warm(); build() is the same in one go, or finishes the slices already done */
+  let kJob = null; const build = () => { if (kJob){ kJob.finish(); if (key === keyOf()) return; } return octoSync(buildG()); };
+  function* buildG(){
     key = keyOf();
     const L2 = (C.kLook ?? 0) === 2; podFP = [];
     // (12 Nov) face B (kFaceB): triggers on the right face (+x); the footprint swaps, so face B is the wide face (3.6) and the
@@ -2480,16 +2496,16 @@ const kObj = (() => {
         const mul = Math.max(0.15, C.kMullion ?? 0.3), gN = (C.kGlassN ?? 260) * kCnt(), sN = (C.kSpanN ?? 900) * kCnt(), band = 0.1;
         const podF = (C.kPodOn ?? 1) ? Math.max(0, Math.round(C.kPodF ?? 2)) : 0; const parts = []; { let y = 0, k = 1; parts.push([1, 0, G.N]); y = G.N; for (const [kk, n] of KS_TIERS){ parts.push([kk, y, y + n]); y += n; } }
         const surfP = (ax, f, sg, u0, u1, v0, v1, n, kd) => { const ua = ax === 0 ? 2 : 0; for (let i = 0; i < n; i++){ const q = [0, 0, 0]; q[ax] = f + sg * Math.abs(gauss()) * 0.006; q[ua] = u0 + rnd() * (u1 - u0); q[1] = v0 + rnd() * (v1 - v0); P.push(q[0] * S, q[1] * S, q[2] * S); K.push(kd); } };
-        parts.forEach(([kk, f0p, f1]) => { const f0 = f0p === 0 ? podF : f0p, hw = G.W / 2 * kk, hd = G.D / 2 * kk, y0 = f0 * G.H, y1 = f1 * G.H;   /* (19 Nov) the shaft starts on the podium roof */
+        for (const [kk, f0p, f1] of parts){ const f0 = f0p === 0 ? podF : f0p, hw = G.W / 2 * kk, hd = G.D / 2 * kk, y0 = f0 * G.H, y1 = f1 * G.H;   /* (19 Nov) the shaft starts on the podium roof */
           // faces: [axis, side, half size across]; the front face is +z (the camera's side), drawn as kinds 21 and 23
           for (const [ax, sg] of [[2, 1], [2, -1], [0, 1], [0, -1]]){ const fr = FB ? (ax === 0 && sg > 0) : (ax === 2 && sg > 0), kl = fr ? 21 : 20, ks = fr ? 23 : 22, h = ax === 2 ? hw : hd, f = sg * (ax === 2 ? hd : hw);
             const P3 = (u, y) => ax === 2 ? [u, y, f] : [f, y, u];
             const nb = Math.max(2, Math.round((2 * h) / mul)); for (let b = 1; b < nb; b++){ const u = -h + (2 * h * b) / nb; strand(P3(u, y0), P3(u, y1), fw * 0.2, -1, kl); }   // mullions
             for (let fl2 = f0; fl2 <= f1; fl2++){ const y = fl2 * G.H; strand(P3(-h, y), P3(h, y), fw * 0.5, -1, kl);   // slab edge
-              if (fl2 < f1) surfP(ax, f, sg, -h, h, y, y + band, Math.round(sN * 2 * h * band), ks); }   // spandrel band
-            surfP(ax, f, sg, -h, h, y0, y1, Math.round(gN * 2 * h * (y1 - y0)), ks); }   // glass
+              yield; if (fl2 < f1) surfP(ax, f, sg, -h, h, y, y + band, Math.round(sN * 2 * h * band), ks); }   // spandrel band
+            yield; surfP(ax, f, sg, -h, h, y0, y1, Math.round(gN * 2 * h * (y1 - y0)), ks); }   // glass
           for (const x of [-hw, hw]) for (const z of [-hd, hd]) strand([x, y0, z], [x, y1, z], fw * 1.1, -1, (FB ? x > 0 : z > 0) ? 21 : 20);   // corners (the clearing face's two corners)
-          if (f0 > 0) for (let fl2 = f0; fl2 <= f1; fl2++){ const y = fl2 * G.H; seg4(y, hw, hd, 0.5); } });   // crown floor plates
+          if (f0 > 0) for (let fl2 = f0; fl2 <= f1; fl2++){ const y = fl2 * G.H; seg4(y, hw, hd, 0.5); } yield; }   // crown floor plates
         function seg4(y, hw, hd, w){ strand([-hw, y, -hd], [hw, y, -hd], fw * w, -1); strand([-hw, y, hd], [hw, y, hd], fw * w, -1); strand([-hw, y, -hd], [-hw, y, hd], fw * w, -1); strand([hw, y, -hd], [hw, y, hd], fw * w, -1); }
         const [cx, cz] = G.CORE, top0 = (lRoomB ? G.N - 1 : G.N) * G.H; for (const x of [-cx, cx]) for (const z of [-cz, cz]) strand([x, 0, z], [x, top0, z], fw * 0.4, -1);   // core ((17 Nov) L: it stops under the room, so the top floor is one open room)
         for (let i = 0; i <= (lRoomB ? G.N - 2 : G.N); i++) seg4(i * G.H, cx, cz, 0.25);
@@ -2511,7 +2527,7 @@ const kObj = (() => {
       // (17 Nov) L, who we serve: the top floor of the shaft is one open room in three zones (confirmed 16 Nov): advisors left,
       // C-suite in the centre against the window, operations right. Drawn finer and denser than the capability floors. Plate
       // coordinates in metres (1 building unit = 6 m): x across (left negative), z towards the camera, y up from the slab
-      function lRoom(){ const y0 = (G.N - 1) * G.H, M = 1 / 6, lw = fw * (C.lFurnN ?? 1.6); WB = WB0 * (C.lSharp ?? 0.25); lY0 = y0;
+      function* lRoom(){ const y0 = (G.N - 1) * G.H, M = 1 / 6, lw = fw * (C.lFurnN ?? 1.6); WB = WB0 * (C.lSharp ?? 0.25); lY0 = y0;
         // (23 Nov) order back to 17 Nov (Krispin): advisors left (lAdvX -5), C-suite centre (lCsX 0), operations right (lOpsX 5.2).
         // The 20 Nov order (C-suite, operations, advisors) is settings only: lCsX -6.2, lOpsX 0, lAdvX 5, lSideO 1, lSideOx -1
         const cX = C.lCsX ?? -5.4; let csHold = false;
@@ -2538,6 +2554,7 @@ const kObj = (() => {
           const fz = 0.018; oln(o, [-w + i, yb + i, fz], [w - i, yb + i, fz], kd, 0.5); oln(o, [-w + i, yt - i, fz], [w - i, yt - i, fz], kd, 0.5); oln(o, [-w + i, yb + i, fz], [-w + i, yt - i, fz], kd, 0.5); oln(o, [w - i, yb + i, fz], [w - i, yt - i, fz], kd, 0.5);
           oln(o, [0, 0.765, -0.07], [0, yb + 0.08, -0.03], kd, 0.8); obx(o, -0.11, 0.11, 0.75, 0.765, -0.15, 0.03, kd, 0.6); };
         const box = (x0, x1, ya, yb, z0, z1, kd, w) => obx(I, x0, x1, ya, yb, z0, z1, kd, w);
+        yield;
         // C-suite: long table facing the window, eight chairs, a scale model of the Astraeus building on the table
         const cZ = -5.2; box(-2.5, 2.5, 0.71, 0.76, cZ - 0.7, cZ + 0.7, 16); for (const x of [-1.8, 1.8]) box(x - 0.05, x + 0.05, 0, 0.71, cZ - 0.4, cZ + 0.4, 16);
         for (const x of [-1.9, -0.63, 0.63, 1.9]){ chair(x, cZ + 1.05, Math.PI, 16); chair(x, cZ - 1.05, 0, 16); }
@@ -2554,16 +2571,19 @@ const kObj = (() => {
             for (let k = 0; k < 6; k++){ const a = 6.283 * k / 6; for (let j = 0; j + 1 < PR.length; j++) ln([x + Math.cos(a) * PR[j][0], tY + PR[j][1], cZ + Math.sin(a) * PR[j][0]], [x + Math.cos(a) * PR[j + 1][0], tY + PR[j + 1][1], cZ + Math.sin(a) * PR[j + 1][0]], 16, 0.45); } }
           // glasses: one at each place, near the table edge
           for (const x of [-1.9, -0.63, 0.63, 1.9]) for (const sz of [-1, 1]){ const gx = x + 0.25, gz = cZ + sz * 0.5; ring(gx, gz, 0.032, tY, 16, 0.5, 12); ring(gx, gz, 0.038, tY + 0.11, 16, 0.5, 12); for (let k = 0; k < 4; k++){ const a = 6.283 * k / 4 + 0.4; ln([gx + Math.cos(a) * 0.032, tY, gz + Math.sin(a) * 0.032], [gx + Math.cos(a) * 0.038, tY + 0.11, gz + Math.sin(a) * 0.038], 16, 0.4); } } }
+        yield;
         // operations: one long desk with four linked workstations (two screens each), the line joining them above the screens
         const oX = C.lOpsX ?? 5.2, oS = oX + 0.15; box(oX - 0.4, oX + 0.4, 0.71, 0.75, -6.4, -1.0, 17); for (const z of [-6.35, -3.7, -1.05]) box(oX - 0.38, oX + 0.38, 0, 0.71, z - 0.03, z + 0.03, 17, 0.8);
         ln([oX + 0.38, 0.3, -6.35], [oX + 0.38, 0.3, -1.05], 17, 0.7);
         const st = [-5.65, -4.35, -3.05, -1.75]; for (const z of st){ for (const dz of [-0.29, 0.29]) monitor(oS, z + dz, -Math.PI / 2, 17); chair(oX - 0.85, z, Math.PI / 2, 17); }
         ln([oS, 1.47, st[0]], [oS, 1.47, st[3]], 19, 1.6); for (const z of st){ ln([oS, 1.33, z], [oS, 1.47, z], 19, 1.6); ln([oS, 1.47, z - 0.05], [oS, 1.47, z + 0.05], 19, 6); }
+        yield;
         // advisors: two armchairs facing each other across a low table with a tablet
         const aX = (C.lAdvX ?? 5.0), aZ = -3.8; box(aX - 0.45, aX + 0.45, 0.38, 0.42, aZ - 0.3, aZ + 0.3, 18); for (const x of [aX - 0.4, aX + 0.4]) for (const z of [aZ - 0.25, aZ + 0.25]) ln([x, 0, z], [x, 0.38, z], 18, 0.8);
         { const t = (x0, x1, z0, z1) => { const y = 0.425; ln([x0, y, z0], [x1, y, z0], 18, 0.6); ln([x0, y, z1], [x1, y, z1], 18, 0.6); ln([x0, y, z0], [x0, y, z1], 18, 0.6); ln([x1, y, z0], [x1, y, z1], 18, 0.6); };
           t(aX - 0.12, aX + 0.12, aZ - 0.1, aZ + 0.08); t(aX - 0.108, aX + 0.108, aZ - 0.088, aZ + 0.068); }
         lounge(aX - 1.2, aZ, Math.PI / 2, 18); lounge(aX + 1.2, aZ, -Math.PI / 2, 18);
+        yield;
         // (17 Nov) realism (Krispin: 2, 3, 4, 6): window frames, columns, floor zones, plants and a credenza
         { const H2 = G.H / M, hx = (FB ? G.D : G.W) / 2 / M, hz = (FB ? G.W : G.D) / 2 / M, mul = Math.max(0.15, C.kMullion ?? 0.3) / M, wA = C.lArchN ?? 0.8, wA0 = wA;
           // window frames: mullions floor to ceiling, head and sill, on the far wall and both side walls, just inside the glass
@@ -2571,6 +2591,7 @@ const kObj = (() => {
           for (const y of [0.02, H2 - 0.02]) ln([-hx, y, fz], [hx, y, fz], 31, wA);
           for (const sx of [-1, 1]){ const fx = sx * (hx - 0.04), ns = Math.max(2, Math.round(2 * hz / mul)); for (let k = 0; k <= ns; k++){ const z = -hz + (2 * hz * k) / ns; ln([fx, 0, z], [fx, H2, z], 31, wA); }
             for (const y of [0.02, H2 - 0.02]) ln([fx, y, -hz], [fx, y, hz], 31, wA); }
+        yield;
           // columns along the window line, on the mullion grid, clear of the C-suite table
           for (const x of [-7.2, -3.6, 3.6, 7.2]) box(x - 0.25, x + 0.25, 0, H2, fz + 0.35, fz + 0.85, 31, wA);
           // credenza under the window behind the C-suite, between the two inner columns
@@ -2591,11 +2612,14 @@ const kObj = (() => {
                 const aa = a + (j % 2 ? 1 : -1) * (0.9 + rnd() * 0.6), up = 0.2 + rnd() * 0.5, dl = Math.hypot(1, up), d = [Math.cos(aa) / dl, up / dl, Math.sin(aa) / dl], n = [-Math.sin(aa), 0, Math.cos(aa)];
                 leaf(c, d, n, (0.16 + rnd() * 0.08) * Math.min(1.4, sc), (0.035 + rnd() * 0.015) * Math.min(1.4, sc)); } } };
           for (const [x, z] of [[-9.8, -7.0], [9.8, -7.0], [-9.8, -0.8], [9.8, -0.8]]) plant(x, z);
+        yield;
           // (17 Nov) foreground: a tall plant just inside the front glass, beside the camera's path, so the camera passes it on the
           // way in (behind the camera once it rests)
           plant(C.lFgX ?? -1.7, C.lFgZ ?? 7.2, C.lFgS ?? 1.3, C.lFgN ?? 4);   // denser: it is seen from close up
+        yield;
           // (17 Nov) two more front-row plants (Krispin): right of the path, and further out on the left; slightly smaller, varied
           plant(C.lFg2X ?? 1.6, C.lFg2Z ?? 7.3, (C.lFgS ?? 1.3) * 0.85, C.lFgN ?? 4); plant(C.lFg3X ?? -4.3, C.lFg3Z ?? 7.0, (C.lFgS ?? 1.3) * 0.75, (C.lFgN ?? 4) * 0.8);
+        yield;
           // (17 Nov) screen on the inner left column, turned slightly towards the C-suite table (C-suite zone)
           // (23 Nov) back on the 17 Nov side (C-suite in the centre): right of the inner left column, turned to the table. With the
           // C-suite on the left (lCsX below -3.6) it takes the column's left face, turned the other way
@@ -2604,7 +2628,7 @@ const kObj = (() => {
             oln(o, [-w + i, yb + i, z2], [w - i, yb + i, z2], 16, 0.5); oln(o, [-w + i, yt - i, z2], [w - i, yt - i, z2], 16, 0.5); oln(o, [-w + i, yb + i, z2], [-w + i, yt - i, z2], 16, 0.5); oln(o, [w - i, yb + i, z2], [w - i, yt - i, z2], 16, 0.5); } csHold = false; }
         // trigger anchors (building units): above the model, above the operations line, above the advisors' table
         lAnch = [[cX, 1.4, cZ], [oX, 1.55, -3.7], [aX + (C.lTrigAX ?? 1.2), 1.3, aZ]].map(q => Lq(q)); /* (17 Nov) advisors' trigger over the right armchair, so its text has room on the left */ lZp = [[cX, cZ], [oX, -3.7], [aX, aZ]].map(q => [q[0] * M, q[1] * M]); { const xs = [cX, oX, aX].map(Math.abs); lMid = xs.indexOf(Math.min(...xs)); }   /* (23 Nov) the centre zone, from the order set */ lAp = [[cX, cZ, 1.4], [oX, -3.7, 1.55], [aX + (C.lTrigAX ?? 1.2), aZ, 1.3]].map(q => [q[0] * M, q[1] * M, q[2] * M]); }
-      G.CAP.forEach((pl, mi) => { const y0 = pl * G.H, kd = 10 + mi, B = (x, z, w, d, h, h0) => box(y0, x - w / 2, x + w / 2, z - d / 2, z + d / 2, h0 || 0, h, kd);
+      for (const [mi, pl] of G.CAP.entries()){ yield; const y0 = pl * G.H, kd = 10 + mi, B = (x, z, w, d, h, h0) => box(y0, x - w / 2, x + w / 2, z - d / 2, z + d / 2, h0 || 0, h, kd);
         const desk = (x, z) => B(x, z, 0.3, 0.15, 0.13), chair = (x, z) => { B(x, z, 0.09, 0.09, 0.08); B(x, z + 0.04, 0.09, 0.015, 0.17, 0.08); };
         const room = (x0, x1, z0, z1, h) => box(y0, x0, x1, z0, z1, 0, h, kd);
         if (mi === 0){   // client & account management: open-plan desk rows, a wall of record cabinets
@@ -2627,7 +2651,7 @@ const kObj = (() => {
         else if (!(L2 && (C.kPodOn ?? 1))){   // product marketplace: reception counter, sofas, display plinths
           B(0, 0.85, 0.8, 0.15, 0.18); B(-1.3, 0.75, 0.32, 0.12, 0.07); B(-1.3, 0.82, 0.32, 0.03, 0.14); B(-1.3, -0.35, 0.32, 0.12, 0.07); B(-1.3, -0.42, 0.32, 0.03, 0.14);
           for (const x of [1.0, 1.3, 1.6]) for (const z of [0.7, 0.2]){ B(x, z, 0.12, 0.12, 0.2); B(x, z, 0.06, 0.06, 0.26, 0.2); } }
-      });
+      }
       // (17 Nov) L: furniture on the ordinary floors, so the floors passing on the way up to the room are lived in (three simple
       // layouts in turn: desk rows, meeting rooms with desks, benches); kind 30, shown only while L runs
       if (lRoomB){ const wG = fw * (C.kFurnDens ?? 0.35) * (C.lGenN ?? 0.7), core = (x, z) => Math.abs(x) < 0.62 && Math.abs(z) < 0.46;
@@ -2636,7 +2660,7 @@ const kObj = (() => {
           for (const xx of [a0, a1]) for (const zz of [b0, b1]) fs([xx, c0, zz], [xx, c1, zz], wG, 30);
           for (const xx of [a0, a1]) for (const yy of [c0, c1]) fs([xx, yy, b0], [xx, yy, b1], wG, 30); };
         const dk = (y0, x, z) => { if (core(x, z)) return; bx(y0, x, z, 0.3, 0.15, 0.13); bx(y0, x, z + 0.13, 0.09, 0.09, 0.08); bx(y0, x, z + 0.17, 0.09, 0.015, 0.17, 0.08); };
-        for (let pl = 1; pl <= G.N - 2; pl++){ if (G.CAP.includes(pl)) continue; const y0 = pl * G.H, t = pl % 3;
+        for (let pl = 1; pl <= G.N - 2; pl++){ if (G.CAP.includes(pl)) continue; yield; const y0 = pl * G.H, t = pl % 3;
           if (t === 0){ for (let x = -1.45; x <= 1.46; x += 0.4) for (const z of [0.85, 0.45, -0.75]) dk(y0, x, z); }
           else if (t === 1){ for (const xc of [-1.15, 1.15]){ bx(y0, xc, 0.55, 0.7, 0.28, 0.13); for (const dx of [-0.22, 0, 0.22]){ bx(y0, xc + dx, 0.83, 0.09, 0.09, 0.08); bx(y0, xc + dx, 0.27, 0.09, 0.09, 0.08); } }
             for (let x = -1.45; x <= 1.46; x += 0.4) dk(y0, x, -0.8); }
@@ -2663,6 +2687,7 @@ const kObj = (() => {
         scat(Math.round(sN * 2 * ax * pH), () => [-ax + rnd() * 2 * ax, rnd() * pH, zb]);
         for (const x of [-ax, ax]) scat(Math.round(sN * (zf - zb) * pH), () => [x, rnd() * pH, zb + rnd() * (zf - zb)]);
         pw2 = pw0 * (C.kPodDN ?? 1);   /* the entrance and ground details: denser, so they read at this size */
+        yield;
         // 2 entrance portal: opening, recess returns, back wall, glazed double doors, canopy
         L([-gx, 0, zf], [-gx, gH, zf], 0.5); L([gx, 0, zf], [gx, gH, zf], 0.5); L([-gx, gH, zf], [gx, gH, zf], 0.5);
         for (const x of [-gx, gx]){ L([x, 0, zf], [x, 0, zf - gR], 0.6); L([x, gH, zf], [x, gH, zf - gR], 0.6); L([x, 0, zf - gR], [x, gH, zf - gR], 0.6); }
@@ -2671,9 +2696,11 @@ const kObj = (() => {
           for (const sx of [-1, 1]){ L([sx * 0.2, yT, zg], [sx * 0.2, yT + 0.52, zg], 0.5); L([sx * 0.04, yT + 0.2, zg + 0.01], [sx * 0.04, yT + 0.34, zg + 0.01], 0.4); }
           scat(Math.round(sN * 1.6 * 2 * gx * (gH - yT)), () => [-gx + rnd() * 2 * gx, yT + rnd() * (gH - yT), zg]); }
         rx(-gx - 0.12, gx + 0.12, 0.66, 0.69, zf - gR, zf + 0.42, 0.5);   /* canopy */
+        yield;
         // 3 steps: three wide steps from the forecourt up to the threshold
         { const n = 3, tr = 0.11, hw = gx + 0.1; for (let i = 0; i <= n; i++){ const y = yT * (n - i) / n, z = zf + i * tr; L([-hw, y, z], [hw, y, z], 0.5); if (i < n){ L([-hw, y, z], [-hw, y - yT / n, z], 0.3); L([hw, y, z], [hw, y - yT / n, z], 0.3); L([-hw, y - yT / n, z], [hw, y - yT / n, z], 0.35); L([-hw, y - yT / n, z], [-hw, y - yT / n, z + tr], 0.3); L([hw, y - yT / n, z], [hw, y - yT / n, z + tr], 0.3); } }
           L([-gx, yT, zf - gR], [-gx, yT, zf], 0.3); L([gx, yT, zf - gR], [gx, yT, zf], 0.3); }
+        yield;
         // 4 forecourt: paving joints, a row of low planters with a little planting, bollards along the edge
         { const g0 = 0.002, gp = 0.3, path = x => Math.abs(x) < gx + 0.12;
           for (let z = zf + gp; z < zF - 0.01; z += gp) L([-ax, g0, z], [ax, g0, z], 0.15);
@@ -2689,9 +2716,9 @@ const kObj = (() => {
           L([x - 0.006, 0.2, zc + dw - 0.04], [x - 0.006, 0.24, zc + dw - 0.04], 0.4); rx(x - 0.12, x, dh + 0.04, dh + 0.06, zc - dw - 0.04, zc + dw + 0.04, 0.4); }
         WB = WBp;
         { const c = [[-ax, zb - 0.2], [ax, zF + 0.15]].map(([x, z]) => fp([x, 0, z])); podFP.push([Math.min(c[0][0], c[1][0]), Math.max(c[0][0], c[1][0]), Math.min(c[0][2], c[1][2]), Math.max(c[0][2], c[1][2])]); } }
-      if (lRoomB) lRoom();
+      if (lRoomB) yield* lRoom();
       WB = WB0;
-      for (let i = 1; i <= G.N; i++) for (let j = 0; j < hz; j++){ const x = x0 + rnd() * G.W, z = z0 + rnd() * G.D; if (Math.abs(x) < cx && Math.abs(z) < cz && !(lRoomB && i === G.N - 1)) continue; P.push(x * S, (i * G.H + gauss() * 0.01) * S, z * S); K.push(1); }
+      for (let i = 1; i <= G.N; i++, yield) for (let j = 0; j < hz; j++){ const x = x0 + rnd() * G.W, z = z0 + rnd() * G.D; if (Math.abs(x) < cx && Math.abs(z) < cz && !(lRoomB && i === G.N - 1)) continue; P.push(x * S, (i * G.H + gauss() * 0.01) * S, z * S); K.push(1); }
     }
     // (11 Nov) the city around the skyscraper (look C): same curtain wall as the main building with fewer particles; lines kind 24,
     // surfaces kind 26 (dimmer, fading with distance, never cleared). Each building stands on flat ground
@@ -2704,7 +2731,7 @@ const kObj = (() => {
           for (let y = y0; y <= y1 + 1e-6; y += step0){ line(P3(-h, y), P3(h, y), 0.6); const nB = Math.round(cg * bandK * 2 * h * 0.1); for (let i = 0; i < nB; i++){ const q = P3(-h + rnd() * 2 * h, y + rnd() * 0.1); dot(q[0], q[1], q[2]); } }
           const nG = Math.round(cg * glassK * 2 * h * (y1 - y0)); for (let i = 0; i < nG; i++){ const q = P3(-h + rnd() * 2 * h, y0 + rnd() * (y1 - y0)); dot(q[0], q[1], q[2]); } }
         for (const x of [cx - hw, cx + hw]) for (const z of [cz - hd, cz + hd]) line([x, y0, z], [x, y1, z], 1); };
-      for (const [r, b, w, d, h, ty] of K_CITY){ const [cx, cz] = kCityXZ(r, b, yaw); FP.push([cx - w / 2 - 0.2, cx + w / 2 + 0.2, cz - d / 2 - 0.2, cz + d / 2 + 0.2]);
+      for (const [r, b, w, d, h, ty] of K_CITY){ yield; const [cx, cz] = kCityXZ(r, b, yaw); FP.push([cx - w / 2 - 0.2, cx + w / 2 + 0.2, cz - d / 2 - 0.2, cz + d / 2 + 0.2]);
         if (ty === 'cyl'){ const rr = w / 2, segN = Math.max(12, Math.round((6.283 * rr) / mulC)), at = a => [cx + Math.cos(a) * rr, cz + Math.sin(a) * rr];
           for (let k = 0; k < segN; k++){ const [x, z] = at((6.283 * k) / segN); line([x, 0, z], [x, h, z], 0.3); }
           for (let y = 0; y <= h + 1e-6; y += fh) for (let k = 0; k < segN; k++){ const [x1, z1] = at((6.283 * k) / segN), [x2, z2] = at((6.283 * (k + 1)) / segN); line([x1, y, z1], [x2, y, z2], 0.6); }
@@ -2725,11 +2752,11 @@ const kObj = (() => {
     /* (3 Dec, Krispin) the landscape always overflows the screen, however large: the floor runs wider (kLandHX, half width; was 55)
        and nearer (kLandZN, near edge; was 13), at the same density per area. The city buildings are unchanged */
     const lHX = C.kLandHX ?? 55, lZN = C.kLandZN ?? 13;
-    for (let z = lZN; z >= -60; z -= 1.1){ const n = Math.round(lHX * 2 * 14 * ln * (1 - 0.5 * Math.min(1, -Math.min(0, z) / 60))); for (let i = 0; i < n; i++) land(-lHX + rnd() * lHX * 2 + gauss() * 0.02, z + gauss() * 0.03); }
-    for (let x = -lHX + 1; x <= lHX - 1; x += 2.2){ const n = Math.round(66 * 6 * ln * (lZN + 60) / 73); for (let i = 0; i < n; i++) land(x + gauss() * 0.03, lZN - rnd() * (lZN + 60)); }
+    for (let z = lZN; z >= -60; z -= 1.1){ const n = Math.round(lHX * 2 * 14 * ln * (1 - 0.5 * Math.min(1, -Math.min(0, z) / 60))); for (let i = 0; i < n; i++) land(-lHX + rnd() * lHX * 2 + gauss() * 0.02, z + gauss() * 0.03); yield; }
+    for (let x = -lHX + 1; x <= lHX - 1; x += 2.2){ const n = Math.round(66 * 6 * ln * (lZN + 60) / 73); for (let i = 0; i < n; i++) land(x + gauss() * 0.03, lZN - rnd() * (lZN + 60)); yield; }
     // fill: per marker face, places spread over the visible part of the face; each starts on the nearest edge of the face
     const T = [], Mi = [], Fr = [], fd = (C.kFillN ?? 6000) * kCnt();
-    for (let i = 0; i < K.length; i++){ T.push(0, 0, 0, 0); Mi.push(0, 0, 0); Fr.push(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1, K[i] === 0 ? 0.08 + rnd() * 0.6 : 0.2 + rnd() * 0.75); }
+    for (let i = 0; i < K.length; i++){ if ((i & 4095) === 0) yield; T.push(0, 0, 0, 0); Mi.push(0, 0, 0); Fr.push(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1, K[i] === 0 ? 0.08 + rnd() * 0.6 : 0.2 + rnd() * 0.75); }
     // face specs: plane axis ax at f (sg: outward side), in-plane axes ua and va with their ranges; bi: own block (tower) or -1
     // fill rects: each marker fills one or more rects (plane axis ax at f, sg the outward side, in-plane axes ua and va with their
     // ranges, own block bi, br brightness, dn density). Floors look: the plate, plus its four walls as a lighter haze
@@ -2745,7 +2772,7 @@ const kObj = (() => {
           { ax:2, sg:1, f:hd, ua:0, va:1, u0:-hw, u1:hw, v0:y0, v1:y1, bi:-1, br:wb, dn:wd }, { ax:2, sg:-1, f:-hd, ua:0, va:1, u0:-hw, u1:hw, v0:y0, v1:y1, bi:-1, br:wb, dn:wd },
           { ax:0, sg:1, f:hw, ua:2, va:1, u0:-hd, u1:hd, v0:y0, v1:y1, bi:-1, br:wb, dn:wd }, { ax:0, sg:-1, f:-hw, ua:2, va:1, u0:-hd, u1:hd, v0:y0, v1:y1, bi:-1, br:wb, dn:wd }]; })
       : K_MARKS.map(([bi, ax, sg]) => { const b = K_BLOCKS[bi], ua = ax === 0 ? 2 : 0; return [{ ax, sg, f:sg > 0 ? b[ax * 2 + 1] : b[ax * 2], ua, va:1, u0:b[ua * 2], u1:b[ua * 2 + 1], v0:b[2], v1:b[3], bi, hole:false, br:1, dn:1 }]; });
-    specs.forEach((rects, mi) => rects.forEach(({ ax, sg, f, ua, va, u0, u1, v0, v1, bi, hole, br, dn }) => {
+    for (const [mi, rects] of specs.entries()) for (const { ax, sg, f, ua, va, u0, u1, v0, v1, bi, hole, br, dn } of rects){ yield;
       const hw = (u1 - u0) / 2, hh = (v1 - v0) / 2, area = (u1 - u0) * (v1 - v0);
       const n = Math.round(fd * dn * Math.min(1.6, area / 2.5));
       const uc = (u0 + u1) / 2, vc = (v0 + v1) / 2, ph = rnd() * 6.283;
@@ -2768,10 +2795,10 @@ const kObj = (() => {
         const du = q[ua] - s0[ua], dv = q[va] - s0[va], cv = gauss() * 0.22, mid = [0, 0, 0]; mid[ua] = -dv * cv; mid[va] = du * cv;
         P.push((s0[0] - CX) * S, s0[1] * S, s0[2] * S); K.push(2 + mi);
         T.push((q[0] - CX) * S, q[1] * S, q[2] * S, when); Mi.push(mid[0] * S, mid[1] * S, mid[2] * S); Fr.push(br, 0, 0, 0);
-      } }));
-    const N = K.length, pos = new Float32Array(P), kind = new Float32Array(K), size = new Float32Array(N), phase = new Float32Array(N), freq = new Float32Array(N), flash = new Float32Array(N);
-    for (let i = 0; i < N; i++){ const tr = rnd(), tier = (kind[i] > 15.5 && kind[i] < 19.5) || kind[i] > 30.5 ? 1 : tr < 0.8 ? 1 : tr < 0.96 ? 1.6 : 2.4; /* (17 Nov) room furniture: one size */ size[i] = tier * (0.8 + rnd() * 0.4) * 0.11; phase[i] = rnd() * 6.283; freq[i] = 0.35 + rnd() * 1.1; flash[i] = rnd() < 0.25 ? 1 : 0; }
-    const geo = new THREE.BufferGeometry();
+      } }
+    yield; const N = K.length, pos = new Float32Array(P), kind = new Float32Array(K), size = new Float32Array(N), phase = new Float32Array(N), freq = new Float32Array(N), flash = new Float32Array(N);
+    yield; for (let i = 0; i < N; i++){ if ((i & 8191) === 0) yield; const tr = rnd(), tier = (kind[i] > 15.5 && kind[i] < 19.5) || kind[i] > 30.5 ? 1 : tr < 0.8 ? 1 : tr < 0.96 ? 1.6 : 2.4; /* (17 Nov) room furniture: one size */ size[i] = tier * (0.8 + rnd() * 0.4) * 0.11; phase[i] = rnd() * 6.283; freq[i] = 0.35 + rnd() * 1.1; flash[i] = rnd() < 0.25 ? 1 : 0; }
+    yield; const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('aKind', new THREE.BufferAttribute(kind, 1)); geo.setAttribute('aTo', new THREE.BufferAttribute(new Float32Array(T), 4)); geo.setAttribute('aMid', new THREE.BufferAttribute(new Float32Array(Mi), 3)); geo.setAttribute('aFrom', new THREE.BufferAttribute(new Float32Array(Fr), 4));
     geo.setAttribute('aMT', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); geo.setAttribute('aMD', new THREE.BufferAttribute(new Float32Array(N * 4), 4));   // (24 Nov) room morph (set when trust and security starts)
     geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1)); geo.setAttribute('aPhase', new THREE.BufferAttribute(phase, 1));
@@ -2828,7 +2855,8 @@ const kObj = (() => {
   // v: visibility (crossfade with the hero cloud); bk: build progress (cloud to object); called after the hero camera is set
   function update(v, bk, dt, W2, H2){
     if (v <= 0.001){ if (pts) pts.visible = false; if (wrap) wrap.style.visibility = 'hidden'; if (lMcta) lMcta.style.visibility = 'hidden'; if (lMcard) lMcard.style.visibility = 'hidden'; if (lTitle){ lTitle.style.opacity = '0'; lTitle.style.visibility = 'hidden'; } lTo = 0; return false; }   /* (9 Dec, Sara: 'Swipe to look around' stuck after a menu jump) the room's hint and card hide too */
-    if (!pts || key !== keyOf()) build();
+    if (!shotsIn) openShots(true);
+    if (!pts || kJob || key !== keyOf()) build();
     // (17 Nov) L progress (set by the page each frame): 0 at the end of K's steps, 1 with the camera in the room
     const lp = lRoomB ? Math.min(1, Math.max(0, api.lp || 0)) : 0, lIsOn = lp > 0.0005, lw = (a, b) => Math.min(1, Math.max(0, (lp - a) / Math.max(1e-3, b - a)));
     if (lp < 0.9 && lAct >= 0) lAct = -1;   // (17 Nov) a click holds until the scroll leaves the room
@@ -3614,7 +3642,12 @@ const kObj = (() => {
       window.__axMorphN = [room.length, rest.length, toCards.length, toWall.length, per.map(x => x.length).join('/')];
       MT.needsUpdate = true; MD.needsUpdate = true; kMat.uniforms.uMFall.value = (T.fallPx || 0) * 2 * D * th / H; kMat.uniforms.uMLock.value = T.lock ?? 0.1; return true; } };
   // warm-up (6 Nov): build the tower and compile its shader while the page is idle, so arriving in K never stalls the scroll
-  const warm = () => { if (!pts || key !== keyOf()) build(); if (renderer){ const v0 = pts.visible; pts.visible = true; try { renderer.compile(scene, camera); } catch (e) {} pts.visible = v0; } };
+  /* (23 Dec, Octo) the six product collages (1,800 elements) stay out of the page's layout until K is near: one at a time once the page
+     is idle, or all at once if K is reached first (CSS: .ax-k-shotc without .is-in) */
+  let shotsIn = false; const openShots = all => { if (shotsIn) return; const L = [...document.querySelectorAll('.ax-k-shotc:not(.is-in)')]; if (all || !L.length){ L.forEach(n => n.classList.add('is-in')); shotsIn = true; return; }
+    L[0].classList.add('is-in'); setTimeout(openShots, 150); };
+  const warm = () => { if (kJob) return; if (!pts || key !== keyOf()){ kJob = octoSlices(buildG(), () => { kJob = null; warmGL(); setTimeout(openShots, 300); }); return; } warmGL(); };
+  const warmGL = () => { if (renderer){ const v0 = pts.visible; pts.visible = true; try { renderer.compile(scene, camera); } catch (e) {} pts.visible = v0; } };
   const api = { build, update, off, devHold, step, warm, onPick:null, onStep:null, onSkip:null, onLSkip:null, lp:0, lZone(i){ lAct = i; }, get lMS(){ return lMS; }, lMobOn(){ return lMobOn(); },
     lMobStep(d){ const n = lMS + d; if (n < 0 || n > 3) return false; lMS = n; lMStay = null; return true; },
     // (24 Nov) desktop (Sara's list): in the room each scroll opens the next zone, left to right (advisors, C-suite, operations);
@@ -3982,6 +4015,7 @@ function stepPj(W, H, vis){
   pjStr.draw(W, H); }
 
 // ---------- Text per frame ----------
+let eRest = 0, eRestK = '';
 function stepText(scroll, fProg){
   const W = VW(), H = VH();
   // question fades out over the first half of the text change; the copy title fades in over the second half
@@ -4093,7 +4127,10 @@ function stepText(scroll, fProg){
       // (25 Nov) from the start of the move into the sphere the screens keep the sphere's place and size on screen as at E4, so
       // they fade out where they are (before: they followed the sphere's growing size on screen and swelled and shook as they faded)
       if (fProg > 0.0005 && eSz && eSz.W === W && eSz.H === H){ sx = eSz.x; sy = eSz.y; sr = eSz.r; } else if (fProg <= 0.0005) eSz = { x: sx, y: sy, r: sr, W, H };
-      window.__axEHook.step({ t: cbE[0] + cbE[1] + cbE[2], cbE: [cbE[0], cbE[1], cbE[2]], W, H, vis: v * (1 - tf), nodes: el.pjI, blocks: el.blocks, copy: el.copy, title: el.title, sph: { x: sx, y: sy, r: sr } });
+      /* (23 Dec, Octo) while E is not on screen its hidden layout was worked out on every frame (three forced layouts a frame): after a
+         second at rest it is refreshed only now and then */
+      const eOff = !mobile && v * (1 - tf) <= 0 && !cbE[0] && !cbE[1] && !cbE[2]; eRest = eOff && eRestK === W + 'x' + H ? eRest + 1 : 0; eRestK = W + 'x' + H;
+      if (eRest < 60 || eRest % 60 === 0) window.__axEHook.step({ t: cbE[0] + cbE[1] + cbE[2], cbE: [cbE[0], cbE[1], cbE[2]], W, H, vis: v * (1 - tf), nodes: el.pjI, blocks: el.blocks, copy: el.copy, title: el.title, sph: { x: sx, y: sy, r: sr } });
     } catch (err){ console.error('eexp', err); } } }
   // result claims: each fades in and stays, counting up from 0; the note comes in last as a fourth step (noteLast), or with claim one
   { const px0 = claimsPx(), Fd = Math.max(1, C.clFadePx), gOut = gLen() ? sm(gProg / Math.max(0.01, C.gTextOut ?? 0.5)) : 0;   // claims fade out with the pull back (G)

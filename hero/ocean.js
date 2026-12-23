@@ -9,7 +9,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { makeFlow, FLOW_GLSL } from './axflow.js?v=1204f01';
 const CFG = await (async () => { try { const h = parent !== window && parent.axSandbox && parent.axSandbox.config; if (h) return h; } catch (e) {}
-  try { const r = await fetch('config.json', { cache: 'no-store' }); return r.ok ? await r.json() : {}; } catch (e) { return {}; } })();
+  try { const r = await fetch('config.json'); return r.ok ? await r.json() : {}; } catch (e) { return {}; } })();
 const O = Object.assign({ oN: 260000, oY: -2.35, oFar: -40, oNear: 4, oFadeLen: 24, oFadePow: 2, oSpeed: 0.35, oSwell: 1, oBlur: 0.12, oBokehShare: 0.05, oCrestBokeh: 0.35, oIn: 0.3, oTitleTop: 0.15, oPace: 0.5, oLift: 1.0, oNOut0: 0.08, oNOut: 0.25, oMorph0: 0, oMorph1: 0.75, oStag: 0.6, oArc: 0.4, oFromD: 40, oFromDV: 15, oWB: 1, oCopy0: 0.53, oCopy1: 0.79, pFadeOut: 0.5, oFlowPhase: -7, oLagSpeed: 0.07, oDir: [1, -1, 1, -1] }, CFG.contact || {});
 // hero values (keyframe A): particle look and depth of field
 const G = k => { for (const g of ['particle', 'depthOfField', 'screen', 'colours', 'scroll']) if (CFG[g] && k in CFG[g]) return CFG[g][k]; };

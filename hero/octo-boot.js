@@ -23,7 +23,7 @@
 
   var IMG = /^(soc-badge\.png|ins-kf\d\.jpg)$/;
   var PAGE = /^([a-z0-9-]+)\.html((?:[?#].*)?)$/i;
-  var fixImg = function (img) { var s = img.getAttribute('src'); if (s && IMG.test(s)) img.setAttribute('src', base + s); };
+  var fixImg = function (img) { var s = img.getAttribute('src'); if (s && IMG.test(s)) img.setAttribute('src', base + s.replace(/\.(png|jpg)$/, '.webp')); };   // (23 Dec) WebP copies of the same four images
   var fixA = function (a) {
     var h = a.getAttribute('href'), m = h && h.match(PAGE); if (!m) return;
     var f = m[1] + '.html';

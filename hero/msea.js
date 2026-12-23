@@ -6,7 +6,7 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import { makeFlow, FLOW_GLSL } from './axflow.js?v=1204f01';
 const CFG = await (async () => { try { const h = parent !== window && parent.axSandbox && parent.axSandbox.config; if (h) return h; } catch (e) {}
-  try { const r = await fetch('config.json', { cache: 'no-store' }); return r.ok ? await r.json() : {}; } catch (e) { return {}; } })();
+  try { const r = await fetch('config.json'); return r.ok ? await r.json() : {}; } catch (e) { return {}; } })();
 if (((CFG.trustSecurity || {}).mSea ?? 1) === 0) await import('./tsec.js?v=1203t01');
 else seaM();
 
