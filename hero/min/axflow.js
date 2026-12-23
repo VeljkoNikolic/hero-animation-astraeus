@@ -1,0 +1,19 @@
+const t=window.__axFlowPtr||(window.__axFlowPtr=(()=>{const e={tx:0,ty:0,x:0,y:0,ton:0,on:0,seen:!1};return addEventListener("pointermove",n=>{e.tx=n.clientX/innerWidth*2-1,e.ty=1-n.clientY/innerHeight*2,e.seen||(e.x=e.tx,e.y=e.ty,e.seen=!0),e.ton=1},{passive:!0}),document.addEventListener("pointerleave",()=>{e.ton=0}),addEventListener("blur",()=>{e.ton=0}),e})());export const FLOW_GLSL=`uniform sampler2D tFlow; uniform float uCurOn, uCurVar, uTanHalf;
+  // carries a view-space position by the stored movement where it sits on screen; own: this particle's share (seed 0..1)
+  vec4 axFlow(vec4 mv, mat4 pm, float seed){
+    if (uCurOn < 0.001) return mv;
+    vec4 cp = pm * mv; vec2 suv = cp.xy / cp.w * 0.5 + 0.5;
+    if (suv.x <= 0.0 || suv.x >= 1.0 || suv.y <= 0.0 || suv.y >= 1.0) return mv;
+    vec2 f = texture2D(tFlow, suv).xy; float own = mix(1.0, 0.15 + 1.7 * fract(seed * 13.7), uCurVar);
+    mv.xy += f * uCurOn * own * cp.w * uTanHalf; return mv; }`;export function makeFlow(e,n,y){const u=y&&y.cursor||{},F=()=>new e.WebGLRenderTarget(4,4,{type:e.HalfFloatType,format:e.RGBAFormat,depthBuffer:!1,minFilter:e.LinearFilter,magFilter:e.LinearFilter}),r=[F(),F()];let s=0,i=0,c=0,o=null,p=null,m=!0,x=0;const a={tPrev:{value:null},uFade:{value:1},uK:{value:1},uA:{value:new e.Vector2},uB:{value:new e.Vector2},uV:{value:new e.Vector2},uR:{value:.1},uAsp:{value:1.6},uCap:{value:.035},uS:{value:0},uClr:{value:0}},C=new e.Scene,b=new e.OrthographicCamera(-1,1,1,-1,0,1);C.add(new e.Mesh(new e.PlaneGeometry(2,2),new e.ShaderMaterial({uniforms:a,depthTest:!1,depthWrite:!1,vertexShader:"varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",fragmentShader:`precision highp float; varying vec2 vUv; uniform sampler2D tPrev; uniform float uFade, uK, uR, uAsp, uCap, uS, uClr; uniform vec2 uA, uB, uV;
+      void main(){
+        vec2 prev = uClr > 0.5 ? vec2(0.0) : texture2D(tPrev, vUv).xy * uFade;
+        vec2 p = (vUv * 2.0 - 1.0) * vec2(uAsp, 1.0), ab = uB - uA;
+        float t = clamp(dot(p - uA, ab) / max(dot(ab, ab), 1e-8), 0.0, 1.0); vec2 c = uA + ab * t, dv = p - c;
+        float sp = min(length(uV), uCap);
+        float g = exp(-dot(dv, dv) / (uR * uR)) * uK * uS * smoothstep(0.0, 0.002, sp);
+        vec2 st = length(uV) > 1e-5 ? uV / length(uV) * sp : vec2(0.0);
+        vec2 o = mix(prev, st, clamp(g, 0.0, 1.0)); if (dot(st, st) > 1e-10 && dot(prev, prev) > dot(st, st) && g > 0.0) o = mix(prev, st, clamp(g, 0.0, 1.0) * 0.2);
+        float l = length(o); if (l > uCap) o *= uCap / l;
+        gl_FragColor = vec4(o, 0.0, 1.0);
+      }`})));const l={tFlow:{value:r[0].texture},uCurOn:{value:0},uCurVar:{value:u.curVar??.6},uTanHalf:{value:Math.tan(17.5*Math.PI/180)}};function L(M,f){f=f??performance.now();const v=x?Math.min(.1,Math.max(.001,(f-x)/1e3)):1/60;x=f;const V=(u.curMode??2)>.5&&(u.curOn??1)&&!matchMedia("(hover: none)").matches,w=Math.min(1,(u.curEase??.21)*Math.min(3,v*60));if(t.x+=(t.tx-t.x)*w,t.y+=(t.ty-t.y)*w,t.on+=(t.ton-t.on)*w,l.uCurOn.value=V?t.on:0,l.uCurVar.value=u.curVar??.6,M&&(l.uTanHalf.value=Math.tan(M.fov*Math.PI/360)),!V){o=null,m=!0;return}const g=innerWidth/Math.max(1,innerHeight),A=192,P=Math.max(64,Math.round(192/g));(A!==i||P!==c)&&(i=A,c=P,r[0].setSize(i,c),r[1].setSize(i,c),m=!0);const d=t.x*g,h=t.y;o===null&&(o=d,p=h);const S=u.curFlowGain??.02;a.tPrev.value=r[s].texture,a.uClr.value=m?1:0,m=!1,a.uFade.value=Math.exp(-v/Math.max(.05,u.curFlowTau??.173)),a.uK.value=1-Math.exp(-v/.03),a.uA.value.set(o,p),a.uB.value.set(d,h),a.uV.value.set((d-o)/v*S,(h-p)/v*S),a.uR.value=u.curFlowR??.1,a.uAsp.value=g,a.uCap.value=u.curFlowCap??.036,a.uS.value=t.ton&&t.on>.01?1:0,o=d,p=h,s^=1;const O=n.getRenderTarget();n.setRenderTarget(r[s]),n.render(C,b),n.setRenderTarget(O),l.tFlow.value=r[s].texture}return{uniforms:l,step:L}}
