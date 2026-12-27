@@ -958,3 +958,12 @@ html.ax-nobar::-webkit-scrollbar,html.ax-nobar body::-webkit-scrollbar{display:n
    layout shift); the K collages stay out of layout until they are needed (openShots in astraeus-hero.js) */
 html.ax-loading .ax-footer::before{content:none}
 .ax-root:not(.ax-static):not(.ax-mobile) .ax-k-shotc:not(.is-in){content-visibility:hidden}
+
+/* (27 Dec, Octo, AS-240) phones: the solid band behind the logo and the menu button while the footer is under them (footBand), and a plain
+   colour layer behind the footer: iPhones draw a tall footer in pieces, and on a fast swipe the piece not drawn yet showed "What Could Your
+   Firm Do" through it. A plain colour needs no drawing, so it is always there */
+.ax-header::before{content:"";position:fixed;left:0;right:0;top:-120px;height:calc(var(--axhb,100px) + 120px);background:#001334;opacity:0;visibility:hidden;transition:opacity .2s ease-out,visibility 0s .2s;pointer-events:none}
+.ax-header.is-foot::before{opacity:1;visibility:visible;transition:opacity .2s ease-out,visibility 0s}
+@media (max-width:767px){.ax-footer{isolation:isolate}.ax-footer::after{content:"";position:absolute;inset:0;background:#001334;z-index:-1;will-change:transform;pointer-events:none}}
+/* (27 Dec, Octo, AS-239) phones: every step of Platform keeps the tallest text's height, so the graph never moves between steps */
+.ax-mobile .ax-diff-block[data-ax-step].is-active{min-height:var(--jTxtH,0px)}

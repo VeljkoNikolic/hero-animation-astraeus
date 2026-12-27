@@ -229,7 +229,18 @@ const vpScale = () => (innerHeight < C.minH ? innerHeight / Math.max(1, C.minH) 
 // (4 Dec) rects in stage layout px: the stage is scaled by vpScale, so screen rects are divided by it (pointer positions likewise, PX)
 window.__axVPK = vpScale;
 window.__axBigZoom = (() => { const ua = navigator.userAgent, saf = /AppleWebKit/.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS/.test(ua), v = +((ua.match(/Version\/(\d+)/) || [])[1] || 0);
-  return () => { const q = new URLSearchParams(location.search).get('ax-bigzoom'), m = q != null ? q : (C.bigZoom ?? 'safari'); return m === 1 || m === '1' ? true : m === 0 || m === '0' ? false : (saf && v >= 18); }; })();   /* (15 Dec, Octo, AS-224) */
+  return () => { const q = new URLSearchParams(location.search).get('ax-bigzoom'), m = q != null ? q : (C.bigZoom ?? 'safari'); return m === 1 || m === '1' ? true : m === 0 || m === '0' ? false : (saf && v >= 18 && zoomOK()); };
+  /* (27 Dec, Octo, AS-244: cards, graph and labels out of place in Safari on a 16-inch MacBook Pro) a scale by zoom only works if the browser
+     measures zoomed elements in screen px, as the current standard says. Older Safari 18 versions report some of them unzoomed, so every
+     position worked out from a measurement was off by the scale. The browser is asked once; if any answer is off, the scale goes as the
+     transform, as in every other browser */
+  function zoomOK(){ if (zoomOK.r != null) return zoomOK.r; if (!document.body) return false; const a = document.createElement('div');
+    a.style.cssText = 'position:fixed;left:0;top:0;width:200px;height:100px;zoom:1.25;visibility:hidden;pointer-events:none;contain:strict';
+    a.innerHTML = '<div style="position:absolute;left:40px;top:20px;width:80px;height:40px"><div style="position:absolute;left:8px;top:8px;width:16px;height:16px;transform:translate(16px,8px)"></div></div>';
+    document.body.appendChild(a); const b = a.firstChild, c = b.firstChild, q = b.getBoundingClientRect(), w = c.getBoundingClientRect(), n = (x, y) => Math.abs(x - y) < 0.6;
+    const cs = parseFloat(getComputedStyle(b).width);
+    zoomOK.r = n(q.left, 50) && n(q.top, 25) && n(q.width, 100) && n(w.left, 80) && n(w.top, 45) && n(w.width, 20) && b.offsetWidth === 80 && b.offsetLeft === 40 && b.clientWidth === 80 && n(cs, 80);
+    a.remove(); return zoomOK.r; } })();   /* (15 Dec, Octo, AS-224) */
 // (4 Dec, Krispin) K cards: no line ends with a single word on it. The last two words of each paragraph and bullet are joined by a
 // non-breaking space, so a short last line always carries at least two words (works in every browser; text-wrap: pretty adds to it where supported)
 document.querySelectorAll('.ax-k-card p, .ax-k-card li').forEach(n => { const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); let t, last = null;
@@ -450,7 +461,7 @@ document.querySelectorAll('[data-ax="nav"] a, [data-ax="footer"] .ax-f-col a, [d
   const g = back || p.get('go'), kc = back ? null : p.get('gok');
   if (g || kc){ const t0 = performance.now(), run = () => { if (performance.now() - t0 > 20000) return;
     if (!window.axHero || document.documentElement.classList.contains('ax-loading')){ setTimeout(run, 100); return; }
-    setTimeout(() => { if (g) window.axHero.goTo(g); else if (window.axHero.goK) window.axHero.goK(+kc); }, 300); }; run(); } }
+    setTimeout(() => { if (back === 'K' && +sessionStorage.getItem('ax-home-k') > 0 && window.axHero.goK) window.axHero.goK(0, +sessionStorage.getItem('ax-home-k')); else if (g) window.axHero.goTo(g); else if (window.axHero.goK) window.axHero.goK(+kc); }, 300); }; run(); } }
 if (el.toggle) el.toggle.addEventListener('click', () => setMenu(true));
 if (el.close) el.close.addEventListener('click', () => setMenu(false));
 if (el.menu){
@@ -493,7 +504,8 @@ function staticLayout(){
   wmSm.m = 1; placeHeader();
 }
 function goStatic(reason){
-  if (isStatic) return; isStatic = true;
+  if (isStatic) return; const at = (() => { try { return st && window.__axSec ? window.__axSec() : null; } catch (e) { return null; } })(); isStatic = true; try { if (snap.anim) cancelAnimationFrame(snap.anim); clearTimeout(snap.timer); mLockOn = jLock = false; document.documentElement.style.overflow = ''; } catch (e) {} window.__axAt = null; window.__axLMGate = null;
+  if (window.__axGoStatic) setTimeout(() => window.__axGoStatic(reason, at), 0);   /* (27 Dec, Octo, AS-243) the full fallback page (ax-static.js); the plain layout below stays under it if that file cannot load */
   try { window.__axLoaded && window.__axLoaded(); } catch (e) {}
   if (st){ st.kill(true); st = null; }
   if (renderer){ try { renderer.dispose(); } catch (e) {} }
@@ -547,7 +559,9 @@ function markReveal(jump, o = {}){
     } finally { end(); }
   })();
 }
+window.__axFoundText = foundText;
 if (reducedMQ.matches){ goStatic('reduced motion'); return; }
+if (window.__axStaticOn){ goStatic(window.__axStaticOn); return; }   // (27 Dec, Octo, AS-243) the scene arrived after the fallback page had taken over
 try { renderer = new THREE.WebGLRenderer({ canvas:el.canvas, antialias:false, powerPreference:'high-performance' }); }
 catch (e){ goStatic('no WebGL'); return; }
 if (reducedMQ.addEventListener) reducedMQ.addEventListener('change', e => { if (e.matches) goStatic('reduced motion'); });
@@ -1542,7 +1556,7 @@ const diffGraph = (() => {
     // jgRefW × jgRefH, as approved in diagram.png) and drawn scaled like an image (see KS below). Breakpoints never change the layout.
     const ttl = card.querySelector('.ax-diff-title'), tb = ttl && ttl.offsetHeight ? BR(ttl).bottom - cb.top : gy0;   /* hidden title (mobile): none */
     const w = C.jgRefW ?? 733, h = C.jgRefH ?? 464; let ox = 0, oy = 0;
-    const s = S(w / h); let dpr = Math.min(3, window.devicePixelRatio || 1); const lk = JSON.stringify(s);
+    const s = S(w / h); let dpr = Math.min(mobile ? (C.jgDprM ?? 2) : 3, window.devicePixelRatio || 1);   /* (27 Dec, Octo, AS-239) phones: 2 is less than half the pixels of 3 to move on every frame */ const lk = JSON.stringify(s);
     const k2 = [lk, w, h, gw0 | 0, gh0 | 0, gx0 | 0, gy0 | 0, tb | 0, C.jgLabelMinM, C.jgDenseRefM, C.jgTopGapM, C.jgMobRot, C.jgMobStretch, C.jgRotMin, C.jgMobStretchMax, C.jgLabFit, C.jgWideMax, C.jgHubGap, C.jgRingGap, C.jgSrcClear, C.jgDenseRef, C.jgDenseMin, C.jbLandXM, C.jbLandZ0M, C.jbLandFadeM, C.jbLandX, C.jbLandZ0, C.jbLandZ1, C.jbLandFade, C.jgTopGap, C.jgBotM, C.jgMaxK, CW, CH, dpr, C.jgDot, C.jgHubR, C.jgLine, C.jgLineA, C.jgGlow, C.jgGlowA, C.jgCore, C.jgDotGlow, C.jgScale, C.jgSrcR, C.jgHubGlow, C.jgRingW, C.jgRingFill, C.jgInner, C.jgSrcGap, C.jgLineCR, C.jgLabelPx, C.jgLabelMin, C.jgLabels, C.jgSrcCol, C.colBg, C.jgCol1, C.jgCol2, C.jgCol3, C.jgCol4, C.jgCol5, C.jgLook, C.jgRingDotK, C.jgColB1, C.jgColB2, C.jgColB3, C.jgColB4, C.jgColB5, C.kYaw, C.jbPitch, C.jbEye, C.jbDist, C.jbFill, C.jbX, C.jbCol, C.kLook, C.kFaceB, C.kCityOn, C.jbCityA, C.jbCityFade, C.jbCityBack, C.jbCityMinB, C.kLookY, C.kDist, C.kPitch, mobile].join('|');
     if (k2 === key){ compose(); return; } key = k2;
     if (lk !== layKey){ lay = yield* buildG(s); layKey = lk; } frameOK = false;
@@ -2147,6 +2161,11 @@ const diffSteps = (() => {
     else if (landed && e <= 0.02){ landed = false; set(1, false); diffGraph.lines(false, false); }
     if (window.__axJLock) window.__axJLock(landed); };
   // (6 Nov) scroll steps: one step on, or back; false at either end (then the scroll carries on to K, or back to I)
+  /* (27 Dec, Octo, AS-239: the circles stopped half way between steps on phones) the four texts have different heights and the graph sits
+     under the text, so each new text moved the graph's place a little and the whole graph was laid out again in the middle of its own
+     animation, about 0.2 s without a frame. All steps now keep the tallest text's height */
+  const txtH = () => { if (!mobile){ if (card.style.getPropertyValue('--jTxtH')) card.style.removeProperty('--jTxtH'); return; } card.style.setProperty('--jTxtH', '0px'); let h = 0; blocks.forEach(b => { h = Math.max(h, b.offsetHeight); }); card.style.setProperty('--jTxtH', Math.ceil(h) + 'px'); };
+  txtH(); { let w0 = 0; addEventListener('resize', () => { if (innerWidth !== w0){ w0 = innerWidth; requestAnimationFrame(txtH); } }, { passive:true }); } if (document.fonts && document.fonts.ready) document.fonts.ready.then(txtH); setTimeout(txtH, 1500);
   const step = dir => { const i = built.indexOf(cur) + dir; if (i < 0 || i >= built.length || !landed) return false; set(built[i], true); return true; };
   return { set, get: () => cur, cardAt, step, isLanded: () => landed, busy: () => diffGraph.busy() };
 })();
@@ -3391,7 +3410,12 @@ const kObj = (() => {
         ls.transform = lMobOn() ? `translate3d(${x.toFixed(2)}px, ${(y - 25 * lMb() - (C.lMobLabGap ?? 8)).toFixed(2)}px, 0) translate(-50%, -100%)` : `translate3d(${(x - (C.kLabGap ?? 40) - 20 * ((C.lMarkK ?? 1.25) * lMb() - 1)).toFixed(2)}px, ${y.toFixed(2)}px, 0) translate(-100%, -50%)`; t.lab.firstChild.style.opacity = (1 - (1 - (C.kLabGreyTo ?? 0.4)) * Math.min(1, Math.max(0, t.gy.x))).toFixed(3); }
       const lk = sm(Math.min(1, ka / 0.6)), tk = sm(Math.max(0, (ka - 0.45) / 0.55)); t.path.style.strokeDashoffset = (t.len * (1 - lk)).toFixed(1); t.tx.style.opacity = tk.toFixed(3); t.tx.style.pointerEvents = tk > 0.5 ? 'auto' : 'none'; });
   }
-  function off(){ if (lwrap) lwrap.style.visibility = 'hidden'; if (lMcta) lMcta.style.visibility = 'hidden'; if (lMcard) lMcard.style.visibility = 'hidden'; if (lTitle){ lTitle.style.opacity = '0'; lTitle.style.visibility = 'hidden'; } if (tEl){ tEl.style.opacity = '0'; tEl.style.visibility = 'hidden'; } active = -1; if (cards) cards.forEach(c => { c.classList.remove('is-active'); c.setAttribute('aria-hidden', 'true'); }); if (pts) pts.visible = false; if (wrap) wrap.style.visibility = 'hidden'; }
+  function off(){ if (lwrap) lwrap.style.visibility = 'hidden'; if (lMcta) lMcta.style.visibility = 'hidden'; if (lMcard) lMcard.style.visibility = 'hidden'; if (lTitle){ lTitle.style.opacity = '0'; lTitle.style.visibility = 'hidden'; } if (tEl){ tEl.style.opacity = '0'; tEl.style.visibility = 'hidden'; } active = -1; if (cards) cards.forEach(c => { c.classList.remove('is-active'); c.setAttribute('aria-hidden', 'true'); }); if (pts) pts.visible = false; if (wrap) wrap.style.visibility = 'hidden';
+    /* (27 Dec, Octo, AS-241, AS-246) a link that jumps away from an open capability (the logo, Platform) stopped K half way: its card stayed
+       on the page over the next section and could not be closed. Off now means off: the card, its focus and the building's fill all reset */
+    if (hold === null && (fI >= 0 || fc.x > 0 || (frame && frame.style.visibility === 'visible'))){ if (kfOn && kfClose) kfClose(true); fI = -1; fc.x = 0; fc.v = 0; fl.forEach(q => { q.x = 0; q.v = 0; }); linkK = 0; linkCard = null; clearTimeout(swapT);
+      if (shots) shots.forEach(n => n.classList.remove('is-active')); btns.forEach(b => b.classList.remove('is-active'));
+      if (frame){ const f = frame.style; f.opacity = '0'; f.visibility = 'hidden'; f.pointerEvents = 'none'; frame.classList.remove('is-open', 'is-swap'); frame.setAttribute('aria-hidden', 'true'); } } }
   // dev only (sandbox tests): hold the fill of marker i at amount a (null releases)
   const devHold = (i, a) => { active = i; hold = a; };
   // scroll steps (6 Nov): step 0 is the overview, 1 to 6 the capabilities in card order (top block down to the base step)
@@ -4015,7 +4039,12 @@ function stepPj(W, H, vis){
   pjStr.draw(W, H); }
 
 // ---------- Text per frame ----------
-let eRest = 0, eRestK = '';
+let eRest = 0, eRestK = '', jSkipN = 0;
+/* (27 Dec, Octo, AS-240) phones: over the footer the header gets the subpages' solid navy band, so the footer's text never runs through the
+   logo and the menu button */
+const footB = { el: document.querySelector('[data-ax="footer"]'), hd: document.querySelector('.ax-header'), on: null, h: 0 };
+function footBand(){ if (!footB.el || !footB.hd) return; const h = Math.round(logoRect.y * 2 + logoRect.h), on = scrollY > (st ? st.end - innerHeight * 0.02 : 0) && footB.el.getBoundingClientRect().top < h + 24;
+  if (h !== footB.h){ footB.h = h; footB.hd.style.setProperty('--axhb', h + 'px'); } if (on !== footB.on){ footB.on = on; footB.hd.classList.toggle('is-foot', on); } }
 function stepText(scroll, fProg){
   const W = VW(), H = VH();
   // question fades out over the first half of the text change; the copy title fades in over the second half
@@ -4172,12 +4201,13 @@ if (el.cta) el.cta.addEventListener('click', () => {
 // claims shown (start of G), statement settled (end of G) or problem text in (end of H). The glide runs at snapPxPerSec, kept
 // between snapMinS and snapMaxS seconds, and still passes through the scrub smoothing, so the change never jumps. It goes the way the
 // user was scrolling once they are snapBias into the stretch. Any wheel, touch or key input stops it.
+const bf = { on:false, y:0 };   // (27 Dec, Octo, AS-248) the page is being put away or brought back
 const snap = { timer:0, dir:1, last:0, anim:0, own:false, trig:0, touch:false, ty:0, tdec:false };
 // (12 Nov) keep the place in the sequence across a resize (full page in the sandbox, full screen, a window or tab resize): scroll
 // distances scale with the screen height, so the same pixel offset meant another keyframe after a resize. The place is kept in
 // sequence units (scroll offset / unit size at the last layout) and restored once ScrollTrigger has re-measured
 { let posU = 0, unitAt = unitPx(), frozen = false;
-  const save = () => { if (!frozen && st) posU = (scrollY - st.start) / Math.max(1, unitAt); };
+  const save = () => { if (!frozen && !bf.on && st) posU = (scrollY - st.start) / Math.max(1, unitAt); };
   addEventListener('scroll', save, { passive:true });
   addEventListener('resize', () => { if (Math.abs(unitPx() - unitAt) > 0.5) frozen = true; }, { passive:true });   // (17 Dec, AS-228) a browser-bar resize leaves the scale alone: no freeze (it never got a refresh, so the place stopped being saved)
   window.ScrollTrigger.addEventListener('refresh', () => { unitAt = unitPx();
@@ -4718,7 +4748,7 @@ const jGate = (y, prev) => { if (!st || !jLen() || !diffSteps || isStatic || !(C
   if (snap.dir > 0 && y > js + tl && (y < kS - 2 || prev <= js + tl) && cur < last){ kGlide(js, 500); return true; }
   if (snap.dir < 0 && y < js - tl && (y > iS + 2 || prev >= js - tl) && cur > 1){ kGlide(js, 500); return true; }
   return false; };
-addEventListener('scroll', () => { if (snap.own) return;
+addEventListener('scroll', () => { if (snap.own || bf.on) return;
   /* (9 Dec, Krispin's log 10:23: the step to screenshot 02 rested 0.1 s on 01) a swipe begun during the glide into an E stop carried
      straight on after the landing. For eRestMs after an E landing the page is pinned to that stop in the step's direction */
   if (eHold.min && performance.now() < eHold.min && Math.round(scrollY) !== eHold.y && Math.sign(scrollY - eHold.y) === eHold.dir){ snap.own = true; window.scrollTo(0, eHold.y); snap.last = eHold.y; setTimeout(() => { snap.own = false; }, 0); if (TR) TR.mark('E rest: pinned', eHold.y); return; }
@@ -5201,6 +5231,8 @@ function loop(now){
   if (phoneDev){ if (!phK.fr) phK.fr = document.querySelector('.ax-k-frame'); const open = !!(phK.fr && phK.fr.classList.contains('is-open')) && kVis > 0.99 && !snap.anim;
     phK.n = open ? phK.n + 1 : 0; skipDraw = open && phK.n > 20 && (phK.n % Math.max(1, C.phoneKSkip ?? 3)) !== 0;
     const hide = kVis > 0.5; if (hide !== phK.hid && el.copy){ phK.hid = hide; el.copy.style.visibility = hide ? 'hidden' : ''; } }
+  if (mobile) footBand();
+  if (phoneDev && jSkipN >= 0 && diffSteps && diffSteps.busy() && !snap.anim){ jSkipN++; if (jSkipN % 3) skipDraw = true; } else jSkipN = 0;   // (27 Dec, Octo, AS-239) phones: while the graph moves, the scene behind its card is drawn on every third frame
   if (!skipDraw) render();
   /* (6 Dec) the way back: the room's light and size as drawn now, read back for lm.js; then the sea's frame, after this draw, so the
      transition uses this frame's camera and M progress (the sea's own loop otherwise runs before the hero) */
@@ -5223,9 +5255,9 @@ function stepPerf(now){
   if (!perf.t0){ perf.t0 = now; perf.frames = 0; return; }
   perf.frames++; const el2 = now - perf.t0; if (el2 < C.sampleMs) return;
   const fps = perf.frames * 1000 / el2; perf.t0 = 0; perf.warm = 0;
-  const limit = perf.step >= 2 ? (C.staticFps ?? 15) : C.minFps;
+  const limit = perf.step >= 2 ? (phoneDev ? Math.min(C.staticFps ?? 15, C.staticFpsM ?? 8) : (C.staticFps ?? 15)) : C.minFps;   /* (27 Dec, Octo, AS-243) phones: only a phone that cannot do 8 frames a second leaves the scene */
   if (fps >= limit){ perf.done = true; return; }
-  perf.low++; if (perf.low < Math.max(1, C.lowSamples ?? 2)) return;
+  perf.low++; if (perf.low < Math.max(1, C.lowSamples ?? 2) + (perf.step >= 2 ? 1 : 0)) return;
   perf.low = 0; perf.step++;
   if (perf.step === 1 && Math.min(devicePixelRatio, 2) > 1){ prCap = 1; lastVP = ''; }
   else if (perf.step <= 2){ perf.step = 2; countK = C.countStep; build(); }
@@ -5263,7 +5295,16 @@ window.ScrollTrigger.refresh();
         return u;
       };
   const axSecIdx = y => { const cur = (y - st.start) / unitPx(); let ci = 0; AX_ORD.forEach((k, i) => { if (axSecU(k) <= cur + 0.002) ci = i; }); return ci; };
-  addEventListener('pagehide', () => { try { if (st && !isStatic) sessionStorage.setItem('ax-home-sec', AX_ORD[axSecIdx(scrollY)]); } catch (e2) {} });   // (17 Dec, Octo, AS-225) where the visitor was, for the Back button
+  /* (27 Dec, Octo, AS-248: Back on iPhone sometimes opened Platform) iOS brings the whole page back from memory and, while doing so, sets
+     the scroll to the top and back. The gate that keeps a fast swipe from running past J took that for a scroll up through J and pulled the
+     page to it. From leaving until 0.7 s after coming back no scroll rule runs, and the page is held where it was left */
+  const bfHold = () => { const y = bf.y, t0 = performance.now(), run = () => { if (Math.abs(scrollY - y) > 1) window.scrollTo({ top: y, behavior: 'instant' });
+      if (performance.now() - t0 < 700){ requestAnimationFrame(run); return; } snap.last = scrollY; seq.target = yToU(scrollY); bf.on = false; };
+    snapStop(); clearTimeout(snap.timer); if (window.ScrollTrigger) window.ScrollTrigger.update(); run(); };
+  addEventListener('pageshow', e => { if (e.persisted && bf.on && st && !isStatic) bfHold(); else bf.on = false; });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(() => { if (bf.on) bfHold(); }, 400); });
+  addEventListener('pagehide', () => { try { if (st && !isStatic){ bf.y = Math.round(scrollY); bf.on = true; clearTimeout(snap.timer); if (snap.anim) snapStop(); sessionStorage.setItem('ax-home-sec', AX_ORD[axSecIdx(scrollY)]); sessionStorage.setItem('ax-home-k', String(Math.max(0, kStepAt()))); } } catch (e2) {} });   // (17 Dec, Octo, AS-225) where the visitor was, for the Back button
+  window.__axSec = () => AX_ORD[axSecIdx(scrollY)];
   const axSettle = () => { for (const w of [de, fW, gW, hW, iW, jW, kW, lW, mW, nW, oW]) w.p = null; seq.cur = seq.target; };
   const axJumpNow = u => new Promise(res => {   // instant jump (under the cover), then the scene settles at the target
     snapStop(); snap.own = true; clearTimeout(snap.goT);
@@ -5293,9 +5334,9 @@ window.ScrollTrigger.refresh();
     // scroll to a keyframe (A to E: middle of its hold), F (end of the move into the sphere) or the end of the claims
     // (5 Dec, Krispin) nav bar and footer: open K capability i (1 to 6) directly. Inside K it steps there; from elsewhere the mark reveal
     // covers an instant jump to the capability's stop (as goTo). Mobile: K's start (the mobile nav comes next week)
-    goK(i){
+    goK(i, raw){   // raw (27 Dec, Octo, AS-248): the step itself, for the way back from a subpage
       if (!kStepsLen()) return this.goTo('K');   /* (8 Dec, Sara call item 5) mobile too: a product link opens its own K card (was: the K overview on mobile) */
-      i = Math.max(1, Math.min(6, i | 0)); if (kIL()) i = 2 * i - 1; else if (kMA()) i = i + 1; i = Math.min(kN(), i);   // the capability's step, as a marker click (kObj.onPick)
+      i = Math.max(1, Math.min(6, i | 0)); if (kIL()) i = 2 * i - 1; else if (kMA()) i = i + 1; i = Math.min(kN(), raw || i);   // the capability's step, as a marker click (kObj.onPick)
       if (kStepAt() >= 0 && !snap.anim){ kGo(i); return; }
       /* from elsewhere: to K first (with the mark reveal), then, once K has built and nothing is moving, the step to the capability
          (an instant jump to a capability's stop left its card closed: K opens cards only as it steps) */
@@ -5327,7 +5368,10 @@ window.ScrollTrigger.refresh();
          now goes as the far jumps do, under the mark reveal; with the transition ready it scrolls and morphs as before. navMReveal 0 = off */
       const mCold = id === 'M' && ci === ORD.indexOf('L') && (C.navMReveal ?? 1) && !mobile && !!window.__axLMGate && window.__axLMGate(1, mW.p ?? 0);
       const mMid = (mW.p ?? 0) > 0.0005 && (mW.p ?? 0) < 0.9995, lmPair = !mobile && (id === 'L' || id === 'M') && (goMov || mMid || (id === 'M' && ci === ORD.indexOf('L') && !!(window.__axLBusy && window.__axLBusy())));   // (22 Dec, Octo, AS-215) room and waves not at rest: a clean jump under the cover
-      if (ti >= 0 && (Math.abs(ti - ci) > 1 || mCold || lmPair) && (C.revealOn ?? 1)){
+      /* (27 Dec, Octo, AS-246) from an open capability every link goes under the mark reveal, the next section too (Platform is next to K):
+         the card closes under the cover, so nothing of it is left over the section that opens */
+      const kOpen = id !== 'K' && kStepAt() > 0; if (kOpen || (id === 'K' && kStepAt() > 0)){ kStep.idx = 0; if (!kOpen) kObj.step(0); }
+      if (ti >= 0 && (Math.abs(ti - ci) > 1 || mCold || lmPair || kOpen) && (C.revealOn ?? 1)){
         markReveal(() => axJumpNow(u));   // runs under the cover: instant jump, then the scene settles at the target before the reveal
         return;
       }

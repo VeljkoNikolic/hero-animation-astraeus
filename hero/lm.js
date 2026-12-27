@@ -205,14 +205,14 @@ function makeMat(SC, R){
 /* (5 Dec, Krispin 13:24, items 1, 3, 5) finished transitions are kept by key: direction, the room's view (zone, desk, step) and the window
    size. The way back always starts from the centre view, so its one transition is reused on every visit; a way down per zone view, the last 3 */
 const vpKey = () => '|' + innerWidth + 'x' + innerHeight, KEEP = 3;
-LM.cache = new Map(); LM.bud = 6; LM.budWait = 24; LM.job = null;   // bud: ms of work per frame while resting (twice that while a glide waits)
+LM.cache = new Map(); LM.bud = 6; LM.budWait = 40; LM.job = null;   // bud: ms of work per frame while resting (twice that while a glide waits)
  LM.it = 0; LM.dl = 0; LM.homeT = 0;
 function keep(key, e){ if (LM.cache.has(key)) drop(key); LM.cache.set(key, e); while (LM.cache.size > KEEP){ const k0 = [...LM.cache.keys()].find(k => LM.cache.get(k).pts !== LM.pts); if (!k0) break; drop(k0); } }
 function drop(key){ const e = LM.cache.get(key); if (!e) return; LM.cache.delete(key); if (e.pts !== LM.pts){ const SC = window.__axSeaCore; if (SC) SC.grp.remove(e.pts); e.pts.geometry.dispose(); } }
 function use(e){ const SC = window.__axSeaCore; if (LM.pts && LM.pts !== e.pts) LM.pts.visible = false; LM.pts = e.pts; LM.st = e.st; window.__axLMInfo = e.st;
   const u = LM.mat.uniforms; u.uRCol.value.set(...e.uni.col); u.uRCore.value = e.uni.core; u.uRCoreK.value = e.uni.coreK; u.uRBright.value = e.uni.bright; }
 // the glide waits while this is true (astraeus-hero.js, mGlide): no finished transition for the room as it is now
-const GATE_MAX_MS = 4000;   // (5 Dec, freeze fix) the glide never waits longer than this: it then runs without the transition
+const GATE_MAX_MS = 900;   /* (27 Dec, Octo, AS-247: Safari needed several scrolls from Operations & Finance to trust and security) was 4000: Safari prepares the transition several times slower than Chrome, and until it was ready the scroll did nothing visible. The first scroll now starts the move within 0.9 s, and the preparation gets more of each frame while it waits */   // (5 Dec, freeze fix) the glide never waits longer than this: it then runs without the transition
 /* (6 Dec) the way down can be played back only with the room view it left from (astraeus-hero.js mLeft); without it (M entered by a
    link from before the room) the way back is the one made for the centre view, built while M rests */
 window.__axLMRevOK = () => !!((window.__axLMRevOn ?? 1) && LM.downKey && LM.cache.has(LM.downKey) && (!window.__axMLeftOK || window.__axMLeftOK()));
